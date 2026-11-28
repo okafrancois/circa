@@ -462,26 +462,43 @@ final class BrowserQuickWindowWindowController<Engine: BrowserEngine>: NSWindowC
         openButton.action = #selector(openInOrbit(_:))
         openButton.toolTip = uiText("Open in Circa")
         openButton.setAccessibilityLabel(uiText("Open in Circa"))
-        spaceButton.image = OrbitIcon.image(sfName: "chevron.down", pointSize: 16, accessibilityDescription: uiText("Choose Space"))
+        spaceButton.image = OrbitIcon.image(sfName: "chevron.down", pointSize: 10.5, accessibilityDescription: uiText("Choose Space"), weight: .medium)
         spaceButton.isBordered = false
+        spaceButton.hoverCornerRadius = 0
+        spaceButton.hoverFillColor = NSColor.white.withAlphaComponent(0.06)
+        spaceButton.normalTintColor = NSColor.white.withAlphaComponent(0.58)
+        spaceButton.hoverTintColor = NSColor.white.withAlphaComponent(0.88)
         spaceButton.target = self
         spaceButton.action = #selector(chooseDestination(_:))
         spaceButton.setAccessibilityLabel(uiText("Choose Space"))
-        copyAddressButton.image = OrbitIcon.image(sfName: "link", pointSize: 16, accessibilityDescription: uiText("Copy URL"))
+        copyAddressButton.image = OrbitIcon.image(sfName: "link", pointSize: 13.5, accessibilityDescription: uiText("Copy URL"), weight: .regular)
         copyAddressButton.isBordered = false
+        copyAddressButton.hoverCornerRadius = 5
+        copyAddressButton.hoverFillColor = NSColor.white.withAlphaComponent(0.10)
+        copyAddressButton.normalTintColor = NSColor.white.withAlphaComponent(0.56)
+        copyAddressButton.hoverTintColor = NSColor.white.withAlphaComponent(0.86)
         copyAddressButton.target = self
         copyAddressButton.action = #selector(copyAddress(_:))
         copyAddressButton.setAccessibilityLabel(uiText("Copy URL"))
+        sourceSpaceBadge.cell = BrowserQuickWindowSourceBadgeCell()
         sourceSpaceBadge.isBordered = false
-        sourceSpaceBadge.font = BrandTextStyle.ui.font(size: 12, weight: .semibold)
+        sourceSpaceBadge.font = BrandTextStyle.ui.font(size: 12, weight: .medium)
         sourceSpaceBadge.imagePosition = .imageLeading
         sourceSpaceBadge.target = self
         sourceSpaceBadge.action = #selector(showQuickWindowSiteControls(_:))
         sourceSpaceBadge.wantsLayer = true
-        sourceSpaceBadge.layer?.cornerRadius = 10
+        sourceSpaceBadge.hoverCornerRadius = OrbitTokens.Metrics.QuickWindow.sourceBadgeHeight / 2
+        sourceSpaceBadge.normalFillColor = NSColor.black.withAlphaComponent(0.28)
+        sourceSpaceBadge.hoverFillColor = NSColor.black.withAlphaComponent(0.38)
+        sourceSpaceBadge.normalTintColor = NSColor.white.withAlphaComponent(0.84)
+        sourceSpaceBadge.hoverTintColor = NSColor.white.withAlphaComponent(0.95)
         sourceSpaceBadge.setAccessibilityLabel(uiText("Space"))
-        extensionsButton.image = OrbitIcon.image(sfName: "puzzlepiece.extension", pointSize: 16, accessibilityDescription: uiText("Extensions Menu"))
+        extensionsButton.image = OrbitIcon.image(sfName: "puzzlepiece.extension", pointSize: 13.5, accessibilityDescription: uiText("Extensions Menu"), weight: .regular)
         extensionsButton.isBordered = false
+        extensionsButton.hoverCornerRadius = 5
+        extensionsButton.hoverFillColor = NSColor.white.withAlphaComponent(0.10)
+        extensionsButton.normalTintColor = NSColor.white.withAlphaComponent(0.56)
+        extensionsButton.hoverTintColor = NSColor.white.withAlphaComponent(0.86)
         extensionsButton.target = self
         extensionsButton.action = #selector(showQuickWindowExtensions(_:))
         extensionsButton.setAccessibilityLabel(uiText("Extensions Menu"))
@@ -490,20 +507,21 @@ final class BrowserQuickWindowWindowController<Engine: BrowserEngine>: NSWindowC
         let groupWidth = openGroup.widthAnchor.constraint(equalToConstant: OrbitTokens.Metrics.QuickWindow.openInButtonSize.width)
         openGroupWidth = groupWidth
         NSLayoutConstraint.activate([
-            sourceSpaceBadge.leadingAnchor.constraint(equalTo: addressField.leadingAnchor, constant: 8),
+            sourceSpaceBadge.leadingAnchor.constraint(equalTo: addressField.leadingAnchor, constant: OrbitTokens.Metrics.QuickWindow.sourceBadgeLeadingInset),
             sourceSpaceBadge.centerYAnchor.constraint(equalTo: addressField.centerYAnchor),
-            sourceSpaceBadge.heightAnchor.constraint(equalToConstant: 24),
+            sourceSpaceBadge.heightAnchor.constraint(equalToConstant: OrbitTokens.Metrics.QuickWindow.sourceBadgeHeight),
             sourceSpaceBadge.widthAnchor.constraint(lessThanOrEqualToConstant: 130),
-            extensionsButton.trailingAnchor.constraint(equalTo: copyAddressButton.leadingAnchor, constant: -4),
+            extensionsButton.trailingAnchor.constraint(equalTo: copyAddressButton.leadingAnchor, constant: -OrbitTokens.Metrics.QuickWindow.pillActionGap),
             extensionsButton.centerYAnchor.constraint(equalTo: addressField.centerYAnchor),
-            extensionsButton.widthAnchor.constraint(equalToConstant: 26), extensionsButton.heightAnchor.constraint(equalToConstant: 26),
+            extensionsButton.widthAnchor.constraint(equalToConstant: OrbitTokens.Metrics.QuickWindow.pillActionButtonSize),
+            extensionsButton.heightAnchor.constraint(equalToConstant: OrbitTokens.Metrics.QuickWindow.pillActionButtonSize),
             addressField.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: OrbitTokens.Metrics.QuickWindow.addressLeadingInset),
             addressField.centerYAnchor.constraint(equalTo: bar.topAnchor, constant: OrbitTokens.Metrics.QuickWindow.addressPillCenterY),
             addressField.heightAnchor.constraint(equalToConstant: OrbitTokens.Metrics.QuickWindow.addressPillHeight),
             addressField.trailingAnchor.constraint(equalTo: openGroup.leadingAnchor, constant: -OrbitTokens.Metrics.QuickWindow.controlGap),
-            copyAddressButton.widthAnchor.constraint(equalToConstant: 26),
-            copyAddressButton.heightAnchor.constraint(equalToConstant: 26),
-            copyAddressButton.trailingAnchor.constraint(equalTo: addressField.trailingAnchor, constant: -3),
+            copyAddressButton.widthAnchor.constraint(equalToConstant: OrbitTokens.Metrics.QuickWindow.pillActionButtonSize),
+            copyAddressButton.heightAnchor.constraint(equalToConstant: OrbitTokens.Metrics.QuickWindow.pillActionButtonSize),
+            copyAddressButton.trailingAnchor.constraint(equalTo: addressField.trailingAnchor, constant: -OrbitTokens.Metrics.QuickWindow.pillActionTrailingInset),
             copyAddressButton.centerYAnchor.constraint(equalTo: addressField.centerYAnchor),
             openGroup.centerYAnchor.constraint(equalTo: addressField.centerYAnchor),
             openGroup.heightAnchor.constraint(equalToConstant: OrbitTokens.Metrics.QuickWindow.openInButtonSize.height),
@@ -539,12 +557,11 @@ final class BrowserQuickWindowWindowController<Engine: BrowserEngine>: NSWindowC
         let accent = OrbitSpaceThemes.accent(for: theme)
         openGroup.accent = accent
         openButton.contentTintColor = OrbitFloatingMaterial.body
-        spaceButton.contentTintColor = OrbitFloatingMaterial.body
-        addressField.textColor = OrbitFloatingMaterial.body
-        copyAddressButton.contentTintColor = OrbitFloatingMaterial.secondary
-        extensionsButton.contentTintColor = OrbitFloatingMaterial.secondary
-        sourceSpaceBadge.contentTintColor = OrbitFloatingMaterial.body
-        sourceSpaceBadge.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.08).cgColor
+        spaceButton.updateAppearanceState()
+        addressField.textColor = NSColor.white.withAlphaComponent(0.80)
+        copyAddressButton.updateAppearanceState()
+        extensionsButton.updateAppearanceState()
+        sourceSpaceBadge.updateAppearanceState()
     }
 
     func updateDestinationName(_ name: String, sourceName: String) {
@@ -566,17 +583,25 @@ final class BrowserQuickWindowWindowController<Engine: BrowserEngine>: NSWindowC
         window?.title = Self.windowTitle(surface?.navigationState.title)
         sourceSpaceBadge.title = sourceSpaceName
         sourceSpaceBadge.isHidden = addressField.currentEditor() != nil
-        extensionsButton.isEnabled = acceptsCommands && engine.extensions != nil
+        sourceSpaceBadge.invalidateIntrinsicContentSize()
+        let hasExtensionActions: Bool = {
+            guard let surface, let host = engine.extensions else { return false }
+            return ((try? host.installedExtensions(on: surface)) ?? []).contains { $0.isEnabled && $0.hasAction }
+        }()
+        extensionsButton.isHidden = !hasExtensionActions
+        extensionsButton.isEnabled = acceptsCommands && hasExtensionActions
         let shortcut = promotionShortcut?() ?? ""
         openButton.shortcut = shortcut
-        openButton.title = engine.capabilities.contains(.liveSurfaceTransfer)
+        let canTransfer = engine.capabilities.contains(.liveSurfaceTransfer)
+        openButton.destinationName = canTransfer ? destinationName : ""
+        openButton.title = canTransfer
             ? uiFormat("Open in %@", destinationName) : uiText("Open a Copy in Circa")
-        let labelWidth = (openButton.title as NSString).size(withAttributes: [.font: openButton.font!]).width
-        openGroupWidth?.constant = ceil(labelWidth) + 76
+        openGroupWidth?.constant = openButton.preferredWidth() + OrbitTokens.Metrics.QuickWindow.disclosureWidth
         openButton.isEnabled = acceptsCommands && surface?.isDisposed == false
-        openButton.setAccessibilityLabel(engine.capabilities.contains(.liveSurfaceTransfer)
+        openButton.setAccessibilityLabel(canTransfer
             ? uiFormat("Open in %@", destinationName) : uiText("Open a Copy in Circa"))
         openButton.toolTip = shortcut.isEmpty ? uiFormat("Open in %@", destinationName) : uiFormat("Open in %@ (%@)", destinationName, shortcut)
+        addressField.needsDisplay = true
     }
 
     @objc private func submitAddress(_ sender: NSTextField) {

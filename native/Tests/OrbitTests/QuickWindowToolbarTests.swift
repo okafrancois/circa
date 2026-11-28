@@ -38,27 +38,67 @@ struct QuickWindowToolbarTests {
         let window = try #require(little.window)
         for name in ["Personal", "A longer synthetic Space name"] {
             little.updateDestinationName("Personal", sourceName: name)
-            for width in [480, 640, 960, 1280, 480] {
-                window.setContentSize(NSSize(width: width, height: 480))
-                window.contentView?.layoutSubtreeIfNeeded()
-                let regions = little.addressField.textCursorRects
-                for button in [little.sourceSpaceBadge, little.extensionsButton, little.copyAddressButton,
-                               little.openButton, little.spaceButton] {
-                    #expect(button.bounds.contains(button.arrowCursorRect))
-                    #expect(!button.arrowCursorRect.isEmpty)
-                    let rect = little.addressField.convert(button.arrowCursorRect, from: button)
-                    #expect(regions.allSatisfy { !$0.intersects(rect) }, "control=\(button.accessibilityLabel() ?? button.title) rect=\(rect) regions=\(regions)")
-                    #expect(little.toolbar.hitTest(little.toolbar.superview!.convert(
-                        NSPoint(x: button.bounds.midX, y: button.bounds.midY), from: button)) === button)
+            for showExtensions in [false, true] {
+                little.extensionsButton.isHidden = !showExtensions
+                for width in [480, 640, 960, 1280, 480] {
+                    window.setContentSize(NSSize(width: width, height: 480))
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    let regions = little.addressField.textCursorRects
+                    let visibleButtons = [little.sourceSpaceBadge, little.extensionsButton, little.copyAddressButton,
+                                          little.openButton, little.spaceButton].filter { !$0.isHidden }
+                    for button in visibleButtons {
+                        #expect(button.bounds.contains(button.arrowCursorRect))
+                        #expect(!button.arrowCursorRect.isEmpty)
+                        let rect = little.addressField.convert(button.arrowCursorRect, from: button)
+                        #expect(regions.allSatisfy { !$0.intersects(rect) }, "control=\(button.accessibilityLabel() ?? button.title) rect=\(rect) regions=\(regions)")
+                        #expect(little.toolbar.hitTest(little.toolbar.superview!.convert(
+                            NSPoint(x: button.bounds.midX, y: button.bounds.midY), from: button)) === button)
+                    }
+                    #expect(regions.allSatisfy { little.addressField.bounds.contains($0) && !$0.isEmpty })
+                    if width >= 640 { #expect(!regions.isEmpty) }
                 }
-                #expect(regions.allSatisfy { little.addressField.bounds.contains($0) && !$0.isEmpty })
-                if width >= 640 { #expect(!regions.isEmpty) }
             }
         }
         little.sourceSpaceBadge.isHidden = true
         window.contentView?.layoutSubtreeIfNeeded()
         #expect(little.addressField.textCursorRects.contains { $0.minX == little.addressField.visibleRect.minX })
         #expect(!window.isVisible)
+    }
+
+    @Test("Toolbar pills share height and radius, pad the source chip, avoid domain collisions, and hide empty extensions")
+    func toolbarVisualGeometry() async throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let environment = BrowserEnvironment(engine: PeekSyntheticEngine())
+        let little = try await environment.makeQuickWindow(url: URL(string: "https://antigravity.google/very/long/path")!)
+        defer { environment.retireQuickWindows() }
+        let window = try #require(little.window)
+        little.updateDestinationName("Projects", sourceName: "Projects")
+        little.promotionShortcut = { "⌘O" }
+        little.render()
+        window.setContentSize(NSSize(width: 480, height: 360))
+        window.contentView?.layoutSubtreeIfNeeded()
+
+        #expect(little.addressField.frame.height == little.openGroup.frame.height)
+        #expect(little.addressField.layer?.cornerRadius == little.openGroup.layer?.cornerRadius)
+        #expect(little.extensionsButton.isHidden)
+
+        let badgeCell = try #require(little.sourceSpaceBadge.cell as? BrowserQuickWindowSourceBadgeCell)
+        let titleRect = badgeCell.titleRect(forBounds: little.sourceSpaceBadge.bounds)
+        #expect(little.sourceSpaceBadge.bounds.maxX - titleRect.maxX >= BrowserQuickWindowSourceBadgeCell.trailingPadding - 0.5)
+
+        let safe = little.addressField.domainSafeHorizontalRange
+        let badgeInField = little.addressField.convert(little.sourceSpaceBadge.bounds, from: little.sourceSpaceBadge)
+        let copyInField = little.addressField.convert(little.copyAddressButton.bounds, from: little.copyAddressButton)
+        #expect(safe.minX >= badgeInField.maxX)
+        #expect(safe.maxX <= copyInField.minX)
+
+        let withShortcutWidth = little.openGroup.frame.width
+        little.promotionShortcut = { "" }
+        little.render()
+        window.contentView?.layoutSubtreeIfNeeded()
+        let withoutShortcutWidth = little.openGroup.frame.width
+        #expect(withoutShortcutWidth < withShortcutWidth)
+        #expect(abs(little.spaceButton.frame.width - OrbitTokens.Metrics.QuickWindow.disclosureWidth) <= 0.5)
     }
 
     @Test("Toolbar and command copy the live URL, preserving query, fragment and encoding")

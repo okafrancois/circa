@@ -632,7 +632,7 @@ extension OrbitTokens {
             public static let defaultSize = NSSize(width: 1038, height: 909) //  may be remembered
             public static let addressPillHeight: CGFloat = 31         // , centre y 23.5
             public static let addressPillCenterY: CGFloat = 23.5
-            public static let openInButtonSize = NSSize(width: 208, height: 30)
+            public static let openInButtonSize = NSSize(width: 208, height: 31)
             /// : no card, no corner radius — the page fills the window below the bar.
             public static let pageIsEdgeToEdge = true
         }
@@ -680,7 +680,7 @@ extension OrbitTokens {
         public static let zoomHud: CGFloat = 9.5
         public static let toast: CGFloat = 11
         public static let themeEditor: CGFloat = 20
-        public static let quickWindowAddress: CGFloat = 5
+        public static let quickWindowAddress: CGFloat = 7
         public static let toolbarButtonHover: CGFloat = 6
         public static let closeButton: CGFloat = 6
         public static let tooltip: CGFloat = 7
