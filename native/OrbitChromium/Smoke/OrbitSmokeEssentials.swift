@@ -4,6 +4,7 @@ import BrowserEngine
 import BrowserShell
 import ChromiumEngine
 import Foundation
+import ObjectiveC
 
 extension OrbitSmokeDriver {
     static let essentialsUser = "orbit-synthetic-user"
@@ -264,6 +265,40 @@ extension OrbitSmokeDriver {
               ["editable": editMenu?.request.isEditable ?? false,
                "commands": editMenu.map { $0.request.availableCommands.map(\.rawValue).sorted() } ?? [],
                "selectionAfterSelectAll": selection ?? "none"])
+
+        guard !finished else { return }
+        // Validate image copy on a fixture-only pasteboard in the smoke process.
+        do {
+            let pasteboard = NSPasteboard.withUniqueName()
+            let method = class_getClassMethod(NSPasteboard.self, #selector(getter: NSPasteboard.general))!
+            let replacement = imp_implementationWithBlock({ (_: AnyObject) in pasteboard } as @convention(block) (AnyObject) -> NSPasteboard)
+            let original = method_setImplementation(method, replacement)
+            defer {
+                method_setImplementation(method, original)
+                imp_removeBlock(replacement)
+                pasteboard.releaseGlobally()
+            }
+            _ = await evaluate("""
+                const img = document.createElement('img');
+                img.style = 'position:absolute;left:260px;top:80px;width:16px;height:12px';
+                img.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="12"><rect width="16" height="12" fill="red"/></svg>');
+                document.body.appendChild(img);
+                1
+                """, tab)
+            let loaded = await value("String(document.querySelector('img').naturalWidth)", tab, equals: "16")
+            observed = nil
+            let owned = window.window.map { $0.windowController === window && NSApp.windows.contains($0) } == true
+                && NSRunningApplication.current.processIdentifier == getpid() && window.session.selectedSurface === tab
+            if loaded == "16" && owned { await rightClick(267, 86) }
+            let menu = await until(4) { observed }
+            let offeredCopy = menu?.request.availableCommands.contains(.copyImage) == true
+            if offeredCopy { window.performPageContextCommand(.pageCopyImage) }
+            let copied = await until(5) {
+                pasteboard.data(forType: .png) != nil || pasteboard.data(forType: .tiff) != nil
+            }
+            check("essentials.context-menu-copy-image", offeredCopy && copied,
+                  ["loaded": loaded == "16", "owned": owned, "offered": offeredCopy, "imageCopied": copied])
+        }
 
         guard !finished else { return }
         // 6. Repeated logical fullscreen transitions and exact CEF callback ordering.

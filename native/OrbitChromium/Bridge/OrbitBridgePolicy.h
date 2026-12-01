@@ -339,8 +339,11 @@ inline std::vector<BrowserSwitch> ChildProcessSwitches(const std::string& proces
 }
 
 inline std::vector<std::string> DisabledFeatures(NetworkPolicy policy) {
-  if (policy == NetworkPolicy::kHermetic) return {"NetworkTimeServiceQuerying", "AutofillServerCommunication"};
-  return {"AutofillServerCommunication"};
+  // The hosted window has no Chromium Views anchor for the image copy toast.
+  // Chromium still copies the image through its normal clipboard path.
+  std::vector<std::string> disabled = {"AutofillServerCommunication", "ImageCopiedToast"};
+  if (policy == NetworkPolicy::kHermetic) disabled.push_back("NetworkTimeServiceQuerying");
+  return disabled;
 }
 
 // One --disable-features value from several comma-separated lists (the command line's own, extra

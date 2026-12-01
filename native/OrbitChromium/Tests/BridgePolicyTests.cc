@@ -107,6 +107,10 @@ void RenderersRunWithoutXSLT() {
 }
 
 void NetworkSwitchesPerPolicy() {
+  for (const auto policy : {NetworkPolicy::kHermetic, NetworkPolicy::kProduct}) {
+    Check(DisablesFeature(policy, "ImageCopiedToast"),
+          "hosted image copy never opens a Chromium Views toast");
+  }
   // Every automated run stays hermetic.
   Check(HasSwitch(NetworkPolicy::kHermetic, "disable-background-networking"), "hermetic: no background networking");
   Check(HasSwitch(NetworkPolicy::kHermetic, "disable-component-update"), "hermetic: no component updater");
