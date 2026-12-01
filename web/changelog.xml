@@ -9,6 +9,34 @@
     <name>Circa</name>
   </author>
   <entry>
+    <id>https://circabrowser.com/changelog/0.75.9/</id>
+    <title>0.75.9 — Copying images from the page menu no longer crashes Circa.</title>
+    <link href="https://circabrowser.com/changelog/0.75.9/" />
+    <updated>2026-12-01T00:00:00Z</updated>
+    <published>2026-12-01T00:00:00Z</published>
+    <category term="stable" />
+    <summary>Copying images from the page menu no longer crashes Circa.
+
+1 fixed
+
+## Fixed
+
+- Choosing **Copy Image** from a page's context menu copies the image to the clipboard.
+</summary>
+    <content type="html">&lt;article class="release" id="v0.75.9" data-version="0.75.9" data-channel="stable" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.75.9" aria-label="Link to version 0.75.9"&gt;0.75.9&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-01"&gt;December 1, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Stable&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Copying images from the page menu no longer crashes Circa.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;1 fixed&lt;/p&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Choosing &lt;strong&gt;Copy Image&lt;/strong&gt; from a page&amp;#x27;s context menu copies the image to the clipboard.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.75.9/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
+  <entry>
     <id>https://circabrowser.com/changelog/0.75.8-nightly.1/</id>
     <title>0.75.8-nightly.1 — Copying images from the page menu no longer crashes Circa.</title>
     <link href="https://circabrowser.com/changelog/0.75.8-nightly.1/" />
