@@ -617,8 +617,10 @@ struct LifecycleTests {
         let surface = backend.runtime.surface(adopted.token)
         requireGeometry(adopted.view != nil && adopted.token != 0 && surface != nil,
                         "engine-tab: the registered window adopts the tab")
-        requireGeometry(adopted.view == surface.map { Unmanaged.passUnretained($0.hostView).toOpaque() },
-                        "engine-tab: the bridge receives the adopted surface's own host view")
+        requireGeometry(adopted.view == surface.map { Unmanaged.passUnretained($0.documentView).toOpaque() },
+                        "engine-tab: the bridge receives the adopted surface's document viewport")
+        requireGeometry(adopted.view != surface.map { Unmanaged.passUnretained($0.hostView).toOpaque() },
+                        "engine-tab: the bridge does not receive the shell presentation container")
         requireGeometry(surface?.isCreationPending == true && backend.liveNativeTokens.contains(adopted.token),
                         "engine-tab: CEF owns the creation of the pending surface")
         requireGeometry(requests.last == BrowserEngineTabRequest(

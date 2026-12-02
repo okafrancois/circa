@@ -4,10 +4,41 @@
   <title>Circa releases</title>
   <link href="https://circabrowser.com/changelog.xml" rel="self" />
   <link href="https://circabrowser.com/changelog" rel="alternate" />
-  <updated>2026-12-01T00:00:00Z</updated>
+  <updated>2026-12-02T00:00:00Z</updated>
   <author>
     <name>Circa</name>
   </author>
+  <entry>
+    <id>https://circabrowser.com/changelog/0.75.10/</id>
+    <title>0.75.10 — Circa includes the latest maintained Chromium security fixes.</title>
+    <link href="https://circabrowser.com/changelog/0.75.10/" />
+    <updated>2026-12-02T00:00:00Z</updated>
+    <published>2026-12-02T00:00:00Z</published>
+    <category term="stable" />
+    <summary>Circa includes the latest maintained Chromium security fixes.
+
+1 fixed
+
+## Fixed
+
+- Updated the maintained Chromium engine from 158.0.8127.90 to 158.0.8127.108, including upstream security fixes in graphics, web content and authentication components.
+
+Engine / bundled components: Chromium 158.0.8127.108; maintained engine r29
+</summary>
+    <content type="html">&lt;article class="release" id="v0.75.10" data-version="0.75.10" data-channel="stable" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.75.10" aria-label="Link to version 0.75.10"&gt;0.75.10&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-02"&gt;December 2, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Stable&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Circa includes the latest maintained Chromium security fixes.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;1 fixed&lt;/p&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Updated the maintained Chromium engine from 158.0.8127.90 to 158.0.8127.108, including upstream security fixes in graphics, web content and authentication components.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;p class="release-engine"&gt;Engine / bundled components: Chromium 158.0.8127.108; maintained engine r29&lt;/p&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.75.10/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
   <entry>
     <id>https://circabrowser.com/changelog/0.75.9/</id>
     <title>0.75.9 — Copying images from the page menu no longer crashes Circa.</title>
