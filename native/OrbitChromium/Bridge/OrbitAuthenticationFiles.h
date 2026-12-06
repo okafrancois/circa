@@ -2,6 +2,7 @@
 #define ORBIT_AUTHENTICATION_FILES_H
 #include "OrbitBridgeFiles.h"
 #include <cstring>
+#include <string_view>
 
 namespace orbit_auth {
 // Consume the sole ordinary-profile creation entrance before CEF can call back reentrantly.
@@ -31,10 +32,14 @@ class FreshDirectory {
     if (fstat(root.fd(), &info) || info.st_uid != geteuid() || (info.st_mode & 0777) != 0700) return {};
     int marker = openat(root.fd(), ".orbit-auth-synthetic", O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (marker < 0) return {};
+    // The length is derived from the marker itself: a hand-counted size once made it unmatchable.
+    static constexpr std::string_view kMarker = "orbit-auth-synthetic-v1\n";
+    static_assert(kMarker.size() < 32);
     char text[32]{};
     const bool marked = !fstat(marker, &info) && S_ISREG(info.st_mode) && info.st_nlink == 1 && info.st_uid == geteuid()
-        && (info.st_mode & 0777) == 0600 && info.st_size == 23 && read(marker, text, sizeof(text)) == 23
-        && std::string(text, 23) == "orbit-auth-synthetic-v1\n";
+        && (info.st_mode & 0777) == 0600 && info.st_size == static_cast<off_t>(kMarker.size())
+        && read(marker, text, sizeof(text)) == static_cast<ssize_t>(kMarker.size())
+        && std::string_view(text, kMarker.size()) == kMarker;
     close(marker);
     return marked;
   }
