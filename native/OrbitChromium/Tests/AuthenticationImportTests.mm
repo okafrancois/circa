@@ -235,7 +235,13 @@ void Files() {
   std::filesystem::path root_path=std::filesystem::canonical(path);
   auto root=orbit_bridge::AnchoredRoot::Open(root_path.string()); assert(root);
   assert(!FreshDirectory::Create(*root,"Auth-test"));
-  {std::ofstream marker(root_path/".orbit-auth-synthetic"); marker<<"orbit-auth-synthetic-v1\n";}
+  // A truncated or extended marker never admits the root; only the exact marker does.
+  for (const char* wrong : {"orbit-auth-synthetic-v1", "orbit-auth-synthetic-v1\n\n"}) {
+    {std::ofstream marker(root_path/".orbit-auth-synthetic", std::ios::trunc); marker<<wrong;}
+    chmod((root_path/".orbit-auth-synthetic").c_str(),0600);
+    assert(!FreshDirectory::SyntheticRoot(*root) && !FreshDirectory::Create(*root,"Auth-test"));
+  }
+  {std::ofstream marker(root_path/".orbit-auth-synthetic", std::ios::trunc); marker<<"orbit-auth-synthetic-v1\n";}
   chmod((root_path/".orbit-auth-synthetic").c_str(),0600);
   assert(FreshDirectory::SyntheticRoot(*root));
   auto owned=FreshDirectory::Create(*root,"Auth-test"); assert(owned && owned->Anchored() && owned->Empty());
