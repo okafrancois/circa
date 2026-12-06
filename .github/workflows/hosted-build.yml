@@ -53,6 +53,13 @@ jobs:
           python3 scripts/check-public-hygiene.py
       - name: Compile the Chromium product and smoke application
         run: python3 scripts/orbit-chromium-app.py build
+      - name: Test authentication import policies without the CEF runtime
+        run: |
+          ENGINE_FLAVOR=$(python3 -c 'import json; print(json.load(open("release/config.json"))["cef_flavor"])')
+          BUILD="native/OrbitChromium/build/app-$ENGINE_FLAVOR"
+          cmake --build "$BUILD" --target AuthenticationImportTests AuthenticationImportSanitizerTests
+          "$BUILD/Tests/AuthenticationImportTests"
+          ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$BUILD/Tests/AuthenticationImportSanitizerTests"
       - name: Update preservation gate (published release to this build)
         # The same mandatory gate as release.py: sign-ins and installed extensions survive the
         # update from the current public release. No credentials; fails if the GUI is unavailable.
