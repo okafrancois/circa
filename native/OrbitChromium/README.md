@@ -52,8 +52,10 @@ from the bridge's exact favicon functions, without CEF or sockets:
 ```sh
 python3 native/OrbitChromium/Tests/ReviewFaviconR2/run_review.py
 python3 native/OrbitChromium/Tests/FaviconR2/run_callbacks.py
-cmake --build native/OrbitChromium/build/app-<cef_flavor> --target FaviconReplayTests
-native/OrbitChromium/build/app-<cef_flavor>/Tests/FaviconReplayTests native/OrbitChromium/build/favicon-r2/callback
+ENGINE_FLAVOR=$(python3 -c 'import json; print(json.load(open("release/config.json"))["cef_flavor"])')
+BUILD="native/OrbitChromium/build/app-$ENGINE_FLAVOR"
+cmake --build "$BUILD" --target FaviconReplayTests
+"$BUILD/Tests/FaviconReplayTests" native/OrbitChromium/build/favicon-r2/callback
 ```
 
 The harnesses import the synthetic loopback fixture `tools/favicon-fixture/server.py` for its

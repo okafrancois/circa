@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['native/**', 'scripts/**', 'release/**', '.github/workflows/hosted-build.yml']
+    paths: ['native/**', 'scripts/**', 'release/**', 'tools/favicon-fixture/**', '.github/workflows/hosted-build.yml']
   pull_request:
-    paths: ['native/**', 'scripts/**', 'release/**', '.github/workflows/hosted-build.yml']
+    paths: ['native/**', 'scripts/**', 'release/**', 'tools/favicon-fixture/**', '.github/workflows/hosted-build.yml']
 permissions: {}
 concurrency:
   group: hosted-build-${{ github.ref }}
