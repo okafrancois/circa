@@ -36,10 +36,25 @@ Quit Apple Event routing has a separate CEF-free AppKit regression:
 python3 scripts/test_orbit_application_quit.py -v
 ```
 
-It compiles the product lifecycle class, dispatches real core/quit events to an owned hidden
-application's exact PID, and checks cancellation/retry, deferred replies, duplicates, menu
-termination and URL/document-handler preservation. Its sender can address only its parent
-running the same synthetic executable. No windows, activation, signing, browser, network,
-Keychain implementation or personal session root are involved. The runtime drain is replaced
-with a sink: a signed Chromium candidate must still verify actual save/restore and CEF teardown.
-See `docs/native-port/quit-appleevent-r1-2026-10-25.md`.
+It builds the `OrbitApplicationQuitTests` target in the configured product build directory
+(`--build`, default `build/app-<cef_flavor>`), then runs every scenario declared in
+`Tests/ApplicationQuitTests.mm`, each with a fresh private synthetic root. The target compiles
+the product lifecycle class, dispatches real core/quit events to an owned hidden application's
+exact PID, and checks cancellation/retry, deferred replies, duplicates, menu termination and
+URL/document-handler preservation. Its sender can address only its parent running the same
+synthetic executable. No windows, activation, signing, browser, network, Keychain
+implementation or personal session root are involved. The runtime drain is replaced with a
+sink: a signed Chromium candidate must still verify actual save/restore and CEF teardown.
+
+The favicon callback replay (`FaviconReplayTests`) consumes receipts that its producer generates
+from the bridge's exact favicon functions, without CEF or sockets:
+
+```sh
+python3 native/OrbitChromium/Tests/ReviewFaviconR2/run_review.py
+python3 native/OrbitChromium/Tests/FaviconR2/run_callbacks.py
+cmake --build native/OrbitChromium/build/app-<cef_flavor> --target FaviconReplayTests
+native/OrbitChromium/build/app-<cef_flavor>/Tests/FaviconReplayTests native/OrbitChromium/build/favicon-r2/callback
+```
+
+The harnesses import the synthetic loopback fixture `tools/favicon-fixture/server.py` for its
+PNG encoder and request accounting; it never listens unless started explicitly.
