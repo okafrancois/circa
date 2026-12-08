@@ -93,6 +93,7 @@ ESSENTIALS_PAGES = {
 <input id="field" value="">
 <script>addEventListener('beforeunload', (event) => { event.preventDefault(); event.returnValue = ''; });</script>""",
     "linked": "<!doctype html><title>essentials-linked</title><p>Linked synthetic page.</p>",
+    "fsa": "<!doctype html><title>essentials-fsa</title><p>File System Access fixture.</p>",
     "secure": "<!doctype html><title>essentials-secure</title><p>Synthetic TLS page.</p>",
 }
 
@@ -509,6 +510,8 @@ def run_phase(phase, run, data, origin, args, tls_origin=None):
         command.append("--orbit-smoke-extension-only")
     if getattr(args, "private_domain_only", False):
         command.append("--orbit-smoke-private-domain")
+    if getattr(args, "file_system_access_only", False):
+        command.append("--orbit-smoke-file-system-access")
     if getattr(args, "live_folders_only", False):
         command.append("--orbit-smoke-live-folders")
         if getattr(args, "live_folders_visible", False):
@@ -745,6 +748,8 @@ def main():
                         help="Fresh real-shell MV3 and normal quit gate, without unrelated scenarios")
     runner.add_argument("--private-domain-only", action="store_true",
                         help="Hidden mock-only private domain coexistence/release probe on approved EssentialsR2")
+    runner.add_argument("--file-system-access-only", action="store_true",
+                        help="Hidden File System Access save, open/write and directory pickers on a hosted tab")
     runner.add_argument("--daily-qa", choices=("overlays", "downloads", "archive", "regressions", "seams"), help="Synthetic daily ownership, download quit and archive undo probes")
     runner.add_argument("--relaunch-only", action="store_true", help="Regular windows and Little across normal quit and relaunch")
     runner.add_argument("--profiles-only", action="store_true",
@@ -775,6 +780,13 @@ def main():
         if args.extension_only or args.private_domain_only or args.profiles_only or args.space_profile_only:
             parser.error("--archive-auto-only excludes other focused probes")
         args.no_extension = True
+    if args.command == "smoke" and args.file_system_access_only:
+        if any((args.daily_qa, args.relaunch_only, args.boosts_only, args.passwords_only, args.engine_r5_only,
+                args.engine_r4_only, args.extension_only, args.private_domain_only, args.profiles_only,
+                args.archive_auto_only, args.space_profile_only, args.live_folders_only)):
+            parser.error("--file-system-access-only excludes other focused probes")
+        args.no_extension = True
+        args.fresh_only = True
     if args.command == "smoke" and args.boosts_only:
         args.no_extension = True
         args.fresh_only = True
