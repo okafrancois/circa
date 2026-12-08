@@ -82,8 +82,9 @@ public struct BrowserCredential: Sendable, Equatable {
 }
 
 /// A file chooser opened by a page: `<input type=file>` (single, `multiple`, `webkitdirectory`),
-/// a save dialog requested by the engine (`showSaveFilePicker`), or an engine-owned
-/// existing-directory picker (for example, the genuine extension installer).
+/// a save dialog requested by the engine (`showSaveFilePicker`), or an existing-directory picker
+/// (`showDirectoryPicker`, engine r30 and later, or an engine-owned one such as the genuine
+/// extension installer).
 public struct BrowserFileChooserRequest: Sendable, Equatable {
     public enum Mode: Sendable, Equatable {
         case open

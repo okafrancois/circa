@@ -1,0 +1,15 @@
+diff --git a/libcef/browser/file_dialog_manager.cc b/libcef/browser/file_dialog_manager.cc
+index c2ccf21..0d1b073 100644
+--- a/libcef/browser/file_dialog_manager.cc
++++ b/libcef/browser/file_dialog_manager.cc
+@@ -130,6 +130,10 @@ FileChooserParams SelectFileToFileChooserParams(
+ 
+   std::optional<FileChooserParams::Mode> mode;
+   switch (type) {
++    case ui::SelectFileDialog::Type::SELECT_FOLDER:
++      // File System Access showDirectoryPicker(). It selects one directory
++      // handle, never an upload: unmapped, it reached the client as a file
++      // chooser, which cannot return a directory.
+     case ui::SelectFileDialog::Type::SELECT_EXISTING_FOLDER:
+       // Blink has no existing-directory mode. Keep its transport mode separate
+       // from the native chooser purpose; never use kUploadFolder for this.

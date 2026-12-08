@@ -44,6 +44,7 @@ jobs:
       - name: Validate packaging and public files
         run: |
           python3 -m unittest discover -s scripts -p 'test_ci_engine.py'
+          python3 -m unittest discover -s scripts -p 'test_engine_r30.py'
           python3 -m unittest discover -s scripts -p 'test_orbit_app.py'
           python3 -m unittest discover -s scripts -p 'test_release.py'
           python3 -m unittest discover -s scripts -p 'test_changelog.py'
@@ -53,6 +54,20 @@ jobs:
           python3 scripts/check-public-hygiene.py
       - name: Compile the Chromium product and smoke application
         run: python3 scripts/orbit-chromium-app.py build
+      - name: Check File System Access pickers in Chromium
+        run: |
+          /usr/bin/lockf -k /tmp/orbit-gui-slot.lock python3 scripts/orbit-chromium-app.py smoke --file-system-access-only --timeout 35 --quit-timeout 5 --evidence-root "$RUNNER_TEMP/file-system-access"
+      - name: Retain the File System Access evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Circa-file-system-access-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/file-system-access/**/*.json
+            ${{ runner.temp }}/file-system-access/**/*.jsonl
+            ${{ runner.temp }}/file-system-access/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Test authentication import policies without the CEF runtime
         run: |
           ENGINE_FLAVOR=$(python3 -c 'import json; print(json.load(open("release/config.json"))["cef_flavor"])')
