@@ -550,13 +550,17 @@ def run_phase(phase, run, data, origin, args, tls_origin=None):
             extensions.append(str(MOVE_EVENTS_EXTENSION))
         command.append("--load-extension=" + ",".join(extensions))
     timeout = args.timeout
+    # A normally exited host can leave helpers handling their disconnect briefly. Keep the
+    # bounded natural drain inside this GUI lease; any actual cleanup signal still fails it.
+    helper_exit_grace = 3.0 if getattr(args, "gui_lock_per_launch", False) else 1.0
+    witness_timeout = timeout + helper_exit_grace if getattr(args, "gui_lock_per_launch", False) else timeout
 
     # The witness and the cleanup attest Chromium's start-up `/usr/bin/profiles` helper and its
     # code-signing clone themselves (orbit-chromium-lab.py `member_attestation`): no pre-wait.
     def live_identity(process):
         (root / "live-process.json").write_text(json.dumps({
             "pid": process.pid, "runnerPID": os.getpid(), "application": str(lab.APP.resolve()),
-            "executable": str(lab.HOST.resolve()), "maximumSeconds": timeout,
+            "executable": str(lab.HOST.resolve()), "maximumSeconds": witness_timeout,
             "observedAtLaunch": process.owned_identity}))
         os.chmod(root / "live-process.json", 0o600)
 
@@ -572,7 +576,8 @@ def run_phase(phase, run, data, origin, args, tls_origin=None):
     owned = {"code": None, "timed_out": False, "quit_timed_out": False, "cancelled": False,
              "forced_signals": [], "remaining": []}
     try:
-        owned = lab.run_owned_host(command, witness, root, timeout, args.quit_timeout, live_identity)
+        owned = lab.run_owned_host(command, witness, root, timeout, args.quit_timeout, live_identity,
+                                   child_exit_grace=helper_exit_grace)
     except Exception as failure:  # The ownership record keeps the details.
         error = {"type": type(failure).__name__, "reason": str(failure)}
     after = lab.bundle_processes()
