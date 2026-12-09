@@ -122,7 +122,7 @@ extension OrbitSmokeDriver {
         _ = await evaluate("""
             window.__save = 'pending'; showSaveFilePicker({suggestedName: 'fsa-saved.txt'}).then(async h => {
               const w = await h.createWritable(); await w.write('orbit-fsa-saved'); await w.close();
-              window.__save = 'ok|' + h.name }, e => window.__save = 'error|' + e.name + '|' + e.message); 1
+              window.__save = 'ok|' + h.name }).catch(e => window.__save = 'error|' + e.name + '|' + e.message); 1
             """)
         let save = await settled("__save")
         let savedText = (try? String(contentsOf: saved, encoding: .utf8)) ?? "missing"
@@ -130,27 +130,35 @@ extension OrbitSmokeDriver {
               ["mode": requests.last.map { "\($0.mode)" } ?? "none", "page": save, "file": savedText,
                "activationBefore": activationBefore, "windows": windowClasses()])
 
-        // 2. showOpenFilePicker then createWritable: write access to an opened file asks first.
+        // 2. Opening and saving are distinct user gestures. The picker consumes its activation;
+        // request write access in a separate probe turn, as a subsequent Save action would.
         let openBefore = requests.count
         _ = await evaluate("""
-            window.__write = 'pending'; showOpenFilePicker().then(async ([h]) => {
-              window.__opened = h.name; const w = await h.createWritable(); await w.write('orbit-fsa-written'); await w.close();
-              window.__write = 'ok|' + h.name }, e => window.__write = 'error|' + e.name); 1
+            window.__open = 'pending'; showOpenFilePicker().then(([h]) => {
+              window.__fsaOpenedHandle = h; window.__opened = h.name; window.__open = 'ok|' + h.name
+            }).catch(e => window.__open = 'error|' + e.name + '|' + e.message); 1
+            """)
+        let open = await settled("__open")
+        _ = await evaluate("""
+            window.__write = 'pending'; (async () => {
+              const h = window.__fsaOpenedHandle; const w = await h.createWritable();
+              await w.write('orbit-fsa-written'); await w.close(); window.__write = 'ok|' + h.name
+            })().catch(e => window.__write = 'error|' + e.name + '|' + e.message); 1
             """)
         let writeAsk = await answerEngineDialog("__write")
         let write = await settled("__write")
         let opened = await evaluate("String(window.__opened)") ?? "none"
         let existingText = (try? String(contentsOf: existing, encoding: .utf8)) ?? "missing"
-        check("fsa.open-write", write == "ok|fsa-existing.txt" && existingText == "orbit-fsa-written",
+        check("fsa.open-write", open == "ok|fsa-existing.txt" && write == "ok|fsa-existing.txt" && existingText == "orbit-fsa-written",
               ["mode": requests.dropFirst(openBefore).first.map { "\($0.mode)" } ?? "none", "opened": opened,
-                "page": write, "file": existingText, "dialogButtons": writeAsk, "engineWindows": engineWindows()])
+                "openPage": open, "page": write, "file": existingText, "dialogButtons": writeAsk, "engineWindows": engineWindows()])
 
         // 3. showDirectoryPicker: Orbit must offer a folder panel, and the page then lists the folder.
         let directoryBefore = requests.count
         _ = await evaluate("""
             window.__dir = 'pending'; showDirectoryPicker().then(async h => {
               const names = []; for await (const [name] of h.entries()) names.push(name);
-              window.__dir = h.kind + '|' + h.name + '|' + names.sort().join(',') }, e => window.__dir = 'error|' + e.name); 1
+              window.__dir = h.kind + '|' + h.name + '|' + names.sort().join(',') }).catch(e => window.__dir = 'error|' + e.name + '|' + e.message); 1
             """)
         let directoryAsk = await answerEngineDialog("__dir")
         let directory = await settled("__dir")
