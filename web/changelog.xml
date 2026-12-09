@@ -17,24 +17,26 @@
     <category term="stable" />
     <summary>Security update for the Chromium engine.
 
-1 fixed
+2 fixed
 
 ## Fixed
 
 - Updated the Chromium engine to 158.0.8127.135 with backported security fixes across rendering, scripting, extensions and browser components.
+- Refreshed the built-in ad and tracker blocking lists.
 
-Engine / bundled components: Chromium 158.0.8127.135; maintained engine r31; EasyList / EasyPrivacy pin 110b5777de61760a0ae53eefbfb0cf175605975a
+Engine / bundled components: Chromium 158.0.8127.135; maintained engine r31; EasyList / EasyPrivacy pin d94c289e0898a09c1b5e9e21be1d4b4a3b222581
 </summary>
     <content type="html">&lt;article class="release" id="v0.75.13" data-version="0.75.13" data-channel="stable" data-latest="false"&gt;
   &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.75.13" aria-label="Link to version 0.75.13"&gt;0.75.13&lt;/a&gt;&lt;/h2&gt;
   &lt;time datetime="2026-12-09"&gt;December 9, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Stable&lt;/span&gt;&lt;/div&gt;
   &lt;div class="release-copy"&gt;&lt;h3&gt;Security update for the Chromium engine.&lt;/h3&gt;
-  &lt;p class="release-counts"&gt;1 fixed&lt;/p&gt;
+  &lt;p class="release-counts"&gt;2 fixed&lt;/p&gt;
   &lt;h4&gt;Fixed&lt;/h4&gt;
   &lt;ul&gt;
     &lt;li&gt;Updated the Chromium engine to 158.0.8127.135 with backported security fixes across rendering, scripting, extensions and browser components.&lt;/li&gt;
+    &lt;li&gt;Refreshed the built-in ad and tracker blocking lists.&lt;/li&gt;
   &lt;/ul&gt;
-  &lt;p class="release-engine"&gt;Engine / bundled components: Chromium 158.0.8127.135; maintained engine r31; EasyList / EasyPrivacy pin 110b5777de61760a0ae53eefbfb0cf175605975a&lt;/p&gt;
+  &lt;p class="release-engine"&gt;Engine / bundled components: Chromium 158.0.8127.135; maintained engine r31; EasyList / EasyPrivacy pin d94c289e0898a09c1b5e9e21be1d4b4a3b222581&lt;/p&gt;
   &lt;a class="release-source" href="https://circabrowser.com/changelog/0.75.13/"&gt;Release permalink ↗&lt;/a&gt;
   &lt;/div&gt;
 &lt;/article&gt;</content>
