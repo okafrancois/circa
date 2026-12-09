@@ -681,8 +681,8 @@ def smoke(args):
     if not 30 <= args.timeout <= 360:
         raise SystemExit("--timeout must be 30..360 seconds (witness bound)")
     per_launch = getattr(args, "gui_lock_per_launch", False)
-    if per_launch and args.timeout > 45:
-        raise SystemExit("Per-launch GUI leases require --timeout at most 45 seconds")
+    if per_launch and args.timeout > 50:
+        raise SystemExit("Per-launch GUI leases require --timeout at most 50 seconds")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run = LAB_DIR / "build/runs" / (stamp + "-orbit-app")
     mark(run)
@@ -776,7 +776,7 @@ def main():
     runner.add_argument("--no-extension", action="store_true")
     runner.add_argument("--fresh-only", action="store_true")
     runner.add_argument("--gui-lock-per-launch", action="store_true",
-                        help="Acquire lockf for each launch after fixture preparation; timeout must be at most 45 seconds")
+                        help="Acquire lockf for each launch after fixture preparation; timeout must be at most 50 seconds")
     runner.add_argument("--keep-going", action="store_true")
     runner.add_argument("--persistence-only", action="store_true", help="Background persistence errors never present a modal")
     runner.add_argument("--boosts-only", action="store_true", help="Hermetic document registration probes")
