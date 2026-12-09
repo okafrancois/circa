@@ -16,6 +16,12 @@ and CVE-2026-147989 (Dawn). Restricted details prevent a claim of exploit reprod
 a complete per-CVE reachability assessment, and fixes that were not merged to the 158
 branch are not part of this roll.
 
+These references identify source patches, not confirmed macOS exposure. The ShapeDetection
+downscale feature is disabled by default on macOS; the Dawn workaround targets a
+Vulkan PowerVR driver. Neither reference establishes a critical vulnerability in the
+macOS product. Other fixes cover enabled cross-platform components; per-CVE runtime
+reachability is not fully assessed.
+
 On the r30 source tree, with no other writer:
 
 ```sh
