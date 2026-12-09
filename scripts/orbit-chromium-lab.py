@@ -451,12 +451,15 @@ class OwnedProcessRun:
         return kind is KeyboardInterrupt
 
 
-def run_owned_host(command, watch_command, run_root, timeout, quit_timeout, after_launch=None):
+def run_owned_host(command, watch_command, run_root, timeout, quit_timeout, after_launch=None, *, child_exit_grace=1.0):
     """Protect the host before constructing evidence or attempting to launch the witness."""
     started = time.monotonic()
     timed_out = quit_timed_out = False
     process = None
+    if not 0 <= child_exit_grace <= 3:
+        raise ValueError("Child exit grace must be within 0..3 seconds")
     owner = OwnedProcessRun()
+    owner.child_exit_grace = child_exit_grace
     watcher = None
     primary_error = None
     try:

@@ -343,6 +343,11 @@ final class OrbitSmokeDriver: OrbitLaunchHooks {
     // MARK: Run
 
     private func run() async {
+        if arguments.contains("--orbit-smoke-conformance-only") {
+            await conformance()
+            finish(aborted: false)
+            return
+        }
         if arguments.contains("--orbit-smoke-last-tab-race") {
             await OrbitRelaunchScenarios.lastTabRace(fixture: fixture, record: record)
             finish(aborted: false)

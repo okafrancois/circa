@@ -509,6 +509,10 @@ def run_phase(phase, run, data, origin, args, tls_origin=None):
         command.append("--orbit-smoke-engine-r4")
     if args.extension_only:
         command.append("--orbit-smoke-extension-only")
+    if getattr(args, "conformance_only", False):
+        command.append("--orbit-smoke-conformance-only")
+    if getattr(args, "application_only", False):
+        command.append("--orbit-smoke-isolated-application")
     if getattr(args, "private_domain_only", False):
         command.append("--orbit-smoke-private-domain")
     if getattr(args, "file_system_access_only", False):
@@ -546,13 +550,17 @@ def run_phase(phase, run, data, origin, args, tls_origin=None):
             extensions.append(str(MOVE_EVENTS_EXTENSION))
         command.append("--load-extension=" + ",".join(extensions))
     timeout = args.timeout
+    # A normally exited host can leave helpers handling their disconnect briefly. Keep the
+    # bounded natural drain inside this GUI lease; any actual cleanup signal still fails it.
+    helper_exit_grace = 3.0 if getattr(args, "gui_lock_per_launch", False) else 1.0
+    witness_timeout = timeout + helper_exit_grace if getattr(args, "gui_lock_per_launch", False) else timeout
 
     # The witness and the cleanup attest Chromium's start-up `/usr/bin/profiles` helper and its
     # code-signing clone themselves (orbit-chromium-lab.py `member_attestation`): no pre-wait.
     def live_identity(process):
         (root / "live-process.json").write_text(json.dumps({
             "pid": process.pid, "runnerPID": os.getpid(), "application": str(lab.APP.resolve()),
-            "executable": str(lab.HOST.resolve()), "maximumSeconds": timeout,
+            "executable": str(lab.HOST.resolve()), "maximumSeconds": witness_timeout,
             "observedAtLaunch": process.owned_identity}))
         os.chmod(root / "live-process.json", 0o600)
 
@@ -568,7 +576,8 @@ def run_phase(phase, run, data, origin, args, tls_origin=None):
     owned = {"code": None, "timed_out": False, "quit_timed_out": False, "cancelled": False,
              "forced_signals": [], "remaining": []}
     try:
-        owned = lab.run_owned_host(command, witness, root, timeout, args.quit_timeout, live_identity)
+        owned = lab.run_owned_host(command, witness, root, timeout, args.quit_timeout, live_identity,
+                                   child_exit_grace=helper_exit_grace)
     except Exception as failure:  # The ownership record keeps the details.
         error = {"type": type(failure).__name__, "reason": str(failure)}
     after = lab.bundle_processes()
@@ -601,6 +610,10 @@ def run_phase(phase, run, data, origin, args, tls_origin=None):
             checks.pop(key)
         checks["killedBySIGKILL"] = owned["code"] == -9
         checks["crashKillReached"] = any(e.get("event") == "crash-kill" for e in events)
+    elif getattr(args, "conformance_only", False):
+        # This process owns only the conformance engine, which shuts down before the runtime.
+        # Product termination/session assertions remain mandatory in the separate app process.
+        checks["noApplicationSessionCreated"] = not (data / "session.json").exists()
     else:
         checks["terminationRoutedThroughDelegate"] = any(e.get("event") == "will-terminate" for e in events)
         checks["sessionFileWritten"] = (data / "session.json").exists()
@@ -618,6 +631,11 @@ def run_phase(phase, run, data, origin, args, tls_origin=None):
         results, events, require_extension=phase == "fresh" and not args.no_extension,
         require_quit=phase != "crash")
     checks.update(product_checks)
+    statuses = {entry["id"]: entry["status"] for entry in results.get("results", [])}
+    if getattr(args, "conformance_only", False):
+        checks["hostedConformancePassed"] = statuses.get("conformance.hosted") == "proven"
+    if getattr(args, "application_only", False):
+        checks["separateConformanceDeclared"] = statuses.get("conformance.separate-process") == "partial"
     if getattr(args, "daily_qa", None) == "downloads":
         checks["downloadStagingCleaned"] = not any(root.glob(".orbit-download-*"))
         checks["downloadQuitAcceptedWhileActive"] = any(
@@ -775,6 +793,11 @@ def main():
     runner.add_argument("--quit-timeout", type=int, default=30)
     runner.add_argument("--no-extension", action="store_true")
     runner.add_argument("--fresh-only", action="store_true")
+    startup = runner.add_mutually_exclusive_group()
+    startup.add_argument("--conformance-only", action="store_true",
+                         help="Qualify the complete hosted engine contract in its own GUI lease")
+    startup.add_argument("--application-only", action="store_true",
+                         help="Run all application assertions after a separately qualified conformance process")
     runner.add_argument("--gui-lock-per-launch", action="store_true",
                         help="Acquire lockf for each launch after fixture preparation; timeout must be at most 50 seconds")
     runner.add_argument("--keep-going", action="store_true")
@@ -804,6 +827,15 @@ def main():
     runner.add_argument("--extension-timeout", type=int, default=25,
                         help="Bounded wait for an extension report (25..180 seconds; does not alter probe deadlines)")
     args = parser.parse_args()
+    if args.command == "smoke" and (args.conformance_only or args.application_only):
+        if any((args.daily_qa, args.relaunch_only, args.boosts_only, args.passwords_only,
+                args.engine_r5_only, args.engine_r4_only, args.extension_only, args.private_domain_only,
+                args.profiles_only, args.archive_auto_only, args.space_profile_only, args.live_folders_only,
+                args.file_system_access_only)):
+            parser.error("Startup qualification excludes other focused probes")
+        args.fresh_only = True
+        if args.conformance_only:
+            args.no_extension = True
     if args.command == "smoke" and args.live_folders_visible and not args.live_folders_only:
         parser.error("--live-folders-visible requires --live-folders-only")
     if args.command == "smoke" and args.daily_qa:
