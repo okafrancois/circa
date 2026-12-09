@@ -21,6 +21,7 @@ CGWindowList witness, TERM/KILL with identity checks and a process audit. The la
 are imported, never modified. Evidence goes to <main>/artifacts/native-orbit-chromium-app/<stamp>-<flavor>/.
 """
 import argparse
+from contextlib import contextmanager
 import base64
 import importlib.util
 import json
@@ -638,6 +639,37 @@ def run_phase(phase, run, data, origin, args, tls_origin=None):
     return verdict
 
 
+@contextmanager
+def gui_slot(per_launch):
+    """Keep fixture preparation outside the GUI lease; lock each owned launch through cleanup."""
+    lease = {}
+    if not per_launch:
+        yield lease
+        return
+    # lockf holds the shared lock until this exact child's stdin closes. No shell, browser
+    # lookup or GUI action occurs in the holder; parent termination also closes the pipe.
+    holder = subprocess.Popen([
+        "/usr/bin/lockf", "-k", "/tmp/orbit-gui-slot.lock", sys.executable, "-u", "-c",
+        "import sys; print('locked', flush=True); sys.stdin.buffer.read()"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    started = None
+    try:
+        if holder.stdout.readline().strip() != "locked":
+            raise RuntimeError("The GUI slot holder failed before admission")
+        started = time.monotonic()
+        yield lease
+        if holder.poll() is not None:
+            raise RuntimeError("The GUI slot holder exited before owned cleanup completed")
+    finally:
+        holder.stdin.close()
+        holder.wait(timeout=5)
+        holder.stdout.close()
+        if started is not None:
+            lease["guiLeaseSeconds"] = round(time.monotonic() - started, 3)
+    if lease["guiLeaseSeconds"] >= 60:
+        raise RuntimeError("The owned GUI session exceeded its 60-second lease")
+
+
 def smoke(args):
     build = build_dir(args.flavor)
     lab.APP = build / "smoke/Orbit.app"        # members()/bundle_processes(): helpers under this bundle
@@ -648,6 +680,9 @@ def smoke(args):
         raise SystemExit("An Orbit smoke bundle of this build is already running")
     if not 30 <= args.timeout <= 360:
         raise SystemExit("--timeout must be 30..360 seconds (witness bound)")
+    per_launch = getattr(args, "gui_lock_per_launch", False)
+    if per_launch and args.timeout > 45:
+        raise SystemExit("Per-launch GUI leases require --timeout at most 45 seconds")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run = LAB_DIR / "build/runs" / (stamp + "-orbit-app")
     mark(run)
@@ -666,7 +701,9 @@ def smoke(args):
     refusal = {"passed": False, "failure": {"type": "PreflightNotCompleted"}}
     try:
         try:
-            refusal = refusal_launch(data, run, origin)
+            with gui_slot(per_launch) as lease:
+                refusal = refusal_launch(data, run, origin, timeout=10 if per_launch else 30)
+            refusal.update(lease)
         except Exception as error:
             # Evidence/file errors in the preflight also stop the lane before any next phase.
             refusal = {"passed": False, "failure": {"type": type(error).__name__, "reason": str(error)}}
@@ -676,7 +713,11 @@ def smoke(args):
             for phase in PHASES[: 1 if args.fresh_only else 2 if args.relaunch_only else len(PHASES)]:
                 # Extension reports land in the current phase directory.
                 server.RequestHandlerClass = essentials_handler(run / phase, counters)
-                verdicts.append(run_phase(phase, run, data, origin, args, tls_origin))
+                with gui_slot(per_launch) as lease:
+                    verdict = run_phase(phase, run, data, origin, args, tls_origin)
+                verdict.update(lease)
+                (run / phase / "verdict.json").write_text(json.dumps(verdict, indent=2, sort_keys=True) + "\n")
+                verdicts.append(verdict)
                 if not verdicts[-1]["passed"] and not args.keep_going:
                     break
     finally:
@@ -734,6 +775,8 @@ def main():
     runner.add_argument("--quit-timeout", type=int, default=30)
     runner.add_argument("--no-extension", action="store_true")
     runner.add_argument("--fresh-only", action="store_true")
+    runner.add_argument("--gui-lock-per-launch", action="store_true",
+                        help="Acquire lockf for each launch after fixture preparation; timeout must be at most 45 seconds")
     runner.add_argument("--keep-going", action="store_true")
     runner.add_argument("--persistence-only", action="store_true", help="Background persistence errors never present a modal")
     runner.add_argument("--boosts-only", action="store_true", help="Hermetic document registration probes")

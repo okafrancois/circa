@@ -21,6 +21,14 @@ struct BrowserEngineContractTests {
         #expect(failures.isEmpty, "\(failures)")
     }
 
+    @Test("Conformance waits for history availability after a document commits")
+    func delayedHistoryStateConformance() async {
+        let engine = SyntheticEngine()
+        engine.historyStateDelay = .milliseconds(40)
+        let failures = await BrowserEngineConformance.check(engine)
+        #expect(failures.isEmpty, "\(failures)")
+    }
+
     @Test("Conformance rejects a shutdown that returns before the native close completes")
     func conformanceRejectsUnawaitedClose() async {
         let failures = await BrowserEngineConformance.check(ImmediateShutdownEngine())

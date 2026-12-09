@@ -43,6 +43,8 @@ public final class SyntheticEngine: BrowserEngine, BrowserPagePrinting {
     public var extraCapabilities: BrowserEngineCapabilities = []
     public let readiness: Readiness
     public var teardown: Teardown
+    /// Optional lag between a commit and the engine's loading/history state notification.
+    public var historyStateDelay: Duration?
     public var extensions: (any BrowserExtensionHost)? { nil }
     public var conformanceProbe: (any BrowserEngineConformanceProbe<SyntheticSurface>)? { SyntheticConformanceProbe() }
     public private(set) var profiles: [ProfileID: BrowserEngineProfile] = [:]
@@ -239,11 +241,15 @@ public final class SyntheticSurface: BrowserEngineSurface {
         if isReady { command() } else { pendingCommands.append(command) }
     }
 
+    private var historyStatePending = false
+
     public var currentURL: URL? { history.indices.contains(index) ? history[index] : nil }
 
     public var navigationState: BrowserNavigationState {
         BrowserNavigationState(url: currentURL, committedURL: currentURL, title: currentURL?.host,
-                               canGoBack: index > 0, canGoForward: index + 1 < history.count)
+                               isLoading: historyStatePending,
+                               canGoBack: !historyStatePending && index > 0,
+                               canGoForward: !historyStatePending && index + 1 < history.count)
     }
 
     /// Asks for policy synchronously, then commits synchronously: the synthetic engine has no network.
@@ -307,7 +313,7 @@ public final class SyntheticSurface: BrowserEngineSurface {
     public func goForward() -> URL? { move(by: 1) }
 
     private func move(by offset: Int) -> URL? {
-        guard history.indices.contains(index + offset) else { return nil }
+        guard !historyStatePending, history.indices.contains(index + offset) else { return nil }
         let destination = history[index + offset]
         perform { [weak self] in
             guard let self, history.indices.contains(index + offset),
@@ -321,6 +327,16 @@ public final class SyntheticSurface: BrowserEngineSurface {
 
     private func commit() {
         findDocumentGeneration &+= 1
+        if let delay = engine?.historyStateDelay {
+            historyStatePending = true
+            let generation = findDocumentGeneration
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: delay)
+                guard let self, !isDisposed, findDocumentGeneration == generation else { return }
+                historyStatePending = false
+                onChange?()
+            }
+        }
         delegate?.surfaceDidStartNavigation(self)
         delegate?.surfaceDidCommitNavigation(self)
         onChange?()
