@@ -25,6 +25,14 @@ extension OrbitSmokeDriver {
             }
             return await evaluate("String(window.\(name))") ?? "none"
         }
+        // The commit callback precedes renderer completion and the first synthetic gesture's
+        // browser-side activation notification. Prepare the document in a separate probe turn.
+        guard await until(8, { !tab.navigationState.isLoading }),
+              await evaluate("document.readyState") == "complete" else {
+            record("fsa.page", "failed", ["reason": "the fixture did not finish loading"]); return
+        }
+        let activationBefore = await evaluate("String(navigator.userActivation.isActive)") ?? "none"
+
         func windowClasses() -> [String] {
             NSApp.windows.map { String(describing: type(of: $0)) }.sorted()
         }
@@ -114,13 +122,13 @@ extension OrbitSmokeDriver {
         _ = await evaluate("""
             window.__save = 'pending'; showSaveFilePicker({suggestedName: 'fsa-saved.txt'}).then(async h => {
               const w = await h.createWritable(); await w.write('orbit-fsa-saved'); await w.close();
-              window.__save = 'ok|' + h.name }, e => window.__save = 'error|' + e.name); 1
+              window.__save = 'ok|' + h.name }, e => window.__save = 'error|' + e.name + '|' + e.message); 1
             """)
         let save = await settled("__save")
         let savedText = (try? String(contentsOf: saved, encoding: .utf8)) ?? "missing"
         check("fsa.save-picker", requests.last?.mode == .save && save == "ok|fsa-saved.txt" && savedText == "orbit-fsa-saved",
               ["mode": requests.last.map { "\($0.mode)" } ?? "none", "page": save, "file": savedText,
-               "windows": windowClasses()])
+               "activationBefore": activationBefore, "windows": windowClasses()])
 
         // 2. showOpenFilePicker then createWritable: write access to an opened file asks first.
         let openBefore = requests.count

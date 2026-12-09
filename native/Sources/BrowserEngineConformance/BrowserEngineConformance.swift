@@ -125,10 +125,16 @@ public enum BrowserEngineConformance {
             require(receiver.responseURLs.isEmpty, "only engines with navigationResponsePolicy may ask about responses")
         }
 
+        // A commit can precede the loading/history state notification. Wait for the first
+        // load to finish before adding another entry, then for traversal availability.
+        require(await eventually { receiver.events.contains("finish") && !surface.navigationState.isLoading },
+                "the first document must finish loading before history is exercised")
         // History traversal and reload are reported as such.
         let secondDocument = page("second")
         surface.navigate(to: secondDocument)
         require(await eventually { surface.navigationState.committedURL == secondDocument }, "a second navigation must commit")
+        require(await eventually { surface.navigationState.canGoBack && !surface.navigationState.isLoading },
+                "the second document must expose a completed back history entry")
         let actionsBeforeBack = receiver.actions.count
         let commitsBeforeBack = receiver.count("commit")
         receiver.actionPolicy = .cancel
@@ -143,11 +149,15 @@ public enum BrowserEngineConformance {
         require(await eventually { surface.navigationState.committedURL == firstDocument }, "goBack must return to the previous document")
         require(receiver.actions.contains { $0.kind == .backForward && $0.url == firstDocument },
                 "a history traversal must report kind .backForward")
+        require(await eventually { surface.navigationState.canGoForward && !surface.navigationState.isLoading },
+                "the first document must expose a completed forward history entry")
         surface.goForward()
         require(await eventually { surface.navigationState.committedURL == secondDocument },
                 "goForward must restore the next document")
         require(receiver.actions.contains { $0.kind == .backForward && $0.url == secondDocument },
                 "a forward traversal must report kind .backForward")
+        require(await eventually { surface.navigationState.canGoBack && !surface.navigationState.isLoading },
+                "the restored second document must expose a completed back history entry")
         surface.goBack()
         require(await eventually { surface.navigationState.committedURL == firstDocument },
                 "a repeated back traversal must return to the first document")
