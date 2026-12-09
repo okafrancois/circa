@@ -4,10 +4,41 @@
   <title>Circa releases</title>
   <link href="https://circabrowser.com/changelog.xml" rel="self" />
   <link href="https://circabrowser.com/changelog" rel="alternate" />
-  <updated>2026-12-08T00:00:00Z</updated>
+  <updated>2026-12-09T00:00:00Z</updated>
   <author>
     <name>Circa</name>
   </author>
+  <entry>
+    <id>https://circabrowser.com/changelog/0.75.12/</id>
+    <title>0.75.12 — Security update for the Chromium engine.</title>
+    <link href="https://circabrowser.com/changelog/0.75.12/" />
+    <updated>2026-12-09T00:00:00Z</updated>
+    <published>2026-12-09T00:00:00Z</published>
+    <category term="stable" />
+    <summary>Security update for the Chromium engine.
+
+1 fixed
+
+## Fixed
+
+- Updated the Chromium engine to 158.0.8127.135 with the security fixes released for Chromium 158, including fixes for critical issues in shape detection (CVE-2026-147970) and WebGPU (CVE-2026-147989).
+
+Engine / bundled components: Chromium 158.0.8127.135; maintained engine r31; EasyList / EasyPrivacy pin 110b5777de61760a0ae53eefbfb0cf175605975a
+</summary>
+    <content type="html">&lt;article class="release" id="v0.75.12" data-version="0.75.12" data-channel="stable" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.75.12" aria-label="Link to version 0.75.12"&gt;0.75.12&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-09"&gt;December 9, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Stable&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Security update for the Chromium engine.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;1 fixed&lt;/p&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Updated the Chromium engine to 158.0.8127.135 with the security fixes released for Chromium 158, including fixes for critical issues in shape detection (CVE-2026-147970) and WebGPU (CVE-2026-147989).&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;p class="release-engine"&gt;Engine / bundled components: Chromium 158.0.8127.135; maintained engine r31; EasyList / EasyPrivacy pin 110b5777de61760a0ae53eefbfb0cf175605975a&lt;/p&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.75.12/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
   <entry>
     <id>https://circabrowser.com/changelog/0.75.11/</id>
     <title>0.75.11 — Websites can select folders through File System Access.</title>
