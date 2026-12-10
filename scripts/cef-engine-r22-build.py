@@ -96,7 +96,11 @@ def delta_guard():
 def start_guard(dry_output):
     totals = re.findall(r'^\[[0-9]+/([0-9]+) ', dry_output, re.M)
     edges = int(totals[-1]) if totals else 0
-    if edges <= DELTA_MAX_EDGES:
+    # A dry run may only report regeneration, leaving the real graph unknown. It can
+    # expand to a full rebuild; reserve the full margin until the graph is known.
+    known_graph = 'Regenerating ninja files' not in dry_output and (
+        bool(totals) or 'ninja: no work to do.' in dry_output)
+    if known_graph and edges <= DELTA_MAX_EDGES:
         # The distribution export copies one framework (under 1 GiB): same guard.
         x2.guard = delta_guard
         return edges, delta_guard()

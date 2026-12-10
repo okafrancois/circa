@@ -63,7 +63,8 @@ def check_pins(pins):
         if git(x2.SRC / name, 'diff', '--name-only', '--diff-filter=U'):
             raise SystemExit('Resolve the source merge conflict in ' + name)
     for name in ('cef', 'chromium'):
-        if hashlib.sha256((PATCHES / 'engine-r21' / (name + '.patch')).read_bytes()).hexdigest() \
+        union = PATCHES / pins.get(name + '_union_patch', 'engine-r21/' + name + '.patch')
+        if hashlib.sha256(union.read_bytes()).hexdigest() \
                 != pins[name + '_patch_sha256']:
             raise SystemExit('r21 %s union checksum mismatch' % name)
     if git(x2.CEF_REPO, 'rev-parse', 'HEAD^{tree}') != pins['cef_tree']:
@@ -75,7 +76,7 @@ def check_pins(pins):
                git(x2.CEF_REPO, 'status', '--porcelain', '--untracked-files=no').splitlines()}
     if changed - allowed:
         raise SystemExit('Uncommitted CEF changes outside the r24 delta: ' + ', '.join(sorted(changed - allowed)))
-    union = PATCHES / 'engine-r21/chromium.patch'
+    union = PATCHES / pins.get('chromium_union_patch', 'engine-r21/chromium.patch')
     if subprocess.run(['git', 'apply', '--reverse', '--check', str(union)], cwd=x2.SRC,
                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
         raise SystemExit('The r21 Chromium fork union is not applied')
