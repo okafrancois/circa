@@ -1,0 +1,26 @@
+diff --git a/components/constrained_window/native_web_contents_modal_dialog_manager_views.cc b/components/constrained_window/native_web_contents_modal_dialog_manager_views.cc
+index f043ad754652d8ff449d5633bde9a3fabf16358d..7bb29bb22cd45e96cf2bb33d3b92078391416b1e 100644
+--- a/components/constrained_window/native_web_contents_modal_dialog_manager_views.cc
++++ b/components/constrained_window/native_web_contents_modal_dialog_manager_views.cc
+@@ -193,9 +193,18 @@ void NativeWebContentsModalDialogManagerViews::HostChanged(
+ 
+   base::WeakPtr<NativeWebContentsModalDialogManagerViews> weak_this =
+       weak_factory_.GetWeakPtr();
+-  views::Widget::ReparentNativeView(
+-      widget_observation_.GetSource()->GetNativeView(),
+-      new_host->GetHostView());
++  // The host view is absent for windowless CEF rendering.
++  if (auto host_view = new_host->GetHostView()) {
++    auto widget_view = widget_observation_.GetSource()->GetNativeView();
++#if defined(USE_AURA)
++    // Preserve CEF's restriction against reparenting across root windows.
++    if (host_view->GetRootWindow() == widget_view->GetRootWindow()) {
++      views::Widget::ReparentNativeView(widget_view, host_view);
++    }
++#else
++    views::Widget::ReparentNativeView(widget_view, host_view);
++#endif
++  }
+   if (!weak_this || !host_observation_.IsObserving()) {
+     return;
+   }

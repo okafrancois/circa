@@ -884,8 +884,12 @@ def main():
             parser.error("--profiles-only excludes extension and private-domain probes")
         args.no_extension = True
     if args.command == "smoke" and args.private_domain_only:
-        if args.flavor not in ("orbit-essentials-r2", "orbit-engine-extensions", "orbit-engine-extensions-r2",
-                               "orbit-engine-extensions-r3", "orbit-engine-extensions-r4", "orbit-engine-extensions-r5", "orbit-engine-extensions-r6", "orbit-engine-extensions-r7", "orbit-engine-extensions-r8", "orbit-engine-extensions-r9", "orbit-engine-extensions-r10", "orbit-engine-extensions-r11", "orbit-engine-extensions-r12", "orbit-engine-extensions-r13", "orbit-engine-extensions-r14", "orbit-engine-extensions-r15", "orbit-engine-extensions-r16") or args.extension_only:
+        # argparse has already checked the flavor registry. Every numbered product engine
+        # from r2 retains this probe's private-context contract; do not cap future revisions.
+        revision = re.fullmatch(r"orbit-engine-extensions-r([0-9]+)", args.flavor)
+        supported = args.flavor in ("orbit-essentials-r2", "orbit-engine-extensions") \
+            or (revision is not None and int(revision[1]) >= 2)
+        if not supported or args.extension_only:
             parser.error("--private-domain-only requires a product engine and excludes --extension-only")
         args.no_extension = True
         args.fresh_only = True

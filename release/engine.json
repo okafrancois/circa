@@ -1,7 +1,7 @@
 {
-  "flavor": "orbit-engine-extensions-r31",
-  "url": "https://github.com/okafrancois/circa/releases/download/engine-r31/orbit-engine-extensions-r31.tar.gz",
-  "archive_sha256": "ddd0e94de425f7724c6d6419824b82713dbb21fd956df7ba555b37e5b212cec4",
-  "framework_sha256": "76f0219f50e8214bc1d081452c404e801d4667116ec66a271b363e610e8ce5b0",
-  "wrapper_sha256": "8eb7c9c433c82e1b629e29a73c10a63421ef0740c256a0cce497c16c4a26d4ec"
+  "flavor": "orbit-engine-extensions-r32",
+  "url": "https://github.com/okafrancois/circa/releases/download/engine-r32/orbit-engine-extensions-r32.tar.gz",
+  "archive_sha256": "74c90344d419752fa405291affa10e63002a0fecba5f55fa98f2c6ee180a843e",
+  "framework_sha256": "7cd19629cd043dcf56275ae00a282da325b69b322fb0ec71402f611befd67ef3",
+  "wrapper_sha256": "2e5389b729b0ff4909317780911218b8f04cad8a4511f1dc24080a2e2c82a0da"
 }
