@@ -4,10 +4,43 @@
   <title>Circa releases</title>
   <link href="https://circabrowser.com/changelog.xml" rel="self" />
   <link href="https://circabrowser.com/changelog" rel="alternate" />
-  <updated>2026-12-09T00:00:00Z</updated>
+  <updated>2026-12-10T00:00:00Z</updated>
   <author>
     <name>Circa</name>
   </author>
+  <entry>
+    <id>https://circabrowser.com/changelog/0.75.14/</id>
+    <title>0.75.14 — Security fixes for the Chromium engine.</title>
+    <link href="https://circabrowser.com/changelog/0.75.14/" />
+    <updated>2026-12-10T00:00:00Z</updated>
+    <published>2026-12-10T00:00:00Z</published>
+    <category term="stable" />
+    <summary>Security fixes for the Chromium engine.
+
+2 fixed
+
+## Fixed
+
+- Updated Chromium to 158.0.8127.136 with maintained-branch fixes for rendering and dialog lifetimes, file access validation, PDF handling and scripting.
+- Refreshed the built-in ad and tracker blocking lists.
+
+Engine / bundled components: Chromium 158.0.8127.136; maintained engine r32; EasyList / EasyPrivacy pin ad5548516714de40cefcdd159a73fb74f711352a
+</summary>
+    <content type="html">&lt;article class="release" id="v0.75.14" data-version="0.75.14" data-channel="stable" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.75.14" aria-label="Link to version 0.75.14"&gt;0.75.14&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-10"&gt;December 10, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Stable&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Security fixes for the Chromium engine.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;2 fixed&lt;/p&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Updated Chromium to 158.0.8127.136 with maintained-branch fixes for rendering and dialog lifetimes, file access validation, PDF handling and scripting.&lt;/li&gt;
+    &lt;li&gt;Refreshed the built-in ad and tracker blocking lists.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;p class="release-engine"&gt;Engine / bundled components: Chromium 158.0.8127.136; maintained engine r32; EasyList / EasyPrivacy pin ad5548516714de40cefcdd159a73fb74f711352a&lt;/p&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.75.14/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
   <entry>
     <id>https://circabrowser.com/changelog/0.75.13/</id>
     <title>0.75.13 — Security update for the Chromium engine.</title>
