@@ -10,6 +10,9 @@ HELPERS = ['Orbit Helper' + suffix + '.app' for suffix in ('', ' (GPU)', ' (Rend
 # Dock tile plug-in (NSDockTilePlugIn): draws the chosen app icon while the app is not running.
 DOCK_TILE_PLUGIN = 'OrbitDockTile.docktileplugin'
 DOCK_TILE_EXECUTABLE = 'OrbitDockTile'
+# The `circa` command-line client, next to the app executable (relative to Contents/).
+CLI_EXECUTABLE_NAME = 'circa'
+CLI_EXECUTABLE_PATH = 'MacOS/' + CLI_EXECUTABLE_NAME
 DOCK_TILE_PATHS = frozenset({'', 'Contents', 'Contents/Info.plist', 'Contents/MacOS',
                              'Contents/MacOS/' + DOCK_TILE_EXECUTABLE,
                              'Contents/_CodeSignature', 'Contents/_CodeSignature/CodeResources'})
@@ -134,7 +137,10 @@ def validate_bundle_contents(bundle, own_icon_catalog=False):
         if not parts or parts[0] != 'Contents' or len(parts) < 2:
             raise RuntimeError('Unexpected bundle content: ' + str(relative))
         path = '/'.join(parts[1:])
-        allowed = path in {'Info.plist', 'PkgInfo', 'MacOS', 'MacOS/Orbit', 'MacOS/Orbit', 'Resources', 'Frameworks', '_CodeSignature', '_CodeSignature/CodeResources'}
+        allowed = path in {'Info.plist', 'PkgInfo', 'MacOS', 'MacOS/Orbit', CLI_EXECUTABLE_PATH, 'Resources', 'Frameworks', '_CodeSignature', '_CodeSignature/CodeResources'}
+        if path == CLI_EXECUTABLE_PATH and (entry.is_symlink() or not entry.is_file()):
+            # The bundled command-line client is signed with the app: a real file, never a link.
+            raise RuntimeError('Invalid command-line client type refused: ' + str(relative))
         if parts[1] == 'PlugIns':
             # Only the Dock tile plug-in the Info.plist declares (checked below), in its exact layout.
             allowed = len(parts) == 2 or (parts[2] == DOCK_TILE_PLUGIN and '/'.join(parts[3:]) in DOCK_TILE_PATHS)

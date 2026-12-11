@@ -123,6 +123,17 @@ add_executable(OrbitWindowWatch "${CMAKE_CURRENT_SOURCE_DIR}/WindowWatch/main.sw
 target_compile_options(OrbitWindowWatch PRIVATE ${ORBIT_SWIFT_FLAGS})
 set_target_properties(OrbitWindowWatch PROPERTIES Swift_LANGUAGE_VERSION 6)
 
+# The `circa` command bundled at Contents/MacOS/circa: the CircaCLICore sources and its entry point
+# compiled as one module over BrowserCore (SwiftPM splits them into a library and an executable).
+file(GLOB CIRCA_CLI_SOURCES CONFIGURE_DEPENDS "${ORBIT_SOURCES}/CircaCLICore/*.swift" "${ORBIT_SOURCES}/CircaCLI/*.swift")
+add_executable(CircaCLI ${CIRCA_CLI_SOURCES})
+target_compile_options(CircaCLI PRIVATE ${ORBIT_SWIFT_FLAGS})
+target_include_directories(CircaCLI PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/swift-modules")
+target_link_libraries(CircaCLI PRIVATE BrowserCore)
+target_link_options(CircaCLI PRIVATE "LINKER:-dead_strip")
+set_target_properties(CircaCLI PROPERTIES Swift_LANGUAGE_VERSION 6 Swift_MODULE_NAME CircaCLI OUTPUT_NAME circa
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/circa-cli")
+
 file(GLOB LAB_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Lab/*.swift")
 add_executable(OrbitChromium MACOSX_BUNDLE ${LAB_SOURCES})
 target_compile_options(OrbitChromium PRIVATE ${ORBIT_SWIFT_FLAGS})
@@ -348,8 +359,9 @@ foreach(VARIANT IN ITEMS product smoke)
       "-DCEF_FRAMEWORK_SHA256=${CEF_FRAMEWORK_SHA256}"
       "-DHELPER_NAMES=${ORBIT_APP_HELPER_NAMES_ARGUMENT}"
       "${DOCK_TILE_ARGUMENT}"
+      "-DCIRCA_CLI=$<TARGET_FILE:CircaCLI>"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/PackageApp.cmake"
-    DEPENDS ${APP_TARGET} ${ORBIT_APP_HELPER_TARGETS} ${DOCK_TILE_TARGET}
+    DEPENDS ${APP_TARGET} ${ORBIT_APP_HELPER_TARGETS} ${DOCK_TILE_TARGET} CircaCLI
     VERBATIM)
 endforeach()
 

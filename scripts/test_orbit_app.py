@@ -42,6 +42,29 @@ class ResourceAssemblyTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'Invalid scripting dictionary resource'):
                 validate_bundle_contents(bundle)
 
+    def test_bundled_cli_is_an_exact_regular_executable(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle = Path(temporary) / 'Orbit.app'
+            macos = bundle / 'Contents/MacOS'
+            macos.mkdir(parents=True)
+            (macos / 'Orbit').write_bytes(b'\xcf\xfa\xed\xfe')
+            cli = macos / 'circa'
+            cli.write_bytes(b'\xcf\xfa\xed\xfe')
+            validate_bundle_contents(bundle)
+            other = macos / 'circa-helper'
+            other.write_bytes(b'\xcf\xfa\xed\xfe')
+            with self.assertRaisesRegex(RuntimeError, 'Unexpected bundle content'):
+                validate_bundle_contents(bundle)
+            other.unlink()
+            cli.unlink()
+            cli.symlink_to(macos / 'Orbit')
+            with self.assertRaisesRegex(RuntimeError, 'Invalid command-line client'):
+                validate_bundle_contents(bundle)
+            cli.unlink()
+            cli.mkdir()
+            with self.assertRaisesRegex(RuntimeError, 'Invalid command-line client'):
+                validate_bundle_contents(bundle)
+
     def test_dock_tile_plug_in_matches_its_declaration_and_follows_the_bundle_identifier(self):
         with tempfile.TemporaryDirectory() as temporary:
             bundle = Path(temporary) / 'Orbit.app'

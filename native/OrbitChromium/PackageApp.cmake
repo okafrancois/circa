@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.26)
 
 # Packaging of the Orbit application bundles (CHROMIUM-APP): product and hidden smoke. Copies the
 # pinned private CEF framework and the five helpers. No launch, installation or signing here.
-foreach(REQUIRED APP EXECUTABLE INFO_PLIST BUILD_DIRECTORY HELPER_DIRECTORY CEF_ROOT CEF_FRAMEWORK_SHA256 HELPER_NAMES)
+foreach(REQUIRED APP EXECUTABLE CIRCA_CLI INFO_PLIST BUILD_DIRECTORY HELPER_DIRECTORY CEF_ROOT CEF_FRAMEWORK_SHA256 HELPER_NAMES)
   if(NOT DEFINED ${REQUIRED} OR "${${REQUIRED}}" STREQUAL "")
     message(FATAL_ERROR "Missing packaging argument: ${REQUIRED}")
   endif()
@@ -31,6 +31,13 @@ endif()
 file(REMOVE_RECURSE "${APP}")
 file(MAKE_DIRECTORY "${APP}/Contents/MacOS" "${APP}/Contents/Resources")
 file(COPY_FILE "${EXECUTABLE}" "${APP}/Contents/MacOS/Orbit")
+# The `circa` command-line client: a plain executable next to the app's, signed with it.
+if(NOT EXISTS "${CIRCA_CLI}" OR IS_SYMLINK "${CIRCA_CLI}")
+  message(FATAL_ERROR "Missing or symlinked circa command: ${CIRCA_CLI}")
+endif()
+file(COPY_FILE "${CIRCA_CLI}" "${APP}/Contents/MacOS/circa")
+file(CHMOD "${APP}/Contents/MacOS/circa" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+    GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 file(COPY_FILE "${INFO_PLIST}" "${APP}/Contents/Info.plist")
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/../Scripting/Circa.sdef" DESTINATION "${APP}/Contents/Resources")
 file(COPY "${BUILD_DIRECTORY}/OrbitLabNative_BrowserShell.bundle" DESTINATION "${APP}/Contents/Resources")
