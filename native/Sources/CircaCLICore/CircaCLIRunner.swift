@@ -69,7 +69,11 @@ public struct CircaCLIRunner {
                 try execute(invocation)
                 return CircaCLIExitCode.success
             } catch let error as CircaCLIClientError {
-                writeError("circa: \(error.message)\n")
+                if case .rpc(let body) = error {
+                    writeError(CircaCLIFormatter(json: invocation.options.json, makeNonce: makeNonce).render(body))
+                } else {
+                    writeError("circa: \(CLIControlUntrustedContent.sanitize(error.message))\n")
+                }
                 return error.exitCode
             } catch {
                 writeError("circa: \(error)\n")

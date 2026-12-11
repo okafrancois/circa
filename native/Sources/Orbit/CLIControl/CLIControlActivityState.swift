@@ -1,9 +1,9 @@
 import Combine
 import Foundation
 
-/// Whether a command-line client is changing the browser right now, for the window indicator.
+/// Whether a command-line client is acting on the browser right now, for the window indicator.
 ///
-/// Only mutating requests count. The indicator stays up while any of them runs and for
+/// Requests that change something or look into a page count (`CLIControlRouter.raisesIndicator`). The indicator stays up while any of them runs and for
 /// `lingerDuration` after the last one ends, so a burst of commands shows one steady pill.
 @MainActor
 final class CLIControlActivityState: ObservableObject {
@@ -45,7 +45,7 @@ final class CLIControlActivityState: ObservableObject {
         }
     }
 
-    /// Hides the indicator at once and forgets running mutations.
+    /// Hides the indicator at once and forgets running requests.
     func reset() {
         lingerTask?.cancel()
         lingerTask = nil

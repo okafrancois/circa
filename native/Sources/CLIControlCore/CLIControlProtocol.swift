@@ -185,6 +185,11 @@ public enum CLIControlErrorCode: String, Codable, Sendable, CaseIterable {
     case staleRef
     case tabClaimed
     case navigationBlocked
+    /// The tab shows, or is about to show, a page control may not touch (anything but http, https
+    /// and the blank page).
+    case restrictedPage
+    /// The page threw; the message is page text and must be treated as untrusted.
+    case pageException
     case privateWindowForbidden
     case timeout
     case internalError

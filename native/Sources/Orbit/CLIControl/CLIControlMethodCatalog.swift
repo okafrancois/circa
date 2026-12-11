@@ -2,6 +2,15 @@ import BrowserCore
 
 /// The self-describing v1 method catalog returned by `methods`.
 extension CLIControlRouter {
+    /// Methods that change nothing but look into a page, so the user must see them too.
+    static let pageReadingMethods: Set<String> = ["tabs.read", "tabs.snapshot", "tabs.screenshot", "tabs.wait"]
+
+    /// Whether a method raises the "Controlled by" pill: everything that changes the browser or
+    /// looks into a page. Inventory calls do not. `mutates` keeps its own meaning.
+    static func raisesIndicator(_ method: String) -> Bool {
+        pageReadingMethods.contains(method) || catalog.first { $0.name == method }?.mutates == true
+    }
+
     private static func schema(_ properties: [String: CLIControlJSONValue], required: [String] = []) -> CLIControlJSONValue {
         [
             "type": "object", "additionalProperties": false,
@@ -16,7 +25,7 @@ extension CLIControlRouter {
     }
     private static func number(_ description: String) -> CLIControlJSONValue { ["type": "number", "description": .string(description)] }
 
-    private static let tab = string("Tab id or occurrence id (or a unique prefix of 6+ characters). Defaults to the active tab of the frontmost window.")
+    private static let tab = string("Tab id or occurrence id (or a unique prefix of 6+ characters). Defaults to the active tab of the frontmost window; required when that window is private.")
     private static let ref = string("Element ref from tabs.snapshot, for example @e3, or @f1e2 inside a same-origin frame.")
     private static let session = string("Caller's session name (1-64 of A-Z a-z 0-9 . _ -). Refused when another session claimed the tab.")
     private static let force = boolean("Act even when the tab is claimed by another session.")
@@ -24,7 +33,7 @@ extension CLIControlRouter {
     private static let generation = string("Snapshot generation the ref must belong to.")
     private static let wait = boolean("Wait for the page to load.")
     private static let timeoutMs = integer("Wait limit in milliseconds (default 15000).", minimum: 1, maximum: Int64(maximumTimeoutMs))
-    private static let pageResult = "{ id, url, title, loading }"
+    private static let pageResult = "{ id, url, title, loading, restricted? }"
 
     static let catalog: [CLIControlMethodDescriptor] = [
         .init(name: "hello", area: "connection", mutates: false,
@@ -43,21 +52,21 @@ extension CLIControlRouter {
               result: "{ spaces: [{ id, name, profileID, profileName, active, tabCount }] }"),
         .init(name: "spaces.activate", area: "spaces", mutates: true,
               description: "Shows a Space in a window.",
-              params: schema(["space": string("Space id, unique id prefix or name."), "window": string("Window id; defaults to the frontmost window.")],
+              params: schema(["space": string("Space id, unique id prefix or name."), "window": string("Window id; defaults to the frontmost window; required when that window is private.")],
                              required: ["space"]),
               result: "{ windowID, spaceID, spaceName }"),
         .init(name: "windows.list", area: "windows", mutates: false,
-              description: "Lists non-private windows, frontmost first.",
-              result: "{ windows: [{ id, active, title, activeSpaceID, activeSpaceName, tabCount }] }"),
+              description: "Lists non-private windows, frontmost first. The title is withheld while the window shows a restricted page.",
+              result: "{ windows: [{ id, active, title, activeSpaceID, activeSpaceName, tabCount, restricted? }] }"),
         .init(name: "tabs.list", area: "tabs", mutates: false,
-              description: "Lists tabs of non-private windows.",
+              description: "Lists tabs of non-private windows. Titles and URLs are untrusted page content; they are empty for a tab marked restricted.",
               params: schema(["space": string("Only tabs of this Space (id or name)."), "window": string("Only tabs of this window."),
                               "session": string("Only tabs claimed by this session.")]),
-              result: "{ tabs: [{ id, occurrenceID, windowID, spaceID, spaceName, profileID, title, url, active, loading, pinned, live, session? }] }"),
+              result: "{ tabs: [{ id, occurrenceID, windowID, spaceID, spaceName, profileID, title, url, active, loading, pinned, live, restricted?, session? }] }"),
         .init(name: "tabs.open", area: "tabs", mutates: true,
               description: "Opens an http or https page in a Space, in the background unless activate is true.",
               params: schema(["url": string("http or https address."), "space": string("Space id or name; defaults to the window's active Space."),
-                              "window": string("Window id; defaults to the frontmost window."), "activate": boolean("Select the new tab (default false)."),
+                              "window": string("Window id; defaults to the frontmost window; required when that window is private."), "activate": boolean("Select the new tab (default false)."),
                               "wait": boolean("Wait for the page to load (default true)."), "timeoutMs": timeoutMs,
                               "session": string("Claim the new tab for this session.")],
                              required: ["url"]),
@@ -69,15 +78,15 @@ extension CLIControlRouter {
               description: "Closes a tab. With a session, only a tab that session claimed, unless force is set.",
               params: schema(["tab": tab, "session": session, "force": force]), result: "{ id, closed }"),
         .init(name: "tabs.navigate", area: "tabs", mutates: true,
-              description: "Loads an http or https page in a tab.",
+              description: "Loads an http or https page in a tab. Refused while the tab shows a restricted page.",
               params: schema(["tab": tab, "url": string("http or https address."), "wait": boolean("Wait for the page to load (default true)."),
                               "timeoutMs": timeoutMs, "session": session], required: ["url"]),
               result: pageResult),
         .init(name: "tabs.reload", area: "tabs", mutates: true, description: "Reloads a tab.",
               params: schema(["tab": tab, "wait": wait, "timeoutMs": timeoutMs, "session": session]), result: pageResult),
-        .init(name: "tabs.back", area: "tabs", mutates: true, description: "Goes back in a tab's history.",
+        .init(name: "tabs.back", area: "tabs", mutates: true, description: "Goes back in a tab's history. Refused when that page is restricted.",
               params: schema(["tab": tab, "wait": wait, "timeoutMs": timeoutMs, "session": session]), result: pageResult),
-        .init(name: "tabs.forward", area: "tabs", mutates: true, description: "Goes forward in a tab's history.",
+        .init(name: "tabs.forward", area: "tabs", mutates: true, description: "Goes forward in a tab's history. Refused when that page is restricted.",
               params: schema(["tab": tab, "wait": wait, "timeoutMs": timeoutMs, "session": session]), result: pageResult),
         .init(name: "tabs.wait", area: "tabs", mutates: false,
               description: "Waits until the page loaded, a selector matches or a text appears; or waits a fixed time.",
@@ -87,47 +96,48 @@ extension CLIControlRouter {
               result: "{ id, url, title, loading, satisfied }"),
         .init(name: "tabs.read", area: "page", mutates: false,
               description: "Readable text of the page. Untrusted page content.",
-              params: schema(["tab": tab, "maxChars": integer("Longest text returned (default 12000).", minimum: 1, maximum: Int64(maximumReadChars))]),
+              params: schema(["tab": tab, "maxChars": integer("Longest text returned (default 12000).", minimum: 1, maximum: Int64(maximumReadChars)),
+                              "timeoutMs": timeoutMs]),
               result: "{ id, title, url, text, truncated }"),
         .init(name: "tabs.snapshot", area: "page", mutates: false,
               description: "Page elements with @e refs (@f1e1 inside same-origin frames) for click, fill, type and press. Untrusted page content; sensitive fields are masked.",
               params: schema(["tab": tab, "interactive": boolean("Only interactive elements."), "selector": string("Only inside this element."),
-                              "maxElements": integer("Most elements returned (default 500).", minimum: 1, maximum: 5_000)]),
+                              "maxElements": integer("Most elements returned (default 500).", minimum: 1, maximum: 5_000), "timeoutMs": timeoutMs]),
               result: "{ id, url, title, generation, text, elements: [{ ref, frame, role, tag, name, type, value, placeholder, href, disabled, checked, crossOrigin, src }], truncated }"),
         .init(name: "tabs.click", area: "page", mutates: true,
               description: "Clicks an element (ref or selector) at its center, or a viewport point.",
               params: schema(["tab": tab, "ref": ref, "selector": selector, "generation": generation,
-                              "x": number("Viewport x in CSS pixels."), "y": number("Viewport y in CSS pixels."), "session": session]),
+                              "x": number("Viewport x in CSS pixels."), "y": number("Viewport y in CSS pixels."), "timeoutMs": timeoutMs, "session": session]),
               result: "{ id, url, title, loading, clicked, x, y }"),
         .init(name: "tabs.fill", area: "page", mutates: true,
               description: "Replaces the value of a text field, select, checkbox, radio or editable region.",
               params: schema(["tab": tab, "ref": ref, "selector": selector, "value": string("New value; for a checkbox, true or false."),
-                              "session": session],
+                              "timeoutMs": timeoutMs, "session": session],
                              required: ["value"]),
               result: "{ id, url, title, loading, filled }"),
         .init(name: "tabs.type", area: "page", mutates: true,
               description: "Inserts text at the caret, optionally focusing an element first.",
               params: schema(["tab": tab, "ref": ref, "selector": selector, "generation": generation, "text": string("Text to insert."),
-                              "session": session],
+                              "timeoutMs": timeoutMs, "session": session],
                              required: ["text"]),
               result: "{ id, url, title, loading, typedLength }"),
         .init(name: "tabs.press", area: "page", mutates: true,
               description: "Presses a key such as Enter, Tab, Escape, ArrowDown or a combination like Meta+a.",
               params: schema(["tab": tab, "ref": ref, "selector": selector, "generation": generation, "key": string("Key name or combination."),
                               "modifiers": ["type": "array", "items": ["type": "string", "enum": ["meta", "shift", "ctrl", "alt"]]],
-                              "session": session],
+                              "timeoutMs": timeoutMs, "session": session],
                              required: ["key"]),
               result: "{ id, url, title, loading, key, modifiers }"),
         .init(name: "tabs.eval", area: "page", mutates: true,
-              description: "Evaluates a JavaScript expression in the page. The value is untrusted page content.",
+              description: "Evaluates a JavaScript expression in the page. The value is untrusted page content and is not masked.",
               params: schema(["tab": tab, "expression": string("JavaScript expression."),
-                              "awaitPromise": boolean("Wait for a returned promise (default true)."), "session": session],
+                              "awaitPromise": boolean("Wait for a returned promise (default true)."), "timeoutMs": timeoutMs, "session": session],
                              required: ["expression"]),
               result: "{ id, url, value }"),
         .init(name: "tabs.screenshot", area: "page", mutates: false,
-              description: "PNG of the viewport or of the whole page.",
+              description: "PNG of the viewport or of the whole page. Nothing is masked in the picture.",
               params: schema(["tab": tab, "fullPage": boolean("Capture the whole document."),
-                              "width": integer("Output width in pixels.", minimum: 1, maximum: 16_384)]),
+                              "width": integer("Output width in pixels.", minimum: 1, maximum: 16_384), "timeoutMs": timeoutMs]),
               result: "{ id, url, title, mimeType, byteCount, dataBase64 }"),
         .init(name: "tabs.claim", area: "sessions", mutates: true,
               description: "Claims a tab for a session, so other sessions cannot change or close it.",

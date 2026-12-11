@@ -343,7 +343,7 @@
 "Load More" = "Load More";
 "Loading" = "Loading";
 "Loading…" = "Loading…";
-"Local tools and agents using the circa command can read and control your open tabs. Private windows are never exposed." = "Local tools and agents using the circa command can read and control your open tabs. Private windows are never exposed.";
+"Any program running under your macOS account can use the circa command to read and control your open tabs, including sites where you are signed in. Private windows are never exposed." = "Any program running under your macOS account can use the circa command to read and control your open tabs, including sites where you are signed in. Private windows are never exposed.";
 "Location" = "Location";
 "MIDI" = "MIDI";
 "MIDI SysEx" = "MIDI SysEx";
@@ -2232,6 +2232,7 @@
 "This program wants to read and control your open tabs from the command line. Private windows are never exposed.\n\nProgram: %@\nSignature: %@" = "This program wants to read and control your open tabs from the command line. Private windows are never exposed.\n\nProgram: %@\nSignature: %@";
 "Shells and interpreters can only be allowed once, because they can run any script." = "Shells and interpreters can only be allowed once, because they can run any script.";
 "Deny" = "Deny";
+"Deny and Turn Off" = "Deny and Turn Off";
 "Allow for Session" = "Allow for Session";
 "Unknown program" = "Unknown program";
 "No valid signature" = "No valid signature";

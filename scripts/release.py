@@ -244,7 +244,9 @@ def verify_scoped_entitlements(bundle, read=signed_entitlements):
     from orbit_bundle_policy import CLI_EXECUTABLE_PATH, DOCK_TILE_PLUGIN
     # The bundled `circa` client runs as an ordinary command-line tool: no entitlement at all.
     cli = bundle / 'Contents' / CLI_EXECUTABLE_PATH
-    if cli.is_file() and read(cli):
+    if cli.is_symlink() or not cli.is_file():
+        raise RuntimeError('The bundled command-line client is missing: ' + CLI_EXECUTABLE_PATH)
+    if read(cli):
         raise RuntimeError(CLI_EXECUTABLE_PATH + ' carries entitlements: ' + ', '.join(sorted(read(cli))))
     plug_ins = bundle / 'Contents/PlugIns'
     for plug_in in sorted(plug_ins.iterdir()) if plug_ins.is_dir() else []:

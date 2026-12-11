@@ -218,4 +218,49 @@ struct CLIControlBackgroundSpaceTests {
         #expect(surface.disposalCount == 1)
         try await harness.expectUndisturbed()
     }
+
+    @Test("Commands cancelled before their turn change nothing, in any Space")
+    func cancelledCommandsDoNothing() async throws {
+        let harness = BackgroundSpaceHarness(try await backgroundSpaceFixture())
+        let f = harness.fixture, session = harness.session
+        await harness.settle()
+        let url = URL(string: "https://background-space.test/work/live")!
+        let live = try #require(await session.openTabForControl(url: url, spaceID: f.work, activate: false).value)
+        await session.waitForPendingCommands()
+        let sleeping = try #require(session.tabID(for: f.sleepingWorkTab))
+        let before = await f.store.sessionDocument().tabs.map(\.id)
+
+        let closeLive = session.closeTabForControl(tabID: live.id, occurrenceID: live.occurrenceID, spaceID: f.work)
+        let closeSleeping = session.closeTabForControl(tabID: sleeping, occurrenceID: f.sleepingWorkTab, spaceID: f.work)
+        let openHere = session.openTabForControl(url: url, spaceID: nil, activate: false)
+        let openThere = session.openTabForControl(url: url, spaceID: f.work, activate: true)
+        closeLive.cancel(); closeSleeping.cancel(); openHere.cancel(); openThere.cancel()
+        #expect(await closeLive.value == false)
+        #expect(await closeSleeping.value == false)
+        #expect(await openHere.value == nil)
+        #expect(await openThere.value == nil)
+        // A cancelled caller reaches the commands it queues and waits for.
+        let caller = Task { @MainActor in
+            withUnsafeCurrentTask { $0?.cancel() }
+            await session.showForControl(spaceID: f.work, tabID: sleeping)
+            return await session.materializeSurfaceForControl(occurrenceID: f.sleepingWorkTab, spaceID: f.work, url: sleepingWorkURL)
+        }
+        #expect(await caller.value == nil)
+        await session.waitForPendingCommands()
+
+        #expect(await f.store.sessionDocument().tabs.map(\.id) == before)
+        #expect(session.surface(for: live.occurrenceID) != nil && session.surface(for: f.sleepingWorkTab) == nil)
+        try await harness.expectUndisturbed()
+    }
+
+    @Test("Showing a tab for control switches the Space and selects the tab")
+    func showsForControl() async throws {
+        let harness = BackgroundSpaceHarness(try await backgroundSpaceFixture())
+        let f = harness.fixture, session = harness.session
+        await harness.settle()
+        await session.showForControl(spaceID: f.work, tabID: try #require(session.tabID(for: f.sleepingWorkTab)))
+        await session.waitForPendingCommands()
+        #expect(session.snapshot?.activeSpaceID == f.work)
+        #expect(session.snapshot?.selectedOccurrenceID == f.sleepingWorkTab)
+    }
 }

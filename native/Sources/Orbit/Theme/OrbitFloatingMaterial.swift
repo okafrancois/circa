@@ -95,7 +95,7 @@ enum OrbitFloatingMaterial {
         return result
     }
 
-    static func alert() -> NSAlert {
+    static func alert() -> OrbitFrostAlert {
         let alert = OrbitFrostAlert()
         alert.window.isOpaque = false
         alert.window.backgroundColor = .clear
@@ -299,9 +299,51 @@ final class OrbitFrostAlert: NSAlert {
         }
     }
 
+    private var isStandalone = false
+    private var standaloneCompletion: ((NSApplication.ModalResponse) -> Void)?
+
+    /// Shows the alert as a panel of its own, without a modal session: windows and main-actor work
+    /// keep running while it waits. Ends with `.abort` after `timeout` or when the task is cancelled.
+    /// Tests replace `show` so that no window appears.
+    func presentStandalone(timeout: Duration, show: @MainActor (NSWindow) -> Void = OrbitFrostAlert.showStandalone) async -> NSApplication.ModalResponse {
+        let panel = preparedWindow()
+        isStandalone = true
+        // Visible wherever the user is, also when Circa has no window or another app is active.
+        (panel as? NSPanel)?.hidesOnDeactivate = false
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        let expiry = Task { [weak self] in
+            do { try await Task.sleep(for: timeout) } catch { return }
+            self?.finishStandalone(.abort)
+        }
+        defer { expiry.cancel() }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard !Task.isCancelled else { return continuation.resume(returning: .abort) }
+                standaloneCompletion = { continuation.resume(returning: $0) }
+                show(panel)
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.finishStandalone(.abort) }
+        }
+    }
+
+    static func showStandalone(_ panel: NSWindow) {
+        panel.center()
+        NSApplication.shared.activate()
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    private func finishStandalone(_ response: NSApplication.ModalResponse) {
+        guard let completion = standaloneCompletion else { return }
+        standaloneCompletion = nil
+        window.orderOut(nil)
+        completion(response)
+    }
+
     @objc private func choose(_ sender: NSButton) {
         let panel = window
         let response = NSApplication.ModalResponse(rawValue: NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + sender.tag)
+        if isStandalone { return finishStandalone(response) }
         if let parent = panel.sheetParent { parent.endSheet(panel, returnCode: response) }
         else { NSApplication.shared.stopModal(withCode: response) }
         panel.orderOut(nil)

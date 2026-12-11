@@ -90,7 +90,7 @@ enum CLIControlPageScripts {
       const rect = el.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0;
     };
-    const SENSITIVE = /password|passwd|passcode|passphrase|pwd|secret|\bcc-|card|cvc|cvv|\bcsc\b|\bssn\b|social.?security|one-time-code|\botp\b|\bpin\b|\biban\b/i;
+    const SENSITIVE = /password|passwd|passcode|passphrase|pwd|secret|(?:^|[^a-z])cc(?:[-_. ]|num|name|exp|csc|type|$)|card|cvc|cvv|(?:^|[^a-z])csc(?:[^a-z]|$)|security.?code|\bssn\b|social.?security|one.?time.?(?:code|pass)|otp(?:[^a-z]|code|input|field|value|$)|(?:mfa|2fa|two.?factor|verification|auth).?code|\bpin\b|\biban\b/i;
     const sensitive = (el) => {
       const tag = el.tagName.toLowerCase();
       if (tag !== "input" && tag !== "textarea") return false;

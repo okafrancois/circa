@@ -751,6 +751,7 @@ public final class BrowserWindowSession<Surface: BrowserSurface> {
 
     /// Closes this exact live engine surface without activating its Space or changing profiles.
     /// Ownership is captured before queue insertion; rejection still follows all earlier commands.
+    /// Cancelling the returned task before its turn leaves the surface open.
     public func closeOwnedSurface(_ surface: Surface) -> Task<Bool, Never> {
         let occurrenceID = occurrenceID(for: surface)
         let authority = occurrenceID.flatMap { authorities[$0] }
@@ -764,11 +765,11 @@ public final class BrowserWindowSession<Surface: BrowserSurface> {
             await previous?.value
             activeCommandDiagnostic = diagnostic
             diagnostic.step = "model-or-surface-publication"
-            guard !isClosed, let occurrenceID, let authority, let ownership,
+            guard !isClosed, !Task.isCancelled, let occurrenceID, let authority, let ownership,
                   surfaces[occurrenceID] === surface, authorities[occurrenceID] == authority,
                   BrowserSurfaceProvenance.ownedRecord(for: surface, owner: self) === ownership else { return false }
             do {
-                guard let context = try await validatedContext(),
+                guard let context = try await validatedContext(), !Task.isCancelled,
                       BrowserSurfaceProvenance.ownedRecord(for: surface, owner: self) === ownership,
                       let state = try await store.closeOwnedSurfaceTab(authority, validating: context,
                           lifetime: surfaceCommandLifetime, targetLifetime: ownership.lifetime),

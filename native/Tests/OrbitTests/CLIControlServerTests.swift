@@ -55,7 +55,10 @@ struct CLIControlServerTests {
         server.stop()
         #expect(Self.mode(locator.socketURL.path) == nil)
         #expect(Self.mode(locator.metadataURL.path) == nil)
-        #expect(Self.mode(locator.lockURL.path) == nil)
+        // The lock file stays: removing it would let two servers lock different files at one path.
+        #expect(Self.mode(locator.lockURL.path) != nil)
+        CLIControlSocketServer.cleanupStaleFiles(locator: locator)
+        #expect(Self.mode(locator.lockURL.path) != nil)
         // The data root can be served again.
         try second.start()
         second.stop()
@@ -196,7 +199,16 @@ struct CLIControlServerTests {
         #expect(afterPrivate.first?["id"] == windows.first?["id"])
 
         let before = try #require(try await Self.call(client, "tabs.list").result?["tabs"]?.arrayValue)
-        let opened = try await Self.call(client, "tabs.open", ["url": "https://example.invalid/cli", "wait": false])
+        // The private window is in front: nothing else stands in for it.
+        for (method, params) in [("tabs.open", ["url": "https://example.invalid/cli", "wait": false]), ("tabs.read", [:]),
+                                 ("tabs.navigate", ["url": "https://example.invalid/cli"]), ("tabs.close", [:]), ("tabs.activate", [:]),
+                                 ("spaces.activate", ["space": spaces[0]["id"] ?? .null])] as [(String, [String: CLIControlJSONValue])] {
+            let refused = try await Self.call(client, method, params)
+            #expect(refused.error?.knownCode == .privateWindowForbidden, "\(method)")
+        }
+        #expect(afterPrivate.first?["active"] == false)
+        #expect(try await Self.call(client, "status").result?["activeTabID"] == .null)
+        let opened = try await Self.call(client, "tabs.open", ["url": "https://example.invalid/cli", "wait": false, "window": windows[0]["id"] ?? .null])
         let tabID = try #require(opened.result?["id"]?.stringValue)
         #expect(opened.result?["active"] == false)
         let after = try #require(try await Self.call(client, "tabs.list", ["space": spaces[0]["name"] ?? .null]).result?["tabs"]?.arrayValue)

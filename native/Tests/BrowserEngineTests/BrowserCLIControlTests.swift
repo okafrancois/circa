@@ -4,6 +4,37 @@ import Testing
 @testable import BrowserEngine
 
 struct BrowserCLIControlTests {
+    static let restricted = [
+        "chrome://password-manager/passwords", "chrome://settings", "chrome-extension://abcdef/popup.html", "chrome-untrusted://x/",
+        "chrome-error://chromewebdata/", "file:///etc/passwd", "devtools://devtools/bundled/inspector.html",
+        "view-source:https://example.com/", "data:text/html,hi", "blob:https://example.com/1234", "about:srcdoc", "about:settings",
+        "about:blank#x", "javascript:alert(1)", "filesystem:https://example.com/x", "ftp://example.com/", "orbit://internal", "relative/path",
+    ]
+
+    @Test("Control is allowed on http, https and the blank page only", arguments: restricted)
+    func policyRestricts(_ text: String) throws {
+        let url = try #require(URL(string: text)), web = try #require(URL(string: "https://example.com/"))
+        #expect(!BrowserCLIControlPolicy.allows(url))
+        #expect(BrowserCLIControlPolicy.access(committed: url, pending: [web]) == .restricted)
+        #expect(BrowserCLIControlPolicy.access(committed: web, pending: [web, url]) == .restricted)
+        #expect(BrowserCLIControlPolicy.access(committed: nil, pending: [url]) == .restricted)
+        #expect(!BrowserCLIControlPolicy.allowsMainFrame(url: text, unreachableURL: nil))
+    }
+
+    @Test("Web pages are allowed once committed; an error page in their place is not")
+    func policyAllows() throws {
+        for text in ["https://example.com/a?b#c", "HTTP://EXAMPLE.com", "about:blank"] {
+            let url = try #require(URL(string: text))
+            #expect(BrowserCLIControlPolicy.allows(url))
+            #expect(BrowserCLIControlPolicy.access(committed: url, pending: [nil, url]) == .allowed)
+            #expect(BrowserCLIControlPolicy.access(committed: nil, pending: [url]) == .notReady)
+            #expect(BrowserCLIControlPolicy.allowsMainFrame(url: text, unreachableURL: nil))
+            #expect(BrowserCLIControlPolicy.allowsMainFrame(url: text, unreachableURL: ""))
+            #expect(!BrowserCLIControlPolicy.allowsMainFrame(url: text, unreachableURL: "https://example.com/down"))
+        }
+        #expect(!BrowserCLIControlPolicy.allowsMainFrame(url: nil, unreachableURL: nil))
+    }
+
     @Test("Named keys map to DOM names and both virtual key codes")
     func namedKeys() throws {
         let enter = try #require(BrowserCLIKeyDescriptor(BrowserCLIKeyEvent(key: "Return")))

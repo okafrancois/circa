@@ -523,6 +523,9 @@ class ScopedEntitlementTests(unittest.TestCase):
         framework = bundle / 'Contents/Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework'
         framework.parent.mkdir(parents=True)
         framework.write_bytes(b'\xcf\xfa\xed\xfe')
+        cli = bundle / 'Contents/MacOS/circa'
+        cli.parent.mkdir(parents=True)
+        cli.write_bytes(b'\xcf\xfa\xed\xfe')
         return bundle
 
     def sign(self, bundle, identity, main_entitlements=None):
@@ -591,8 +594,6 @@ class ScopedEntitlementTests(unittest.TestCase):
             bundle = self.synthetic_bundle(temporary)
             (bundle / 'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': 'io.github.okatech.orbit'}))
             cli = bundle / 'Contents/MacOS/circa'
-            cli.parent.mkdir(parents=True)
-            cli.write_bytes(b'\xcf\xfa\xed\xfe')
             calls = []
             def run(arguments, **kwargs):
                 calls.append(list(arguments))
@@ -621,13 +622,23 @@ class ScopedEntitlementTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             bundle = self.synthetic_bundle(temporary)
             cli = bundle / 'Contents/MacOS/circa'
-            cli.parent.mkdir(parents=True)
-            cli.write_bytes(b'\xcf\xfa\xed\xfe')
             table = self.signed_table(bundle)
             table[cli] = {}
             release.verify_scoped_entitlements(bundle, read=table.__getitem__)
             table[cli] = {self.JIT: True}
             with self.assertRaisesRegex(RuntimeError, 'MacOS/circa carries entitlements'):
+                release.verify_scoped_entitlements(bundle, read=table.__getitem__)
+
+    def test_release_assertion_requires_the_bundled_cli(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle = self.synthetic_bundle(temporary)
+            cli = bundle / 'Contents/MacOS/circa'
+            table = self.signed_table(bundle)
+            cli.unlink()
+            with self.assertRaisesRegex(RuntimeError, 'command-line client is missing'):
+                release.verify_scoped_entitlements(bundle, read=table.__getitem__)
+            cli.symlink_to('/usr/bin/true')
+            with self.assertRaisesRegex(RuntimeError, 'command-line client is missing'):
                 release.verify_scoped_entitlements(bundle, read=table.__getitem__)
 
     def test_unclassified_helpers_and_host_exceptions_are_refused(self):
@@ -648,6 +659,7 @@ class ScopedEntitlementTests(unittest.TestCase):
         for suffix in self.HELPERS:
             values[bundle / 'Contents/Frameworks' / ('Orbit Helper' + suffix + '.app')] = dict.fromkeys(allowed[suffix], True)
         values[bundle / 'Contents/PlugIns/OrbitDockTile.docktileplugin'] = {}
+        values[bundle / 'Contents/MacOS/circa'] = {}
         for name, entitlements in overrides.items():
             parent = 'Contents/PlugIns' if name.endswith('.docktileplugin') else 'Contents/Frameworks'
             values[bundle if name == 'host' else bundle / parent / name] = entitlements

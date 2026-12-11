@@ -42,15 +42,52 @@ public struct BrowserCLIKeyEvent: Sendable, Equatable {
     }
 }
 
+/// Which documents command-line control may act on. An allowlist: web pages and the blank page
+/// only. Browser pages, extensions, local files, developer tools, `view-source:`, `data:` and
+/// `blob:` documents, and any scheme added later, stay out of reach.
+public enum BrowserCLIControlPolicy {
+    public enum Access: Sendable, Equatable {
+        case allowed
+        /// No document committed yet.
+        case notReady
+        /// The document shown, or the one about to replace it, is outside the allowlist.
+        case restricted
+    }
+
+    public static func allows(_ url: URL) -> Bool {
+        switch url.scheme?.lowercased() {
+        case "http", "https": true
+        case "about": url.absoluteString.lowercased() == "about:blank"
+        default: false
+        }
+    }
+
+    /// Judges the main frame as the engine itself describes it. `unreachableURL` is set on the
+    /// internal error page an engine shows in place of a page it could not load.
+    public static func allowsMainFrame(url: String?, unreachableURL: String?) -> Bool {
+        guard (unreachableURL ?? "").isEmpty, let url = url.flatMap(URL.init(string:)) else { return false }
+        return allows(url)
+    }
+
+    /// `pending` holds every address the surface may be heading to; nil entries are ignored.
+    public static func access(committed: URL?, pending: [URL?]) -> Access {
+        guard (pending + [committed]).allSatisfy({ $0.map(allows) ?? true }) else { return .restricted }
+        return committed == nil ? .notReady : .allowed
+    }
+}
+
 public enum BrowserCLIControlError: Error, LocalizedError, Sendable, Equatable {
     /// The surface cannot run the request (disposed, not ready, or unsupported by the engine).
     case unavailable(String)
+    /// The document is outside `BrowserCLIControlPolicy`. Carries no page detail on purpose.
+    case restrictedPage
     case javascriptException(String)
     case screenshotFailed(String)
     case inputFailed(String)
 
     public var errorDescription: String? {
         switch self {
+        case .restrictedPage: "This page is restricted: command-line control only acts on http and https pages."
         case .unavailable(let message), .javascriptException(let message),
              .screenshotFailed(let message), .inputFailed(let message):
             message
@@ -59,9 +96,18 @@ public enum BrowserCLIControlError: Error, LocalizedError, Sendable, Equatable {
 }
 
 /// Page interaction and inspection for the user-enabled CLI control. Coordinates are CSS pixels
-/// of the page viewport. Engines wake a suspended page before acting on it.
+/// of the page viewport. Engines check `cliRequireControllableDocument` before and after every
+/// call into the page, because the user or the page can change the document between two steps; a
+/// result obtained from a document that became restricted is discarded.
 @MainActor
 public protocol BrowserCLIControlSurface: BrowserEngineSurface {
+    /// Unfreezes the page and brings back one discarded to save memory. True when a discarded
+    /// page started to reload: `documentGeneration` changes once its new document commits.
+    func cliWakePage() throws -> Bool
+    /// Whether the tab shows the engine's own error page in place of a page it could not load.
+    func cliShowsLoadError() async -> Bool
+    /// The address `goBack` (or `goForward`) would show; nil when there is none.
+    func cliHistoryDestination(forward: Bool) -> URL?
     /// Evaluates `expression` in the page's main world, as a console would.
     func cliEvaluateJavaScript(_ expression: String, awaitPromise: Bool) async throws -> BrowserCLIScriptResult
     /// Readable text of the document, at most `maxChars` characters.
@@ -73,6 +119,24 @@ public protocol BrowserCLIControlSurface: BrowserEngineSurface {
     func cliDispatchKeyPress(_ event: BrowserCLIKeyEvent) async throws
     /// PNG of the viewport, or of the whole document when `fullPage`; `width` scales the output.
     func cliCapturePNGScreenshot(fullPage: Bool, width: Int?) async throws -> Data
+}
+
+public extension BrowserCLIControlSurface {
+    func cliShowsLoadError() async -> Bool { false }
+
+    /// Judged on the committed document and on every pending destination the surface reports.
+    var cliAccess: BrowserCLIControlPolicy.Access {
+        let state = navigationState
+        return BrowserCLIControlPolicy.access(committed: state.committedURL, pending: [currentURL, state.url])
+    }
+
+    func cliRequireControllableDocument() throws {
+        switch cliAccess {
+        case .allowed: break
+        case .notReady: throw BrowserCLIControlError.unavailable("The page is not ready yet")
+        case .restricted: throw BrowserCLIControlError.restrictedPage
+        }
+    }
 }
 
 /// Engine-neutral description of a key press, from which adapters build native or DOM events.

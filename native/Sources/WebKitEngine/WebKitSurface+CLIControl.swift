@@ -5,6 +5,14 @@ import BrowserEngine
 /// User-enabled CLI control through page scripts. WebKit exposes no trusted input injection, so
 /// clicks and keys are synthetic DOM events: pages that check `isTrusted` ignore them.
 extension WebKitSurface: BrowserCLIControlSurface {
+    /// WebKit pages are never discarded in place: a suspended tab has no surface at all.
+    public func cliWakePage() throws -> Bool { false }
+
+    public func cliHistoryDestination(forward: Bool) -> URL? {
+        let list = webView.backForwardList
+        return (forward ? list.forwardItem : list.backItem)?.url
+    }
+
     public func cliEvaluateJavaScript(_ expression: String, awaitPromise: Bool) async throws -> BrowserCLIScriptResult {
         let body = """
         try {
@@ -13,7 +21,8 @@ extension WebKitSurface: BrowserCLIControlSurface {
           const json = value === undefined ? undefined : JSON.stringify(value);
           return { value: json === undefined ? 'null' : json };
         } catch (error) {
-          return { exception: String(error && error.stack ? error.stack : error) };
+          const text = String(error), stack = error && error.stack ? String(error.stack) : '';
+          return { exception: stack.includes(text) ? stack : [text, stack].filter(Boolean).join('\\n') };
         }
         """
         let reply = try await cliCall(body, ["expression": expression, "awaitPromise": awaitPromise]) {
@@ -100,28 +109,83 @@ extension WebKitSurface: BrowserCLIControlSurface {
 
     public func cliCapturePNGScreenshot(fullPage: Bool, width: Int?) async throws -> Data {
         guard !fullPage else { throw BrowserCLIControlError.unavailable("Full-page screenshots need the Chromium engine") }
+        try cliRequireControllableDocument()
         let snapshot: BrowserSurfaceSnapshot
         do {
             snapshot = try await captureSnapshot(BrowserSnapshotRequest(width: try BrowserCLIPNG.width(width)))
         } catch let error as BrowserEngineError {
             throw BrowserCLIControlError.screenshotFailed("Screenshot failed: \(error)")
         }
+        try Task.checkCancellation()
+        try cliRequireControllableDocument()
         return try BrowserCLIPNG.encode(snapshot.image)
     }
 
+    /// The only way this extension runs a script in the page.
     private func cliCall(
         _ body: String, _ arguments: [String: Any], failure: (String) -> BrowserCLIControlError
     ) async throws -> Any? {
+        try Task.checkCancellation()
         guard !isDisposed else { throw BrowserEngineError.surfaceDisposed }
+        try cliRequireControllableDocument()
         do {
-            let value = try await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: .page)
+            let value = try await cliRun(body, arguments)
+            try Task.checkCancellation()
             guard !isDisposed else { throw BrowserEngineError.surfaceDisposed }
+            try cliRequireControllableDocument()
             return value
         } catch let error as BrowserEngineError {
             throw error
+        } catch let error as BrowserCLIControlError {
+            try cliRequireControllableDocument()
+            throw error
+        } catch let error as CancellationError {
+            throw error
         } catch {
-            let info = (error as NSError).userInfo
-            throw failure(info["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription)
+            // The failure text comes from the page: it is withheld too once the page is restricted.
+            try cliRequireControllableDocument()
+            if let thrown = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String {
+                throw BrowserCLIControlError.javascriptException(thrown)
+            }
+            throw failure(error.localizedDescription)
         }
+    }
+
+    /// WebKit may never answer a script whose page left in the meantime, and cannot interrupt one:
+    /// waiting ends with the answer, the caller's cancellation or the time limit.
+    private func cliRun(_ body: String, _ arguments: [String: Any], timeout: Duration = .seconds(8)) async throws -> Any? {
+        let pending = CLIPendingScript()
+        let limit = Task { @MainActor in
+            do { try await Task.sleep(for: timeout) } catch { return }
+            pending.finish(.failure(BrowserCLIControlError.unavailable("The page did not answer")))
+        }
+        defer { limit.cancel() }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                pending.continuation = continuation
+                if Task.isCancelled { return pending.finish(.failure(CancellationError())) }
+                webView.callAsyncJavaScript(body, arguments: arguments, in: nil, in: .page) { result in
+                    pending.finish(result.map { CLIScriptReply(value: $0) })
+                }
+            }.value
+        } onCancel: {
+            Task { @MainActor in pending.finish(.failure(CancellationError())) }
+        }
+    }
+}
+
+/// What a script returned: property-list values handed over once, on the main actor.
+private struct CLIScriptReply: @unchecked Sendable {
+    let value: Any?
+}
+
+/// One script call waiting for its first outcome.
+@MainActor
+private final class CLIPendingScript {
+    var continuation: CheckedContinuation<CLIScriptReply, any Error>?
+
+    func finish(_ result: Result<CLIScriptReply, any Error>) {
+        continuation?.resume(with: result)
+        continuation = nil
     }
 }

@@ -52,18 +52,34 @@ struct CLIControlIndicatorTests {
 
     // MARK: Activity state
 
-    @Test("Read-only requests never raise the indicator")
+    @Test("Inventory requests never raise the indicator")
     func readOnlyRequests() async {
         let root = Self.temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let controller = Self.controller(root)
         defer { controller.detach() }
-        for method in ["hello", "methods", "status", "spaces.list", "windows.list", "tabs.list", "tabs.read", "tabs.snapshot"] {
+        for method in ["hello", "methods", "status", "spaces.list", "windows.list", "tabs.list", "sessions.list"] {
             _ = await controller.handle(Self.request(method), peer: Self.peer)
             #expect(!controller.activityState.isVisible, "\(method) raised the indicator")
         }
         #expect(controller.activityState.callerName == nil)
         #expect(controller.activityState.activeMutatingCount == 0)
+    }
+
+    @Test("Reading a page raises the indicator although it changes nothing")
+    func pageReads() async throws {
+        let root = Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let controller = Self.controller(root)
+        defer { controller.detach() }
+        for method in ["tabs.read", "tabs.snapshot", "tabs.screenshot", "tabs.wait"] {
+            controller.activityState.reset()
+            _ = await controller.handle(Self.request(method), peer: Self.peer)
+            #expect(controller.activityState.isVisible, "\(method) did not raise the indicator")
+            #expect(controller.activityState.callerName == "agent-tool")
+            #expect(try #require(CLIControlRouter.catalog.first { $0.name == method }).mutates == false)
+        }
+        for descriptor in CLIControlRouter.catalog where descriptor.mutates { #expect(CLIControlRouter.raisesIndicator(descriptor.name)) }
     }
 
     @Test("Mutating requests show the caller, then hide after the linger delay")

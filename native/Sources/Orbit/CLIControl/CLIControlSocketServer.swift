@@ -24,7 +24,11 @@ enum CLIControlServerError: Error, Equatable, CustomStringConvertible {
 /// Start-up is race free: the data root is validated, a lockfile is held with `flock`, the socket
 /// is bound inside a fresh private directory, restricted to `0600` and renamed into place, and
 /// only then is the discovery metadata published. Stop removes the socket only when it is still
-/// the very file this server created.
+/// the very file this server created. The lockfile stays: removing it would let a third process
+/// lock a new file at the same path while another still holds the old one.
+///
+/// Connections waiting for approval and admitted ones have separate limits, so a flood of unknown
+/// programs never keeps an admitted client out.
 final class CLIControlSocketServer: @unchecked Sendable {
     struct Configuration: Sendable {
         var locator: CLIControlSocketLocator
@@ -46,12 +50,17 @@ final class CLIControlSocketServer: @unchecked Sendable {
     private let acceptQueue = DispatchQueue(label: CLIControlSocketServer.acceptQueueName)
     private static let log = Logger(subsystem: "local.orbit", category: "cli-control")
 
+    static let maximumAdmittedConnections = 32
+    /// Connections being identified or waiting for the user's answer.
+    static let maximumPendingConnections = 16
+
     private struct State {
         var listenFD: Int32 = -1
         var lockFD: Int32 = -1
         var acceptSource: (any DispatchSourceRead)?
         var socketIdentity: (dev: dev_t, ino: ino_t)?
         var connections: [ObjectIdentifier: CLIControlConnection] = [:]
+        var admitted: Set<ObjectIdentifier> = []
         var tasks: [ObjectIdentifier: Task<Void, Never>] = [:]
         var isRunning = false
         var createdFallbackDirectory: URL?
@@ -201,8 +210,8 @@ final class CLIControlSocketServer: @unchecked Sendable {
 
     // MARK: Stop
 
-    /// Closes the listener and every connection, then removes the metadata, the socket (only when
-    /// it is still the file this server created) and the lockfile.
+    /// Closes the listener and every connection, then removes the metadata and the socket (only
+    /// when it is still the file this server created), and unlocks the lockfile.
     func stop() {
         let snapshot = state.withLock { current -> State in
             let previous = current
@@ -223,7 +232,6 @@ final class CLIControlSocketServer: @unchecked Sendable {
         }
         if let directory = snapshot.createdFallbackDirectory { rmdir(directory.path) }
         if snapshot.lockFD >= 0 {
-            unlink(locator.lockURL.path)
             flock(snapshot.lockFD, LOCK_UN)
             close(snapshot.lockFD)
         }
@@ -244,7 +252,6 @@ final class CLIControlSocketServer: @unchecked Sendable {
             return
         }
         defer {
-            unlink(locator.lockURL.path)
             flock(lockFD, LOCK_UN)
             close(lockFD)
         }
@@ -278,7 +285,8 @@ final class CLIControlSocketServer: @unchecked Sendable {
             _ = fcntl(client, F_SETFL, flags | O_NONBLOCK)
             let connection = CLIControlConnection(fd: client)
             let admitted = state.withLock { current -> Bool in
-                guard current.isRunning, current.connections.count < 32 else { return false }
+                guard current.isRunning,
+                      current.connections.count - current.admitted.count < Self.maximumPendingConnections else { return false }
                 current.connections[ObjectIdentifier(connection)] = connection
                 return true
             }
@@ -290,12 +298,16 @@ final class CLIControlSocketServer: @unchecked Sendable {
     private func serve(_ connection: CLIControlConnection) {
         let authorize = authorize
         let handle = handle
+        let key = ObjectIdentifier(connection)
+        let cancelRequest: @Sendable () -> Void = { [weak self] in self?.cancelTask(of: key) }
         let task = Task.detached { [weak self] in
             defer { self?.finish(connection) }
             let peer: CLIControlPeerIdentity
             do { peer = try CLIControlPeerAuthenticator.inspect(socket: connection.fd) }
             catch { return }
-            guard await authorize(peer) else {
+            let accepted = await Self.whileConnected(connection, onDisconnect: cancelRequest) { await authorize(peer) }
+            guard !Task.isCancelled else { return }
+            guard accepted, self?.admit(connection) == true else {
                 if let line = try? CLIControlWire.encodeLine(CLIControlResponse.failure(id: nil, .unauthorized, "Connection refused")) {
                     await connection.write(line)
                 }
@@ -303,6 +315,7 @@ final class CLIControlSocketServer: @unchecked Sendable {
             }
             var reader = CLIControlLineReader(maxLineBytes: CLIControlMaxRequestBytes)
             for await chunk in connection.chunks() {
+                defer { connection.didConsume(chunk.count) }
                 let lines: [Data]
                 do { lines = try reader.append(chunk) }
                 catch {
@@ -315,18 +328,49 @@ final class CLIControlSocketServer: @unchecked Sendable {
                     let response: CLIControlResponse
                     guard !Task.isCancelled else { return }
                     switch CLIControlWire.decodeRequest(line) {
-                    case .request(let request): response = await handle(request, peer)
+                    case .request(let request):
+                        // Same task: cancelled by stop() and when the client goes away.
+                        response = await Self.whileConnected(connection, onDisconnect: cancelRequest) { await handle(request, peer) }
                     case .rejected(let rejection): response = rejection
                     }
                     guard !Task.isCancelled, let encoded = Self.encode(response), await connection.write(encoded) else { return }
                 }
             }
         }
-        let key = ObjectIdentifier(connection)
-        state.withLock { current in
-            // A connection already finished or dropped by stop() keeps no task entry.
-            if current.connections[key] != nil { current.tasks[key] = task }
+        let isCurrent = state.withLock { current -> Bool in
+            guard current.connections[key] != nil else { return false }
+            current.tasks[key] = task
+            return true
         }
+        // Already finished, or dropped by a stop() that could not see the task yet.
+        if !isCurrent { task.cancel() }
+    }
+
+    private func cancelTask(of key: ObjectIdentifier) {
+        state.withLock { $0.tasks[key] }?.cancel()
+    }
+
+    private func admit(_ connection: CLIControlConnection) -> Bool {
+        state.withLock { current in
+            guard current.connections[ObjectIdentifier(connection)] != nil,
+                  current.admitted.count < Self.maximumAdmittedConnections else { return false }
+            current.admitted.insert(ObjectIdentifier(connection))
+            return true
+        }
+    }
+
+    /// Runs `body` while checking that the client is still there.
+    private static func whileConnected<Value: Sendable>(
+        _ connection: CLIControlConnection, onDisconnect: @escaping @Sendable () -> Void, _ body: () async -> Value
+    ) async -> Value {
+        let watcher = Task.detached(priority: .utility) {
+            while true {
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                guard connection.isPeerConnected else { return onDisconnect() }
+            }
+        }
+        defer { watcher.cancel() }
+        return await body()
     }
 
     /// Encodes a response, replacing one that cannot be encoded or is too large with an error.
@@ -340,48 +384,101 @@ final class CLIControlSocketServer: @unchecked Sendable {
         state.withLock {
             _ = $0.connections.removeValue(forKey: ObjectIdentifier(connection))
             _ = $0.tasks.removeValue(forKey: ObjectIdentifier(connection))
+            $0.admitted.remove(ObjectIdentifier(connection))
         }
     }
 }
 
-/// One accepted client. Reads arrive through a dispatch source; writes wait for buffer space
-/// with `poll` and give up after a timeout, so a stalled client cannot pin a thread forever.
+/// One accepted client. Reads arrive through a dispatch source that pauses while too many bytes wait
+/// for the server; writes wait for buffer space with `poll` and give up after a timeout, so a
+/// stalled client cannot pin a thread forever.
 final class CLIControlConnection: @unchecked Sendable {
     let fd: Int32
+    /// Bytes read but not consumed yet before reading pauses. Leaves room for the longest request.
+    static let maximumPendingBytes = 2 * CLIControlMaxRequestBytes
     private static let queueName = "circa.cli-control.connection"
     private let queue = DispatchQueue(label: CLIControlConnection.queueName)
-    private let lock = OSAllocatedUnfairLock(initialState: (closed: false, source: (any DispatchSourceRead)?.none))
+
+    private struct State {
+        var closed = false
+        var source: (any DispatchSourceRead)?
+        var isPaused = false
+        var pendingBytes = 0
+    }
+    private let lock = OSAllocatedUnfairLock(uncheckedState: State())
 
     init(fd: Int32) { self.fd = fd }
 
-    /// Incoming bytes until the peer closes, an error occurs or the connection is closed.
+    var pendingBytes: Int { lock.withLockUnchecked { $0.pendingBytes } }
+
+    /// False once the client closed its end or the connection was closed here. Unread data does not
+    /// hide a departed client.
+    var isPeerConnected: Bool {
+        // Closing takes the lock first, so the descriptor is valid in here.
+        lock.withLockUnchecked { state in
+            guard !state.closed else { return false }
+            var descriptor = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+            guard poll(&descriptor, 1, 0) > 0 else { return true }
+            return descriptor.revents & Int16(POLLHUP | POLLERR | POLLNVAL) == 0
+        }
+    }
+
+    /// Incoming bytes until the peer closes, an error occurs or the connection is closed. The
+    /// consumer reports each chunk it is done with to `didConsume`.
     func chunks() -> AsyncStream<Data> {
         AsyncStream { continuation in
-            let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-            let fd = fd
-            source.setEventHandler {
-                var buffer = [UInt8](repeating: 0, count: 65_536)
-                while true {
-                    let count = read(fd, &buffer, buffer.count)
-                    if count > 0 { continuation.yield(Data(buffer[0..<count])); continue }
-                    if count < 0, errno == EAGAIN || errno == EINTR { return }
-                    continuation.finish()
-                    source.cancel()
-                    return
-                }
-            }
-            source.setCancelHandler {
-                continuation.finish()
-                Darwin.close(fd)
-            }
-            let started = lock.withLock { state -> Bool in
+            let started = lock.withLockUnchecked { state -> Bool in
                 guard !state.closed else { return false }
+                let fd = fd
+                let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+                source.setEventHandler { [weak self] in
+                    var buffer = [UInt8](repeating: 0, count: 65_536)
+                    while let self {
+                        let count = read(fd, &buffer, buffer.count)
+                        if count > 0 {
+                            let paused = didReceive(count)
+                            continuation.yield(Data(buffer[0..<count]))
+                            if paused { return }
+                            continue
+                        }
+                        if count < 0, errno == EAGAIN || errno == EINTR { return }
+                        continuation.finish()
+                        close()
+                        return
+                    }
+                }
+                source.setCancelHandler {
+                    continuation.finish()
+                    Darwin.close(fd)
+                }
                 state.source = source
+                source.resume()
                 return true
             }
             guard started else { continuation.finish(); return }
             continuation.onTermination = { [weak self] _ in self?.close() }
-            source.resume()
+        }
+    }
+
+    /// True when reading paused until the server catches up.
+    private func didReceive(_ count: Int) -> Bool {
+        lock.withLockUnchecked { state in
+            state.pendingBytes += count
+            guard state.pendingBytes >= Self.maximumPendingBytes, !state.closed, !state.isPaused, let source = state.source else {
+                return false
+            }
+            state.isPaused = true
+            source.suspend()
+            return true
+        }
+    }
+
+    func didConsume(_ count: Int) {
+        lock.withLockUnchecked { state in
+            state.pendingBytes -= count
+            guard state.isPaused, state.pendingBytes < Self.maximumPendingBytes / 2 else { return }
+            state.isPaused = false
+            state.source?.resume()
         }
     }
 
@@ -396,7 +493,7 @@ final class CLIControlConnection: @unchecked Sendable {
     }
 
     private func writeAll(_ data: Data, timeout: Duration) -> Bool {
-        guard !lock.withLock({ $0.closed }) else { return false }
+        guard !lock.withLockUnchecked({ $0.closed }) else { return false }
         let deadline = ContinuousClock.now.advanced(by: timeout)
         return data.withUnsafeBytes { raw -> Bool in
             guard let base = raw.baseAddress else { return true }
@@ -415,15 +512,22 @@ final class CLIControlConnection: @unchecked Sendable {
         }
     }
 
-    /// Idempotent. The descriptor is closed by the read source's cancel handler, or here when
-    /// reading never started.
+    /// Idempotent. The client sees the end at once; the descriptor itself is closed on the
+    /// connection's queue, after any write that still uses it.
     func close() {
-        let source = lock.withLock { state -> (any DispatchSourceRead)?? in
-            guard !state.closed else { return .none }
+        lock.withLockUnchecked { state in
+            guard !state.closed else { return }
             state.closed = true
-            return .some(state.source)
+            shutdown(fd, SHUT_RDWR)
+            guard let source = state.source else {
+                let fd = fd
+                queue.async { Darwin.close(fd) }
+                return
+            }
+            source.cancel()
+            // A suspended source never delivers its cancellation.
+            if state.isPaused { state.isPaused = false; source.resume() }
+            state.source = nil
         }
-        guard let source else { return }
-        if let source { source.cancel() } else { shutdown(fd, SHUT_RDWR); Darwin.close(fd) }
     }
 }

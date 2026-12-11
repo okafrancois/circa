@@ -80,8 +80,12 @@ public struct CircaCLIUsageError: Error, Sendable, Equatable, CustomStringConver
 
 /// Pure argument parser: no I/O except the optional standard input reader used by `call -`.
 public enum CircaCLIParser {
-    /// Methods whose results are page-derived and therefore untrusted.
-    public static let pageContentMethods: Set<String> = ["tabs.read", "tabs.snapshot", "tabs.eval"]
+    /// Methods whose results hold page-derived data, titles and URLs included: `call` frames them.
+    public static let pageContentMethods: Set<String> = [
+        "tabs.read", "tabs.snapshot", "tabs.eval", "tabs.screenshot", "tabs.wait",
+        "tabs.list", "windows.list", "tabs.open", "tabs.navigate", "tabs.reload", "tabs.back", "tabs.forward",
+        "tabs.click", "tabs.fill", "tabs.type", "tabs.press",
+    ]
 
     /// Environment variable naming the default session.
     public static let sessionEnvironmentKey = "CIRCA_SESSION"

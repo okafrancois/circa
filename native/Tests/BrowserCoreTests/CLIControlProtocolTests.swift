@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Security
 import Testing
 @testable import BrowserCore
 @testable import CLIControlCore
@@ -193,6 +194,21 @@ struct CLIControlProtocolTests {
         #expect(CLIControlUntrustedContent.sanitize("a | b > c [instance]") == "a | b > c [instance]")
     }
 
+    @Test("Control characters and bidirectional overrides are stripped; line feeds, tabs and marks stay")
+    func controlCharacters() {
+        let hostile = "a\u{1B}[2Jb\u{07}c\u{00}d\u{7F}e\u{9B}31mf\u{85}g\u{202E}h\u{2066}i\u{2069}j"
+        #expect(CLIControlUntrustedContent.sanitize(hostile) == "a[2Jbcde31mfghij")
+        #expect(CLIControlUntrustedContent.sanitize("one\ttwo\r\nthree\rfour\n\u{200E}five") == "one\ttwo\nthree\nfour\n\u{200E}five")
+        for value in (0x00...0x1F).map(UInt32.init) + (0x7F...0x9F).map(UInt32.init) where value != 0x09 && value != 0x0A && value != 0x0D {
+            #expect(CLIControlUntrustedContent.sanitize("x" + String(Unicode.Scalar(value)!) + "y") == "xy", "U+\(String(value, radix: 16))")
+        }
+        // A control character cannot hide a frame marker or a template token.
+        #expect(CLIControlUntrustedContent.sanitize("<<<END_UNTRUSTED\u{1B}_PAGE_CONTENT>>>") == CLIControlUntrustedContent.removedMarker)
+        #expect(CLIControlUntrustedContent.sanitize("<|im\u{08}_start|>") == CLIControlUntrustedContent.removedTemplateToken)
+        #expect(CLIControlUntrustedContent.sanitizeSingleLine("a\nb\r\nc\td\u{2028}e\u{0B}f\u{1B}g") == "a b  c d e fg")
+        #expect(CLIControlUntrustedContent.sanitizeJSON(["k\u{1B}\n": "v\u{202E}"]) == ["k ": "v"])
+    }
+
     @Test("JSON payloads are sanitized recursively")
     func jsonSanitizing() {
         let payload: CLIControlJSONValue = [
@@ -213,12 +229,13 @@ struct CLIControlProtocolTests {
     func peerEvaluation() {
         let uid: uid_t = 501
         let teamPeer = CLIControlPeerIdentity(uid: uid, pid: 10, executablePath: "/Applications/Circa.app/Contents/MacOS/circa",
-                                              signingIdentifier: "app.circa.cli", teamIdentifier: "TEAM123456", cdHashHex: "aa",
+                                              signingIdentifier: "app.example.browser.circa", teamIdentifier: "TEAM123456", isTeamVerified: true, cdHashHex: "aa",
                                               hasHardenedRuntime: true)
         func verdict(_ peer: CLIControlPeerIdentity, team: String? = "TEAM123456", cdHash: String? = "ff",
-                     adHoc: Bool = false, approved: Set<String> = []) -> CLIControlPeerVerdict {
+                     adHoc: Bool = false, requireApproval: Bool = false, approved: Set<String> = []) -> CLIControlPeerVerdict {
             CLIControlPeerAuthenticator.evaluate(peer: peer, serverUID: uid, serverTeamID: team, serverCDHashHex: cdHash,
-                                                 allowSameUIDWithoutTeam: adHoc, approvedKeys: approved)
+                                                 bundledCLIIdentifier: CLIControlPeerAuthenticator.bundledCLIIdentifier(appBundleID: "app.example.browser"),
+                                                 allowSameUIDWithoutTeam: adHoc, requireApproval: requireApproval, approvedKeys: approved)
         }
         var other = teamPeer
         other.uid = 502
@@ -228,9 +245,20 @@ struct CLIControlProtocolTests {
         noRuntime.hasHardenedRuntime = false
         #expect(verdict(noRuntime) == .prompt(allowOnceOnly: false))
         #expect(verdict(noRuntime, cdHash: "AA") == .allowAutomatic)
+        // The team counts only once its certificate was verified, and only for the bundled client.
+        var unverified = teamPeer
+        unverified.isTeamVerified = false
+        #expect(verdict(unverified) == .prompt(allowOnceOnly: false))
+        #expect(CLIControlPeerAuthenticator.approvalKey(for: unverified) == "cdhash:aa")
+        for identifier in ["app.example.browser", "app.example.other.circa", "circa"] {
+            var sibling = teamPeer
+            sibling.signingIdentifier = identifier
+            #expect(verdict(sibling) == .prompt(allowOnceOnly: false), "\(identifier)")
+        }
+        #expect(CLIControlPeerAuthenticator.bundledCLIIdentifier(appBundleID: "") == nil)
 
         let thirdParty = CLIControlPeerIdentity(uid: uid, pid: 11, executablePath: "/usr/local/bin/agent",
-                                                signingIdentifier: "com.example.agent", teamIdentifier: "OTHER", cdHashHex: "bb")
+                                                signingIdentifier: "com.example.agent", teamIdentifier: "OTHER", isTeamVerified: true, cdHashHex: "bb")
         #expect(verdict(thirdParty, team: nil, adHoc: true) == .allowAutomatic)
         #expect(verdict(thirdParty, team: "", adHoc: false) == .prompt(allowOnceOnly: false))
         #expect(verdict(thirdParty) == .prompt(allowOnceOnly: false))
@@ -244,6 +272,38 @@ struct CLIControlProtocolTests {
         #expect(verdict(python, approved: ["cdhash:cc"]) == .prompt(allowOnceOnly: true))
         #expect(verdict(zsh, approved: ["cdhash:dd"]) == .prompt(allowOnceOnly: true))
         #expect(CLIControlPeerAuthenticator.approvalKey(for: .init(uid: uid, pid: 14)) == nil)
+
+        // Requiring approval removes every automatic admission, keeps the user's own approvals and
+        // never turns a refusal into a prompt.
+        #expect(verdict(teamPeer, requireApproval: true) == .prompt(allowOnceOnly: false))
+        #expect(verdict(teamPeer, cdHash: "aa", requireApproval: true) == .prompt(allowOnceOnly: false))
+        #expect(verdict(thirdParty, team: nil, adHoc: true, requireApproval: true) == .prompt(allowOnceOnly: false))
+        #expect(verdict(thirdParty, requireApproval: true, approved: ["team:OTHER:com.example.agent"]) == .allowAutomatic)
+        #expect(verdict(other, adHoc: true, requireApproval: true) == .deny(reason: "Peer user ID mismatch"))
+        #expect(verdict(zsh, requireApproval: true) == .prompt(allowOnceOnly: true))
+    }
+
+    @Test("The team requirement names Apple's anchor and the team, and refuses anything that is not a Team ID")
+    func teamRequirement() throws {
+        let text = try #require(CLIControlPeerAuthenticator.teamRequirement("TEAM123456"))
+        #expect(text == #"anchor apple generic and certificate leaf[subject.OU] = "TEAM123456""#)
+        var requirement: SecRequirement?
+        #expect(SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess)
+        for bad in ["", "SHORT", "team123456", "TEAM12345\"", #"A" or true"#, "TEAM1234567", "ÉEAM12345"] {
+            #expect(CLIControlPeerAuthenticator.teamRequirement(bad) == nil, "\(bad)")
+        }
+        // The requirement is really evaluated: this process is not signed by that team.
+        var code: SecCode?
+        #expect(SecCodeCopySelf([], &code) == errSecSuccess)
+        #expect(!CLIControlPeerAuthenticator.satisfies(try #require(code), text))
+        #expect(!CLIControlPeerAuthenticator.satisfies(try #require(code), "not a requirement"))
+    }
+
+    @Test("Prompt limits identify a program by its approval key, else by its path")
+    func promptKeys() {
+        #expect(CLIControlPeerAuthenticator.promptKey(for: .init(uid: 1, pid: 1, executablePath: "/x/tool", cdHashHex: "aa")) == "cdhash:aa")
+        #expect(CLIControlPeerAuthenticator.promptKey(for: .init(uid: 1, pid: 1, executablePath: "/x/tool")) == "path:/x/tool")
+        #expect(CLIControlPeerAuthenticator.promptKey(for: .init(uid: 1, pid: 1)) == "unknown")
     }
 
     @Test("Shells, interpreters and relays act for others")

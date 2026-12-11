@@ -1,9 +1,42 @@
 import Foundation
 import BrowserEngine
+import OrbitChromiumBridge
+import WebKitEngine
 
-/// User-enabled CLI control: every call goes through the bridge's DevTools allowlist and wakes a
-/// suspended page first.
+/// User-enabled CLI control. Every page operation passes `cliRequireDocument` (synchronous) and
+/// `cliRequireWebDocument` (asks the page itself) before and after it reaches the document.
 extension ChromiumSurface: BrowserCLIControlSurface {
+    public func cliWakePage() throws -> Bool {
+        guard !isDisposed else { throw BrowserEngineError.surfaceDisposed }
+        guard webContent == nil else { throw Self.cliForeignContent }
+        setPageFrozen(false)
+        guard isSuspended else { return false }
+        resumeDiscardedTab()
+        guard !isSuspended else { throw BrowserCLIControlError.unavailable("The sleeping page could not be restored") }
+        return true
+    }
+
+    public func cliShowsLoadError() async -> Bool {
+        guard !isDisposed, webContent == nil, isBrowserCreated else { return false }
+        let (ok, reply) = await devToolsCall("Page.getFrameTree", wakesPage: true)
+        guard ok, let object = try? JSONSerialization.jsonObject(with: reply) as? [String: Any],
+              let tree = object["frameTree"] as? [String: Any], let frame = tree["frame"] as? [String: Any] else { return false }
+        return !((frame["unreachableUrl"] as? String) ?? "").isEmpty
+            || (frame["url"] as? String)?.lowercased().hasPrefix("chrome-error:") == true
+    }
+
+    public func cliHistoryDestination(forward: Bool) -> URL? {
+        if let webContent {
+            if let url = webContent.surface.cliHistoryDestination(forward: forward) { return url }
+            // Going back from the first such page shows the Chromium document underneath.
+            return forward ? nil : chromiumNavigationState.committedURL
+        }
+        guard !isDisposed, isBrowserCreated else { return nil }
+        var buffer = [CChar](repeating: 0, count: 8192)
+        guard ACRHistoryURL(token, forward ? 1 : -1, &buffer, buffer.count) >= 0 else { return nil }
+        return URL(string: String(nulTerminated: buffer))
+    }
+
     public func cliEvaluateJavaScript(_ expression: String, awaitPromise: Bool) async throws -> BrowserCLIScriptResult {
         let reply = try await cliCall("Runtime.evaluate", [
             "expression": expression, "returnByValue": true, "awaitPromise": awaitPromise, "userGesture": true,
@@ -13,9 +46,13 @@ extension ChromiumSurface: BrowserCLIControlSurface {
 
     public func cliReadPageText(maxChars: Int) async throws -> BrowserCLIPageText {
         let limit = max(0, maxChars)
-        try cliRequireDocument()
+        try await cliRequireWebDocument()
         let generation = documentGeneration
-        var text = (try? await readAIPage(revision: generation, isCurrent: { true })) ?? ""
+        // The reader consults `isCurrent` before and after each of its DevTools calls.
+        let isCurrent: @MainActor () -> Bool = { [weak self] in (try? self?.cliRequireDocument()) != nil }
+        var text = (try? await readAIPage(revision: generation, isCurrent: isCurrent)) ?? ""
+        try Task.checkCancellation()
+        try await cliRequireWebDocument()
         // The reader keeps visible prose only and stops at 24,000 characters; a page with no
         // such prose, or a caller that wants more, gets the document's rendered text.
         if text.isEmpty || (text.count >= 24000 && limit > text.count) {
@@ -67,8 +104,8 @@ extension ChromiumSurface: BrowserCLIControlSurface {
     }
 
     public func cliCapturePNGScreenshot(fullPage: Bool, width: Int?) async throws -> Data {
-        try cliRequireDocument()
         setPageFrozen(false)
+        try await cliRequireWebDocument()
         let request = BrowserSnapshotRequest(width: try BrowserCLIPNG.width(width), fullPage: fullPage)
         let snapshot: BrowserSurfaceSnapshot
         do {
@@ -76,26 +113,51 @@ extension ChromiumSurface: BrowserCLIControlSurface {
         } catch let error as BrowserEngineError {
             throw BrowserCLIControlError.screenshotFailed("Screenshot failed: \(error)")
         }
+        try Task.checkCancellation()
+        try await cliRequireWebDocument()
         return try BrowserCLIPNG.encode(snapshot.image)
     }
 
+    private static let cliForeignContent = BrowserCLIControlError.unavailable("This tab shows content the CLI cannot control")
+
     private func cliRequireDocument() throws {
         guard !isDisposed else { throw BrowserEngineError.surfaceDisposed }
-        guard webContent == nil else {
-            throw BrowserCLIControlError.unavailable("This tab shows content the CLI cannot control")
-        }
+        guard webContent == nil else { throw Self.cliForeignContent }
         guard isBrowserCreated else { throw BrowserCLIControlError.unavailable("The page is not ready yet") }
+        try cliRequireControllableDocument()
     }
 
+    /// The surface's own state is not enough: after a failed load it reports the http address while
+    /// the tab shows Chromium's internal error page. The page's main frame tells them apart.
+    private func cliRequireWebDocument() async throws {
+        try cliRequireDocument()
+        let (ok, reply) = await devToolsCall("Page.getFrameTree", wakesPage: true)
+        try Task.checkCancellation()
+        try cliRequireDocument()
+        guard ok, let object = try? JSONSerialization.jsonObject(with: reply) as? [String: Any] else {
+            throw BrowserCLIControlError.unavailable("The page did not answer")
+        }
+        guard Self.cliFrameTreeShowsWebDocument(object) else { throw BrowserCLIControlError.restrictedPage }
+    }
+
+    /// False for Chromium's error pages (`unreachableUrl`, `chrome-error:`) and for any main frame
+    /// outside the allowlist.
+    nonisolated static func cliFrameTreeShowsWebDocument(_ reply: [String: Any]) -> Bool {
+        guard let tree = reply["frameTree"] as? [String: Any], let frame = tree["frame"] as? [String: Any] else { return false }
+        return BrowserCLIControlPolicy.allowsMainFrame(url: frame["url"] as? String, unreachableURL: frame["unreachableUrl"] as? String)
+    }
+
+    /// The only way this extension sends a DevTools command that reads or changes the page.
     private func cliCall(
         _ method: String, _ params: [String: Any], timeout: Duration = .seconds(8),
         failure: (String) -> BrowserCLIControlError
     ) async throws -> [String: Any] {
-        try cliRequireDocument()
+        try await cliRequireWebDocument()
         let body = try JSONSerialization.data(withJSONObject: params)
         let (ok, reply) = await devToolsCall(method, params: String(decoding: body, as: UTF8.self), timeout: timeout, wakesPage: true)
         try Task.checkCancellation()
-        guard !isDisposed else { throw BrowserEngineError.surfaceDisposed }
+        // The result, or the failure, of a document that became restricted meanwhile is discarded.
+        try cliRequireDocument()
         guard ok else { throw failure("\(method) failed or timed out") }
         return (try? JSONSerialization.jsonObject(with: reply) as? [String: Any]) ?? [:]
     }

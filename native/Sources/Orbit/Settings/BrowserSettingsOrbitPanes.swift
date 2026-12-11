@@ -497,7 +497,7 @@ struct BrowserOrbitSettingsPanes<Engine: BrowserEngine>: View {
                            identifier: "settings-apple-events-javascript", save: runtime.setAllowJavaScriptFromAppleEvents)
                 rule
                 liveToggle("Allow control from the command line",
-                           subtitle: "Local tools and agents using the circa command can read and control your open tabs. Private windows are never exposed.",
+                           subtitle: "Any program running under your macOS account can use the circa command to read and control your open tabs, including sites where you are signed in. Private windows are never exposed.",
                            value: runtime.document.allowCommandLineControl,
                            identifier: "settings-command-line-control", save: runtime.setAllowCommandLineControl)
                 rule

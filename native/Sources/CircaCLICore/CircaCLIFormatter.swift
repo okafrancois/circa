@@ -13,9 +13,26 @@ public struct CircaCLIFormatter {
         self.makeNonce = makeNonce
     }
 
+    /// The text printed on standard error for a failed request. What the page threw is page text: it
+    /// is framed, and everything else is kept on one line.
+    public func render(_ error: CLIControlErrorBody) -> String {
+        if error.knownCode == .pageException {
+            return "circa: [\(error.code)] The page threw an exception.\n" + frame(error.message) + "\n"
+        }
+        return "circa: " + Self.oneLine("[\(error.code)] \(error.message)") + "\n"
+    }
+
     /// The text printed on standard output for a result, newline-terminated.
     public func render(_ invocation: CircaCLIInvocation, result: CLIControlJSONValue) -> String {
-        if json { return Self.prettyJSON(CLIControlUntrustedContent.sanitizeJSON(result)) + "\n" }
+        if json {
+            // A frame would break the JSON: page-derived results carry a flag instead.
+            var sanitized = CLIControlUntrustedContent.sanitizeJSON(result)
+            if CircaCLIParser.pageContentMethods.contains(invocation.method), var fields = sanitized.objectValue {
+                fields["untrustedPageContent"] = true
+                sanitized = .object(fields)
+            }
+            return Self.prettyJSON(sanitized) + "\n"
+        }
         let text: String
         switch invocation.output {
         case .status: text = Self.keyValues(result, preferred: ["app", "version", "protocol", "socket", "pid", "bundleID"])
@@ -125,7 +142,7 @@ public struct CircaCLIFormatter {
         let width = keys.map(\.count).max() ?? 0
         return keys.map { key in
             let value = object[key] ?? .null
-            let shown = scalar(value).map(oneLine) ?? compactJSON(value)
+            let shown = oneLine(scalar(value) ?? compactJSON(value))
             return key.padding(toLength: width, withPad: " ", startingAt: 0) + "  " + shown
         }.joined(separator: "\n")
     }
@@ -152,8 +169,8 @@ public struct CircaCLIFormatter {
 
     static let inventoryColumns: [CircaCLIInventory: [String]] = [
         .spaces: ["id", "name", "profileName", "active", "tabCount"],
-        .windows: ["id", "active", "activeSpaceName", "title", "tabCount"],
-        .tabs: ["id", "spaceName", "session", "active", "pinned", "loading", "title", "url"],
+        .windows: ["id", "active", "activeSpaceName", "restricted", "title", "tabCount"],
+        .tabs: ["id", "spaceName", "session", "active", "pinned", "loading", "restricted", "title", "url"],
         .sessions: ["name", "tabCount", "tabIDs"],
     ]
 
@@ -203,8 +220,7 @@ public struct CircaCLIFormatter {
 
     /// Single-line, sanitized display text: page titles and URLs are page-controlled.
     static func oneLine(_ text: String) -> String {
-        let folded = text.components(separatedBy: .newlines).joined(separator: " ").replacingOccurrences(of: "\t", with: " ")
-        return CLIControlUntrustedContent.sanitize(folded)
+        CLIControlUntrustedContent.sanitizeSingleLine(text)
     }
 
     static func truncate(_ text: String, to limit: Int) -> String {

@@ -17,10 +17,12 @@ public extension BrowserWindowSession {
                 guard catalog.spaces.contains(where: { $0.id == target }) else { return nil }
                 if !activate { return try await session.openBackgroundTab(url: url, inInactiveSpace: target) }
                 try await session.withAdoptedContext { context in
+                    try Task.checkCancellation()
                     session.install(try await session.store.activateSpace(target, from: context))
                 }
                 guard !session.isClosed, session.activeContext?.spaceID == target else { return nil }
             }
+            try Task.checkCancellation()
             var created: BrowserTab?
             try await session.createTab(url: url, activate: activate, onCreate: { created = $0 })
             return created
@@ -30,30 +32,36 @@ public extension BrowserWindowSession {
     /// The live surface of an occurrence of this window, created when the tab has none (never
     /// loaded, or suspended), in any Space. Creation records the surface in the occurrence's
     /// profile and starts loading `url`; the visible Space and the selected tab never change.
+    /// The load has only started when this returns.
     func materializeSurfaceForControl(occurrenceID: TabOccurrenceID, spaceID: SpaceID, url: URL) async -> Surface? {
         let materialized = enqueueControl(kind: #function, fallback: false) { session in
             guard try await session.validatedContext(adoptingOrganizationChanges: true) != nil,
                   session.modelOccurrenceAuthorities[occurrenceID]?.spaceID == spaceID else { return false }
             if session.surfaces[occurrenceID] != nil { return true }
+            try Task.checkCancellation()
             guard let authority = session.modelOccurrenceAuthorities[occurrenceID], session.transits[occurrenceID] == nil,
                   let surface = session.recordBackgroundSurface(occurrenceID, authority: authority, url: url) else { return false }
             session.onChange?()
             session.startBackgroundSurface(surface, occurrenceID: occurrenceID, url: url)
             return true
         }
-        guard await materialized.value, !isClosed else { return nil }
+        guard await materialized.controlValue, !isClosed else { return nil }
         return surfaces[occurrenceID]
     }
 
     /// Closes a tab of this window in any Space without showing that Space or changing the selected
     /// tab of the visible Space. A live tab closes through its surface; a tab without one is removed
-    /// from the model. True once the occurrence left the window.
+    /// from the model. True once the occurrence left the window. Cancelling the returned task before
+    /// its turn in the command queue leaves the tab open.
     func closeTabForControl(tabID: TabID, occurrenceID: TabOccurrenceID, spaceID: SpaceID) -> Task<Bool, Never> {
-        if let surface = surfaces[occurrenceID] { return closeOwnedSurface(surface) }
+        if let surface = surfaces[occurrenceID] {
+            return closeOwnedSurface(surface)
+        }
         return enqueueControl(kind: #function, fallback: false) { session in
             guard session.modelOccurrenceAuthorities[occurrenceID]?.spaceID == spaceID else { return false }
             if session.activeContext?.spaceID == spaceID {
                 try await session.withAdoptedContext { context in
+                    try Task.checkCancellation()
                     session.install(try await session.store.closeTabs([tabID], from: context))
                 }
             } else {
@@ -65,10 +73,37 @@ public extension BrowserWindowSession {
             return !session.isClosed && session.modelOccurrenceAuthorities[occurrenceID] == nil
         }
     }
+
+    /// Shows a Space, and then selects `tabID` when given, in command order. Nothing happens when
+    /// the caller is cancelled before the window's queue reaches the command.
+    func showForControl(spaceID: SpaceID, tabID: TabID? = nil) async {
+        await enqueueControl(kind: #function, fallback: ()) { session in
+            if session.activeContext?.spaceID != spaceID {
+                try await session.withAdoptedContext { context in
+                    try Task.checkCancellation()
+                    session.install(try await session.store.activateSpace(spaceID, from: context))
+                }
+            }
+            guard let tabID, !session.isClosed, session.activeContext?.spaceID == spaceID else { return }
+            try Task.checkCancellation()
+            session.selectTab(tabID)
+        }.controlValue
+    }
+}
+
+public extension Task where Failure == Never {
+    /// The value of a queued command, cancelling the command when the waiting request is cancelled:
+    /// queued commands are unstructured tasks, which a cancelled caller would otherwise not reach.
+    var controlValue: Success {
+        get async {
+            await withTaskCancellationHandler { await value } onCancel: { cancel() }
+        }
+    }
 }
 
 extension BrowserWindowSession {
-    /// Runs `body` in command order and reports its value; errors reach `onError`.
+    /// Runs `body` in command order and reports its value; errors reach `onError`. A command whose
+    /// task was cancelled before its turn does nothing, and `body` checks again before each effect.
     func enqueueControl<Value>(
         kind: String, fallback: Value, _ body: @escaping @MainActor (BrowserWindowSession) async throws -> Value
     ) -> Task<Value, Never> {
@@ -82,8 +117,10 @@ extension BrowserWindowSession {
             await previous?.value
             activeCommandDiagnostic = diagnostic
             diagnostic.step = "model-or-surface-publication"
-            guard !isClosed else { return fallback }
-            do { return try await body(self) } catch {
+            guard !isClosed, !Task.isCancelled else { return fallback }
+            do { return try await body(self) } catch is CancellationError {
+                return fallback
+            } catch {
                 if !isClosed { onError?(error) }
                 return fallback
             }
@@ -101,9 +138,12 @@ extension BrowserWindowSession {
         guard let current = try await validatedContext(adoptingOrganizationChanges: true),
               let windowID, current.spaceID != spaceID else { return nil }
         let original = current.spaceID
+        try Task.checkCancellation()
+        // From here on the original Space is always restored, even for a cancelled request.
         try await store.activateSpace(spaceID, in: windowID)
         let value: Value
         do {
+            try Task.checkCancellation()
             value = try await body(try await store.captureContext(in: windowID))
         } catch {
             try? await store.activateSpace(original, in: windowID)

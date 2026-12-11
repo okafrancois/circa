@@ -23,18 +23,56 @@ public enum CLIControlUntrustedContent {
             + sanitize(text) + "\n" + endMarker(nonce: nonce)
     }
 
-    /// Replaces lines that imitate a frame marker and removes chat template tokens. Ordinary text,
-    /// including emoji joiners and bidirectional marks, is kept as is.
+    /// Replaces lines that imitate a frame marker, removes chat template tokens, control characters
+    /// and bidirectional overrides. Ordinary text, including emoji joiners and bidirectional marks,
+    /// is kept as is.
     public static func sanitize(_ text: String) -> String {
-        text.split(separator: "\n", omittingEmptySubsequences: false).map { sanitizeLine(String($0)) }.joined(separator: "\n")
+        stripControls(text).split(separator: "\n", omittingEmptySubsequences: false)
+            .map { sanitizeLine(String($0)) }.joined(separator: "\n")
     }
 
-    /// Sanitizes every string value of a JSON payload; keys and other values are kept.
+    /// One sanitized line, for page text shown inside Circa's own output: titles, URLs, messages.
+    public static func sanitizeSingleLine(_ text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            scalars.append(scalar.value == 9 || CharacterSet.newlines.contains(scalar) ? " " : scalar)
+        }
+        return sanitize(String(scalars))
+    }
+
+    /// Drops what could drive a terminal or reorder the text on screen: C0 and C1 controls (escape
+    /// sequences included) and DEL, except line feed and tab, and the bidirectional embedding,
+    /// override and isolate characters. CR LF and lone CR become a line feed.
+    static func stripControls(_ text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        var afterReturn = false
+        for scalar in text.unicodeScalars {
+            let value = scalar.value
+            defer { afterReturn = value == 0x0D }
+            switch value {
+            case 0x0D: scalars.append("\n")
+            case 0x0A: if !afterReturn { scalars.append(scalar) }
+            case 0x09: scalars.append(scalar)
+            case 0x00...0x1F, 0x7F...0x9F, 0x202A...0x202E, 0x2066...0x2069: break
+            default: scalars.append(scalar)
+            }
+        }
+        return String(scalars)
+    }
+
+    /// Sanitizes every string of a JSON payload, object keys included: a page chooses those of the
+    /// objects `eval` returns. Other values are kept.
     public static func sanitizeJSON(_ value: CLIControlJSONValue) -> CLIControlJSONValue {
         switch value {
         case .string(let text): return .string(sanitize(text))
         case .array(let items): return .array(items.map(sanitizeJSON))
-        case .object(let fields): return .object(fields.mapValues(sanitizeJSON))
+        case .object(let fields):
+            var cleaned: [String: CLIControlJSONValue] = [:]
+            for key in fields.keys.sorted() {
+                let name = sanitizeSingleLine(key)
+                if cleaned[name] == nil { cleaned[name] = fields[key].map(sanitizeJSON) }
+            }
+            return .object(cleaned)
         default: return value
         }
     }

@@ -31,17 +31,19 @@ circa (CLI) ──NDJSON JSON-RPC──▶ <dataRoot>/CircaControl.sock ──�
 - Response: `{"id": 1, "result": {...}}` or `{"id": 1, "error": {"code": ..., "message": ...}}`.
 - `hello` negotiates the protocol version. The CLI refuses to talk to a server with an incompatible major version.
 - `methods` returns a self-describing catalog: each method's name, summary, JSON Schema for `params` and `result`, and a `mutates` flag. Agents use it to discover the API without reading source code.
+- A client that closes its connection cancels the request it was waiting for.
 
 ### Page inspection and interaction
 
 - Every page operation runs in-process through Circa's existing CEF DevTools bridge (`ACRExecuteDevToolsMethod`, wrapped by `ChromiumSurface.devToolsCall`).
 - `--remote-debugging-port` stays forbidden. CLI control opens zero TCP ports.
-- Trusted Chromium input (`Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`, `Input.insertText`) is allowed through the bridge allowlist (`H-S7`) only for calls that come from the user-enabled CLI control path. Other bridge callers keep the previous allowlist.
+- Trusted Chromium input (`Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`, `Input.insertText`) is on the bridge's DevTools allowlist (`H-S7`). That allowlist is per method, not per caller: every native caller inside Circa may use these methods, and only CLI control does. Web pages and extensions cannot reach the bridge at all.
 - WebKit development builds have no DevTools bridge; they fall back to synthetic DOM events, which some sites ignore.
 
 ### Background tabs
 
 - `tabs.open` opens in the background by default, and page operations on a tab in another Space or an unloaded tab create its surface off-screen. The window's visible Space and selected tab do not change, so the user never sees a Space-switch flash while an agent works.
+- A tab that was never loaded, or was put to sleep to save memory, is brought back first. Page operations wait for it to finish loading, within the request's timeout; the blank document a new surface starts with never counts as the page.
 - Only `tabs.activate`, `spaces.activate` and `open --foreground` change what the user sees.
 
 ### Element refs
@@ -72,9 +74,9 @@ Several agents can share one Circa without stepping on each other or on the user
 
 ### Control indicator
 
-- While a mutating request runs, every non-private window shows a top-center **Controlled by <caller>** pill. Read-only requests (`tabs.list`, `tabs.read`, `tabs.snapshot`, `tabs.screenshot`, …) do not raise it; the catalog's `mutates` flag decides.
-- The pill stays a few seconds after the last mutation, so a burst of commands shows one steady pill.
-- Its **Stop** button drops every connection and in-flight request at once, removes the socket, forgets session approvals and turns **Allow control from the command line** off.
+- While a request changes something or looks into a page, every non-private window shows a top-center **Controlled by <caller>** pill. Page reads count: `tabs.read`, `tabs.snapshot`, `tabs.screenshot` and `tabs.wait`. Inventory calls (`status`, `spaces.list`, `windows.list`, `tabs.list`, `sessions.list`, …) do not. `CLIControlRouter.raisesIndicator` decides; the catalog's `mutates` flag only says whether a method changes state.
+- The pill stays a few seconds after the last such request, so a burst of commands shows one steady pill.
+- Its **Stop** button drops every connection and in-flight request at once, removes the socket, forgets session approvals and turns **Allow control from the command line** off. Work in progress ends at its next step: cancellation is checked after every wait and before every effect, so a stopped `sessions.close` leaves its remaining tabs open. A script that `tabs.eval` already started belongs to the page and may keep running there; its result is dropped.
 
 ## Security model
 
@@ -89,7 +91,7 @@ Several agents can share one Circa without stepping on each other or on the user
 ### Filesystem hardening
 
 - The socket is bound inside a fresh `0700` temporary directory, set to `0600`, then atomically renamed into place.
-- A `flock` lockfile prevents two instances from serving the same data root.
+- A `flock` lockfile prevents two instances from serving the same data root. The file is never removed: deleting it would let another process lock a new file at the same path while the old one is still held.
 - The parent directory is checked: a group- or world-writable parent without the sticky bit is refused.
 - On exit, Circa removes the socket only if its `(st_dev, st_ino)` still match the one it created, so it never deletes a file someone else put there.
 
@@ -99,25 +101,41 @@ Each connection goes through three layers:
 
 1. `getpeereid`: the peer must run as the same UID as Circa.
 2. `LOCAL_PEERTOKEN`: Circa reads the peer's audit token.
-3. `SecCodeCopyGuestWithAttributes` with that token: Circa inspects the signing identifier, Team ID, cdhash and hardened runtime flag of the peer process.
+3. `SecCodeCopyGuestWithAttributes` with that token: Circa inspects the signing identifier, Team ID, cdhash and hardened runtime flag of the peer process. A Team ID counts only when the running code also satisfies `anchor apple generic and certificate leaf[subject.OU] = "<team>"`.
 
 Admission rules:
 
-- **Signed builds** admit peers signed with Circa's own Team ID (the bundled `circa` binary) without a prompt.
-- Any other local binary triggers a prompt: **Allow Once**, **Allow for Session**, **Deny**.
+- **Signed builds** admit the bundled `circa` without a prompt: Circa's own verified Team ID, hardened runtime, and the signing identifier the release gives it, `<app bundle id>.circa`. Other programs of the same team are asked about.
+- Any other local binary triggers a prompt: **Deny**, **Allow for Session**, **Allow Once**, **Deny and Turn Off**. Return denies, and so does no answer within 60 seconds.
 - Interpreters, shells and relays (`python`, `node`, `sh`, `zsh`, `bash`, `nc`, `socat`, and similar) are limited to **Allow Once**, because their identity says nothing about the script they run.
-- **Ad-hoc and synthetic builds** have no stable Team ID. They check the same-UID peer identity and serve only their isolated synthetic data root.
+- **Synthetic runs** without a Team ID admit any program of the same user; they serve only their isolated synthetic data root. Any other build without a Team ID asks, like for an unknown program.
+- A session approval is remembered by verified team and signing identifier, or else by cdhash, so it never covers another program.
+
+What this admission means: the bundled `circa` is admitted whoever runs it. Once the setting is on, **any program running under the user's account can control signed-in tabs** by running that command. The prompt names programs that speak to the socket directly; it is not a barrier against local malware. This is a deliberate choice, and the setting's description says so.
+
+Prompt limits:
+
+- The prompt is a floating panel, not a modal session: windows, other requests and the Stop button keep working while it waits. It shows even when Circa has no window.
+- One program has at most one prompt, at most 3 prompts wait at once, and a denied program is refused for 30 seconds without asking. Programs over a limit are refused at once.
+- A program that disconnects before its turn is never asked about; its open prompt closes.
+- Connections that are not admitted yet have their own limit (16), apart from admitted ones (32), and each connection buffers a bounded amount of input.
+- Synthetic runs accept `--orbit-cli-control-require-approval`, which turns off every automatic admission so the prompt can be exercised. Other launches ignore it.
 
 ### Data exposure
 
-- Private (incognito) windows are excluded: never listed, never addressable by id.
-- Navigation URLs are validated; internal and restricted schemes (for example `chrome:`, `devtools:`, `file:`, `javascript:`) are refused.
-- Sensitive fields (`password`, credit-card and one-time-code inputs) appear as `••••` in snapshots.
+- Private (incognito) windows are excluded: never listed, never addressable by id. While one is in front, a command that names no tab or window is refused instead of acting on another window.
+- Only `http` and `https` addresses can be opened.
+- Page operations act only on documents whose address is `http`, `https` or `about:blank` (`BrowserCLIControlPolicy`). This is an allowlist: browser pages, extensions, local files, developer tools, `view-source:`, `data:`, `blob:` and any other scheme are **restricted**, also when the user opened them. The address about to be loaded counts as well as the one shown.
+  - The check runs on the stored address before a tab is loaded, on the live page, and inside the surface right before and after each DevTools call. A result from a page that became restricted in between is dropped. Two processes are involved, so a page the user switches to a restricted one at the very moment of a call is caught by the second check, not the first.
+  - The engine's main frame is asked as well, so Chromium's error page for a failed `http` address is refused.
+  - Refused: reading, evaluating, acting, capturing, waiting, and navigating, reloading or moving in the history of a restricted tab. A history step whose destination is restricted is refused before the tab moves. Allowed: `tabs.activate` and `tabs.close`.
+  - `tabs.list` keeps these tabs, with `restricted: true` and an empty title and URL. `windows.list` does the same for a window showing one.
+- Sensitive fields (passwords, card numbers and codes, one-time codes) appear as `••••` in snapshots. This is a courtesy against accidents, based on field names. `tabs.eval` and `tabs.screenshot` are **not** redacted: a script can read any value of the page, and a picture shows what the page shows.
 - Raw cookie and password stores are never exposed by any method.
 
 ### Prompt-injection defense
 
-Page content is untrusted. The CLI wraps every page-derived output (`read`, `snapshot`, `eval`) in randomized markers:
+Page content is untrusted. The CLI wraps page text (`read`, `snapshot`, `eval`, exceptions thrown by the page, and `call` for every method that returns page data, `tabs.list` included) in randomized markers:
 
 ```
 <<<UNTRUSTED_PAGE_CONTENT nonce=<16 hex>>>
@@ -128,6 +146,10 @@ Page content is untrusted. The CLI wraps every page-derived output (`read`, `sna
 - The nonce is fresh for each output, so a page cannot forge the closing marker.
 - Look-alike boundary markers inside the content are neutralized after confusable folding (Unicode look-alikes of `<`, `>` and the marker words).
 - Chat template control tokens are stripped from the content.
+- Control characters (escape sequences included) other than line feed and tab, and bidirectional override characters are stripped.
+- Titles and URLs in tables and one-line results are reduced to one sanitized line.
+- `--json` output cannot be framed. It is sanitized the same way, and results that hold page data carry `"untrustedPageContent": true`.
+- Errors the app words itself never repeat page text; what a page throws has its own error code, `pageException`.
 
 ## v1 scope
 
@@ -154,4 +176,5 @@ Included:
 - Session claims are advisory and in memory only: callers that send no session or pass `force` are not restricted, and claims do not survive a restart.
 - No refs inside cross-origin frames (out-of-process frames would need their own DevTools session); they are only noted in the outline.
 - Shadow DOM contents are not walked by the snapshot.
-- No per-origin permission scoping; an admitted peer can act on any non-private tab.
+- No per-origin permission scoping; an admitted peer can act on any non-private `http` or `https` tab.
+- The bundled `circa` speaks for whichever program runs it; Circa does not identify that program.

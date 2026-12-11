@@ -343,7 +343,7 @@
 "Load More" = "Charger davantage";
 "Loading" = "Chargement";
 "Loading…" = "Chargement…";
-"Local tools and agents using the circa command can read and control your open tabs. Private windows are never exposed." = "Les outils et agents locaux qui utilisent la commande circa peuvent lire et contrôler vos onglets ouverts. Les fenêtres privées ne sont jamais exposées.";
+"Any program running under your macOS account can use the circa command to read and control your open tabs, including sites where you are signed in. Private windows are never exposed." = "Tout programme lancé sous votre compte macOS peut utiliser la commande circa pour lire et contrôler vos onglets ouverts, y compris les sites où vous êtes connecté. Les fenêtres privées ne sont jamais exposées.";
 "Location" = "Localisation";
 "MIDI" = "MIDI";
 "MIDI SysEx" = "MIDI SysEx";
@@ -1821,6 +1821,7 @@
 "This program wants to read and control your open tabs from the command line. Private windows are never exposed.\n\nProgram: %@\nSignature: %@" = "Ce programme souhaite lire et contrôler vos onglets ouverts depuis la ligne de commande. Les fenêtres privées ne sont jamais exposées.\n\nProgramme : %@\nSignature : %@";
 "Shells and interpreters can only be allowed once, because they can run any script." = "Les shells et les interpréteurs ne peuvent être autorisés qu’une fois, car ils peuvent exécuter n’importe quel script.";
 "Deny" = "Refuser";
+"Deny and Turn Off" = "Refuser et désactiver";
 "Allow for Session" = "Autoriser pour la session";
 "Unknown program" = "Programme inconnu";
 "No valid signature" = "Aucune signature valide";
