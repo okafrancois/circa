@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -39,7 +40,7 @@ def entries():
     return ast.literal_eval(ast.parse(source).body[0].value)
 
 
-def backup(logs):
+def backup(logs, env=None):
     """Record every modified repository; nothing is changed here."""
     base = x2.FORK / 'chromium'
     (logs / 'gclient_entries').write_text((base / '.gclient_entries').read_text())
@@ -48,14 +49,14 @@ def backup(logs):
         root = base / name
         if not (root / '.git').exists():
             continue
-        status = output(root, 'git', 'status', '--porcelain').splitlines()
+        status = output(root, 'git', 'status', '--porcelain', env=env).splitlines()
         tracked = [line for line in status if not line.startswith('??')]
         untracked = [line[3:] for line in status if line.startswith('??') and line[3:] != 'cef/']
         if not tracked and not untracked:
             continue
         key = name.replace('/', '_')
         (logs / (key + '.diff')).write_bytes(subprocess.check_output(
-            ['git', 'diff', '--binary', '--full-index', 'HEAD'], cwd=root))
+            ['git', 'diff', '--binary', '--full-index', 'HEAD'], cwd=root, env=env))
         if untracked:
             with tarfile.open(logs / (key + '-untracked.tar'), 'w') as archive:
                 for path in untracked:
@@ -64,6 +65,16 @@ def backup(logs):
                        'tracked': len(tracked), 'untracked': untracked})
     (logs / 'ledger.json').write_text(json.dumps(ledger, indent=2) + '\n')
     return ledger
+
+
+def clear_untracked(root, paths):
+    """Remove only entries already preserved in the migration archive."""
+    for path in paths:
+        target = root / path
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
 
 
 def main():
@@ -94,7 +105,7 @@ def main():
                 raise SystemExit('Unexpected Chromium source origin')
             tag = 'refs/tags/' + args.version
             if not args.skip_sync:
-                ledger = backup(args.logs)
+                ledger = backup(args.logs, env)
                 run(x2.SRC, 'git', 'fetch', '--depth=1', '--no-tags', 'origin', tag + ':' + tag)
                 revision = output(x2.SRC, 'git', 'rev-parse', tag + '^{commit}')
                 version = output(x2.SRC, 'git', 'show', revision + ':chrome/VERSION')
@@ -104,8 +115,7 @@ def main():
                 for entry in ledger:
                     root = x2.FORK / 'chromium' / entry['path']
                     run(root, 'git', 'checkout', '--', '.')
-                    for path in entry['untracked']:
-                        (root / path).unlink()
+                    clear_untracked(root, entry['untracked'])
                 compatibility = ast.literal_eval(
                     output(args.cef_source, 'git', 'show', args.cef_commit + ':CHROMIUM_BUILD_COMPATIBILITY.txt'))
                 depot = compatibility['depot_tools_checkout']
