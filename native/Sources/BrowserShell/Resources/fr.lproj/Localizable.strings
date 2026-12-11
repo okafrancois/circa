@@ -1824,3 +1824,15 @@
 "Allow for Session" = "Autoriser pour la session";
 "Unknown program" = "Programme inconnu";
 "No valid signature" = "Aucune signature valide";
+"circa command in Terminal" = "Commande circa dans le Terminal";
+"Not available in test builds." = "Indisponible dans les versions de test.";
+"Not available in this build." = "Indisponible dans cette version.";
+"Adds a link at ~/.local/bin/circa so you can run circa from Terminal." = "Ajoute un lien dans ~/.local/bin/circa pour lancer circa depuis le Terminal.";
+"Installed at ~/.local/bin/circa." = "Installée dans ~/.local/bin/circa.";
+"Installed at ~/.local/bin/circa, but ~/.local/bin is not in your PATH." = "Installée dans ~/.local/bin/circa, mais ~/.local/bin n’est pas dans votre PATH.";
+"~/.local/bin/circa links to another program. Reinstalling replaces that link." = "~/.local/bin/circa pointe vers un autre programme. Réinstaller remplace ce lien.";
+"Another file already exists at ~/.local/bin/circa. Remove it to install the command." = "Un autre fichier existe déjà dans ~/.local/bin/circa. Supprimez-le pour installer la commande.";
+"Install circa Command" = "Installer la commande circa";
+"Remove circa Command" = "Supprimer la commande circa";
+"Reinstall circa Command" = "Réinstaller la commande circa";
+"The circa command could not be updated in ~/.local/bin." = "Impossible de mettre à jour la commande circa dans ~/.local/bin.";

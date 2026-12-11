@@ -501,6 +501,9 @@ struct BrowserOrbitSettingsPanes<Engine: BrowserEngine>: View {
                            value: runtime.document.allowCommandLineControl,
                            identifier: "settings-command-line-control", save: runtime.setAllowCommandLineControl)
                 rule
+                BrowserCLICommandSettingsRow()
+                    .settingsSearchItem(uiText("circa command in Terminal"), section: .advanced, id: "settings-circa-command")
+                rule
                 liveToggle("Enable Picture in Picture when you leave a video tab",
                            value: runtime.document.automaticPictureInPicture,
                            identifier: "settings-automatic-pip", icon: "rectangle.on.rectangle", save: model.setAutomaticPictureInPicture)
