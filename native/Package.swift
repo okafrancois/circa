@@ -6,6 +6,7 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.macOS(.v15)],
     products: [
+        .library(name: "CLIControlCore", targets: ["CLIControlCore"]),
         .library(name: "BrowserCore", targets: ["BrowserCore"]),
         .library(name: "BrowserShell", targets: ["BrowserShell"]),
         .library(name: "BrowserEngine", targets: ["BrowserEngine"]),
@@ -17,7 +18,8 @@ let package = Package(
     ],
     targets: [
         // Engine-independent model: identities, Spaces, sessions, downloads, zoom policy.
-        .target(name: "BrowserCore"),
+        .target(name: "CLIControlCore", dependencies: []),
+        .target(name: "BrowserCore", dependencies: ["CLIControlCore"]),
         .executableTarget(name: "OrbitLiveSessionTool", dependencies: ["BrowserCore"]),
         // Engine-independent coordinators generic over minimal surface protocols.
         .target(name: "BrowserShell", dependencies: ["BrowserCore"], resources: [.process("Resources"), .copy("Icons"), .copy("AppIcons")]),
@@ -33,12 +35,12 @@ let package = Package(
         // Offline Orbit import (dry run, apply, restore) while Orbit is closed.
         .executableTarget(name: "OrbitImportTool", dependencies: ["BrowserCore", "OrbitImportSynthetic"]),
         // The `circa` command (Contents/MacOS/circa): parser, socket client and formatter, then its entry point.
-        .target(name: "CircaCLICore", dependencies: ["BrowserCore"]),
+        .target(name: "CircaCLICore", dependencies: ["CLIControlCore"]),
         .executableTarget(name: "CircaCLI", dependencies: ["CircaCLICore"]),
         // AIFixtures: fake AI programs run from the source tree, never bundled.
         .testTarget(name: "BrowserCoreTests", dependencies: ["BrowserCore", "OrbitImportSynthetic"], exclude: ["AIFixtures"]),
         .testTarget(name: "BrowserShellTests", dependencies: ["BrowserShell"]),
-        .testTarget(name: "CircaCLITests", dependencies: ["CircaCLICore", "BrowserCore"]),
+        .testTarget(name: "CircaCLITests", dependencies: ["CircaCLICore", "CLIControlCore"]),
         .testTarget(name: "BrowserEngineTests", dependencies: ["BrowserEngine", "BrowserEngineConformance", "BrowserShell", "BrowserCore"]),
         .testTarget(name: "OrbitTests", dependencies: [
             "Orbit", "BrowserShell", "BrowserCore", "BrowserEngine", "BrowserEngineConformance", "WebKitEngine",

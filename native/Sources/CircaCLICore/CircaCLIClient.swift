@@ -1,4 +1,4 @@
-import BrowserCore
+import CLIControlCore
 import Darwin
 import Foundation
 

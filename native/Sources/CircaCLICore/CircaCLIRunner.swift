@@ -1,4 +1,4 @@
-import BrowserCore
+import CLIControlCore
 import Foundation
 
 /// Runs one `circa` invocation end to end: parse, discover, connect, hello, call, print.
@@ -38,7 +38,7 @@ public struct CircaCLIRunner {
     public static func productDataRoot() -> URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
-        return support.appendingPathComponent(ProductIdentity.dataDirectoryName, isDirectory: true)
+        return support.appendingPathComponent(CLIControlDefaults.dataDirectoryName, isDirectory: true)
     }
 
     /// The enclosing app's version when the CLI runs from `Contents/MacOS`, else "development".

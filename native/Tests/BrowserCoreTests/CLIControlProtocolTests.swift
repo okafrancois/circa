@@ -2,9 +2,15 @@ import Darwin
 import Foundation
 import Testing
 @testable import BrowserCore
+@testable import CLIControlCore
 
 @Suite("CLIControlProtocolTests")
 struct CLIControlProtocolTests {
+    @Test("The CLI's data directory name matches the browser's product identity")
+    func dataDirectoryNameMatchesProductIdentity() {
+        #expect(CLIControlDefaults.dataDirectoryName == ProductIdentity.dataDirectoryName)
+    }
+
     // MARK: Wire format
 
     @Test("JSON values, requests and responses round-trip as single NDJSON lines")

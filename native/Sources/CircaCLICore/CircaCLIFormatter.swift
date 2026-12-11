@@ -1,4 +1,4 @@
-import BrowserCore
+import CLIControlCore
 import Foundation
 
 /// Turns RPC results into terminal output. Page-derived text is always framed (text mode) or

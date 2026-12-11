@@ -1,4 +1,4 @@
-import BrowserCore
+import CLIControlCore
 import Foundation
 
 /// Process exit codes of the `circa` command.

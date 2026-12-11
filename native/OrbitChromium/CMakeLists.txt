@@ -96,7 +96,9 @@ function(orbit_swift_module NAME DIRECTORY)
   target_include_directories(${NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/swift-modules")
   target_link_libraries(${NAME} PUBLIC ${ARGN})
 endfunction()
-orbit_swift_module(BrowserCore "${ORBIT_SOURCES}/BrowserCore")
+# The control protocol shared by the browser and the lean `circa` command.
+orbit_swift_module(CLIControlCore "${ORBIT_SOURCES}/CLIControlCore")
+orbit_swift_module(BrowserCore "${ORBIT_SOURCES}/BrowserCore" CLIControlCore)
 orbit_swift_module(BrowserShell "${ORBIT_SOURCES}/BrowserShell" BrowserCore)
 # CMake builds the Swift modules without SwiftPM, so emit the same localization bundle.
 add_custom_target(orbit_localization_resources ALL
@@ -124,12 +126,13 @@ target_compile_options(OrbitWindowWatch PRIVATE ${ORBIT_SWIFT_FLAGS})
 set_target_properties(OrbitWindowWatch PROPERTIES Swift_LANGUAGE_VERSION 6)
 
 # The `circa` command bundled at Contents/MacOS/circa: the CircaCLICore sources and its entry point
-# compiled as one module over BrowserCore (SwiftPM splits them into a library and an executable).
+# compiled as one module over CLIControlCore only (SwiftPM splits them into a library and an
+# executable), so the command does not carry the browser core.
 file(GLOB CIRCA_CLI_SOURCES CONFIGURE_DEPENDS "${ORBIT_SOURCES}/CircaCLICore/*.swift" "${ORBIT_SOURCES}/CircaCLI/*.swift")
 add_executable(CircaCLI ${CIRCA_CLI_SOURCES})
 target_compile_options(CircaCLI PRIVATE ${ORBIT_SWIFT_FLAGS})
 target_include_directories(CircaCLI PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/swift-modules")
-target_link_libraries(CircaCLI PRIVATE BrowserCore)
+target_link_libraries(CircaCLI PRIVATE CLIControlCore)
 target_link_options(CircaCLI PRIVATE "LINKER:-dead_strip")
 set_target_properties(CircaCLI PROPERTIES Swift_LANGUAGE_VERSION 6 Swift_MODULE_NAME CircaCLI OUTPUT_NAME circa
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/circa-cli")
@@ -140,7 +143,7 @@ target_compile_options(OrbitChromium PRIVATE ${ORBIT_SWIFT_FLAGS})
 target_include_directories(OrbitChromium PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/swift-modules"
   "${CMAKE_CURRENT_SOURCE_DIR}/Bridge")
 target_link_libraries(OrbitChromium PRIVATE ChromiumEngine WebKitEngine BrowserEngineConformance BrowserEngine
-  BrowserShell BrowserCore OrbitChromiumBridge)
+  BrowserShell BrowserCore CLIControlCore OrbitChromiumBridge)
 target_link_options(OrbitChromium PRIVATE "LINKER:-ObjC")
 set_target_properties(OrbitChromium PROPERTIES Swift_LANGUAGE_VERSION 6
   BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "@executable_path/../Frameworks"
@@ -277,7 +280,8 @@ function(orbit_app_executable TARGET DIRECTORY PLIST)
     "${CMAKE_CURRENT_SOURCE_DIR}/Bridge")
   # Each archive once, dependencies after their users: with -ObjC a repeated archive is loaded
   # twice (duplicate symbols). WebKitEngine is ChromiumEngine's protected-streaming content.
-  set(ORBIT_APP_LIBRARIES ChromiumEngine WebKitEngine BrowserEngine BrowserShell BrowserCore OrbitChromiumBridge)
+  set(ORBIT_APP_LIBRARIES ChromiumEngine WebKitEngine BrowserEngine BrowserShell BrowserCore CLIControlCore
+    OrbitChromiumBridge)
   if(DIRECTORY STREQUAL "smoke")
     # Test code: smoke build only. First, so that its dependencies are not listed twice: with
     # -ObjC a repeated archive is loaded twice (duplicate symbols).
