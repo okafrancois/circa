@@ -442,10 +442,12 @@ inline bool AcceptsContextMenuCommand(int32_t command_id, const std::set<int32_t
 // sensitive methods (Browser.*, Target.*, Network.setCookie, Storage.*ForOrigin on other origins...).
 // Keep both lists exact: scripts/test_devtools_allowlist.py compares them with the sources.
 // Product features (page reading, link geometry, site data, suspension, snapshots, Picture in
-// Picture, secure input, link reopen):
+// Picture, secure input, link reopen). The Input.* methods serve the user-enabled CLI control
+// (click, type and key presses in a page the user asked the CLI to drive):
 inline constexpr std::string_view kDevToolsProductMethods[] = {
     "DOM.getBoxModel", "DOM.getNodeForLocation", "DOM.resolveNode",
     "DOMStorage.getDOMStorageItems",
+    "Input.dispatchKeyEvent", "Input.dispatchMouseEvent", "Input.insertText",
     "Network.deleteCookies", "Network.getAllCookies",
     "Page.addScriptToEvaluateOnNewDocument", "Page.captureScreenshot", "Page.captureSnapshot",
     "Page.createIsolatedWorld", "Page.enable", "Page.getFrameTree", "Page.getLayoutMetrics",
@@ -460,7 +462,6 @@ inline constexpr std::string_view kDevToolsProductMethods[] = {
 inline constexpr std::string_view kDevToolsLaboratoryMethods[] = {
     "Browser.getVersion",
     "Emulation.setGeolocationOverride",
-    "Input.dispatchKeyEvent", "Input.dispatchMouseEvent", "Input.insertText",
     "Memory.simulatePressureNotification",
     "Network.setCookie",
     "Page.crash", "Page.getNavigationHistory", "Page.resetNavigationHistory",

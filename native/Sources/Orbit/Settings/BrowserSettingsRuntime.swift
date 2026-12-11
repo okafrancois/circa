@@ -106,6 +106,12 @@ final class BrowserSettingsRuntime: ObservableObject {
         await refresh()
     }
 
+    func setAllowCommandLineControl(_ enabled: Bool) async throws {
+        do { try await store.setAllowCommandLineControl(enabled) }
+        catch { await refresh(); throw error }
+        await refresh()
+    }
+
     func markBoostsIntroductionSeen() async throws {
         try await store.markBoostsIntroductionSeen()
         await refresh()

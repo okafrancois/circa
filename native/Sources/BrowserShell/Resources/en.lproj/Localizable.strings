@@ -50,6 +50,8 @@
 "All websites" = "All websites";
 "Allow" = "Allow";
 "Allow %@?" = "Allow %@?";
+"Allow Control from the Command Line" = "Allow Control from the Command Line";
+"Allow control from the command line" = "Allow control from the command line";
 "Allow JavaScript from Apple Events" = "Allow JavaScript from Apple Events";
 "Allow Once" = "Allow Once";
 "Already imported and kept as they are: %@" = "Already imported and kept as they are: %@";
@@ -341,6 +343,7 @@
 "Load More" = "Load More";
 "Loading" = "Loading";
 "Loading…" = "Loading…";
+"Local tools and agents using the circa command can read and control your open tabs. Private windows are never exposed." = "Local tools and agents using the circa command can read and control your open tabs. Private windows are never exposed.";
 "Location" = "Location";
 "MIDI" = "MIDI";
 "MIDI SysEx" = "MIDI SysEx";
@@ -2224,3 +2227,11 @@
 "Volume %ld%%" = "Volume %ld%%";
 "Sync passwords" = "Sync passwords";
 "Saved passwords are end-to-end encrypted in your iCloud account. Turning this off stops password sync on this Mac; passwords already in iCloud stay available to your other devices." = "Saved passwords are end-to-end encrypted in your iCloud account. Turning this off stops password sync on this Mac; passwords already in iCloud stay available to your other devices.";
+
+"Allow “%@” to Control Circa?" = "Allow “%@” to Control Circa?";
+"This program wants to read and control your open tabs from the command line. Private windows are never exposed.\n\nProgram: %@\nSignature: %@" = "This program wants to read and control your open tabs from the command line. Private windows are never exposed.\n\nProgram: %@\nSignature: %@";
+"Shells and interpreters can only be allowed once, because they can run any script." = "Shells and interpreters can only be allowed once, because they can run any script.";
+"Deny" = "Deny";
+"Allow for Session" = "Allow for Session";
+"Unknown program" = "Unknown program";
+"No valid signature" = "No valid signature";

@@ -162,6 +162,7 @@ enum BrowserCommandID: String, CaseIterable, Sendable {
     case smartQuotes
     case checkDocumentNow
     case allowJavaScriptFromAppleEvents
+    case allowCommandLineControl
     case checkGrammarWithSpelling
     case checkSpellingWhileTyping
     case smartDashes
@@ -472,6 +473,8 @@ enum OrbitCommandCatalog {
     ]
 
     static let supplemental: [BrowserCommandDefinition] = [
+        .init(id: .allowCommandLineControl, title: "Allow Control from the Command Line", menu: "Developer", shortcuts: [],
+              scope: .browser, requirement: .application, owner: "ENGINE/SHELL", sources: ["Browser command"]),
         .init(id: .openFile, title: "Open File…", menu: "File", shortcuts: [],
               scope: .browser, requirement: .application, owner: "FILES", sources: ["Browser command"]),
         .init(id: .openPasswordManager, title: "Manage Passwords", menu: "Command Bar", shortcuts: [],

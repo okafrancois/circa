@@ -50,6 +50,8 @@
 "All websites" = "Tous les sites web";
 "Allow" = "Autoriser";
 "Allow %@?" = "Autoriser %@ ?";
+"Allow Control from the Command Line" = "Autoriser le contrôle depuis la ligne de commande";
+"Allow control from the command line" = "Autoriser le contrôle depuis la ligne de commande";
 "Allow JavaScript from Apple Events" = "Autoriser JavaScript depuis les événements Apple";
 "Allow Once" = "Autoriser une fois";
 "Already imported and kept as they are: %@" = "Déjà importés et conservés tels quels : %@";
@@ -341,6 +343,7 @@
 "Load More" = "Charger davantage";
 "Loading" = "Chargement";
 "Loading…" = "Chargement…";
+"Local tools and agents using the circa command can read and control your open tabs. Private windows are never exposed." = "Les outils et agents locaux qui utilisent la commande circa peuvent lire et contrôler vos onglets ouverts. Les fenêtres privées ne sont jamais exposées.";
 "Location" = "Localisation";
 "MIDI" = "MIDI";
 "MIDI SysEx" = "MIDI SysEx";
@@ -1813,3 +1816,11 @@
 "Volume %ld%%" = "Volume : %ld%%";
 "Sync passwords" = "Synchroniser les mots de passe";
 "Saved passwords are end-to-end encrypted in your iCloud account. Turning this off stops password sync on this Mac; passwords already in iCloud stay available to your other devices." = "Les mots de passe enregistrés sont chiffrés de bout en bout dans votre compte iCloud. Désactiver cette option arrête la synchronisation des mots de passe sur ce Mac ; ceux déjà présents dans iCloud restent disponibles sur vos autres appareils.";
+
+"Allow “%@” to Control Circa?" = "Autoriser « %@ » à contrôler Circa ?";
+"This program wants to read and control your open tabs from the command line. Private windows are never exposed.\n\nProgram: %@\nSignature: %@" = "Ce programme souhaite lire et contrôler vos onglets ouverts depuis la ligne de commande. Les fenêtres privées ne sont jamais exposées.\n\nProgramme : %@\nSignature : %@";
+"Shells and interpreters can only be allowed once, because they can run any script." = "Les shells et les interpréteurs ne peuvent être autorisés qu’une fois, car ils peuvent exécuter n’importe quel script.";
+"Deny" = "Refuser";
+"Allow for Session" = "Autoriser pour la session";
+"Unknown program" = "Programme inconnu";
+"No valid signature" = "Aucune signature valide";
