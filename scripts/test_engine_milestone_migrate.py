@@ -1,5 +1,6 @@
 """Exercise migration backups with local Git filters and untracked directories."""
 import importlib.util
+import ast
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,32 @@ SPEC.loader.exec_module(migration)
 
 
 class MigrationBackupTests(unittest.TestCase):
+    def test_source_configuration_preserves_other_solutions_and_settings(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'chromium').mkdir()
+            logs = root / 'logs'
+            logs.mkdir()
+            path = root / 'chromium/.gclient'
+            original = ("# Synthetic configuration\nsolutions = [{'name': 'src', "
+                        "'custom_vars': {'checkout_pgo_profiles': False}}, "
+                        "{'name': 'other', 'custom_vars': {'fixture': True}}]\n"
+                        "target_os = ['mac']\n")
+            path.write_text(original)
+            with patch.object(migration.x2, 'FORK', root):
+                migration.configure_source_checkout(logs)
+                after = path.read_text()
+                migration.configure_source_checkout(logs)
+            self.assertEqual(path.read_text(), after)
+            self.assertEqual((logs / 'gclient-before.txt').read_text(), original)
+            tree = ast.parse(after)
+            solutions = ast.literal_eval(tree.body[0].value)
+            self.assertEqual(solutions[0]['custom_vars'],
+                             {'checkout_pgo_profiles': False, 'source_tarball': False})
+            self.assertEqual(solutions[1]['custom_vars'], {'fixture': True})
+            self.assertIn("target_os = ['mac']", after)
+            self.assertTrue(after.startswith('# Synthetic configuration\n'))
+
     def test_backup_uses_the_build_environment_and_preserves_directory_contents(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
