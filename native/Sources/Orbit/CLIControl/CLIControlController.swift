@@ -18,6 +18,8 @@ final class CLIControlController {
 
     let locator: CLIControlSocketLocator
     let router: CLIControlRouter
+    /// Drives the "Controlled by" indicator on non-private windows.
+    let activityState = CLIControlActivityState()
     let appVersion: String
     let bundleID: String
     /// Set only for synthetic runs that passed `syntheticLaunchArgument`.
@@ -33,6 +35,13 @@ final class CLIControlController {
     private(set) var lastStartError: (any Error)?
     private var observation: AnyCancellable?
     private var isSettingEnabled = false
+    private weak var settings: BrowserSettingsRuntime?
+    private weak var app: OrbitApplication?
+    /// Set by the indicator's Stop button: control stays off, even for a forced synthetic run,
+    /// until the user turns the setting on again.
+    private(set) var wasStoppedByUser = false
+    /// The setting write started by the last emergency stop, kept for tests.
+    private(set) var pendingSettingWrite: Task<Void, Never>?
     private var prompts: Task<Void, Never>?
     private static let log = Logger(subsystem: "local.orbit", category: "cli-control")
 
@@ -41,8 +50,10 @@ final class CLIControlController {
         self.appVersion = appVersion
         self.bundleID = bundleID
         self.forceEnabled = forceEnabled
+        self.app = app
         router = CLIControlRouter(app: app, appVersion: appVersion, bundleID: bundleID)
         router.socketPath = { [locator] in locator.socketURL.path }
+        activityState.onStop = { [weak self] in self?.emergencyStop() }
     }
 
     var isRunning: Bool { server?.isRunning == true }
@@ -50,6 +61,7 @@ final class CLIControlController {
     /// Follows `allowCommandLineControl`: the server starts when it turns on and stops, closing
     /// every connection and removing the socket, when it turns off. No restart is needed.
     func observe(_ settings: BrowserSettingsRuntime) {
+        self.settings = settings
         observation = settings.$document
             .map(\.allowCommandLineControl)
             .removeDuplicates()
@@ -60,12 +72,46 @@ final class CLIControlController {
     }
 
     func settingChanged(_ enabled: Bool) {
+        // Turning the setting on again lifts a stop requested from the indicator.
+        if enabled && !isSettingEnabled { wasStoppedByUser = false }
         isSettingEnabled = enabled
-        apply(enabled || forceEnabled)
+        apply((enabled || forceEnabled) && !wasStoppedByUser)
     }
 
     private func apply(_ enabled: Bool) {
         if enabled { start() } else { stop() }
+    }
+
+    /// The indicator's Stop button: drops every connection and in-flight request at once,
+    /// removes the socket, forgets session approvals and turns the setting off.
+    func emergencyStop() {
+        wasStoppedByUser = true
+        stop()
+        activityState.reset()
+        guard let settings, settings.document.allowCommandLineControl else { return }
+        pendingSettingWrite = Task { @MainActor in
+            do { try await settings.setAllowCommandLineControl(false) }
+            catch { Self.log.error("CLI control setting could not be turned off: \(String(describing: error), privacy: .public)") }
+        }
+    }
+
+    /// Runs one request from `peer`. Only methods that change state raise the indicator.
+    func handle(_ request: CLIControlRequest, peer: CLIControlPeerIdentity) async -> CLIControlResponse {
+        let mutates = CLIControlRouter.catalog.first(where: { $0.name == request.method })?.mutates == true
+        guard mutates else { return await router.handle(request) }
+        let token = activityState.beginMutation(caller: peer.displayName)
+        defer { activityState.endMutation(token: token) }
+        installIndicators()
+        return await router.handle(request)
+    }
+
+    /// Puts the indicator on every non-private window, including windows opened since the last
+    /// command. Idempotent.
+    func installIndicators() {
+        guard let app else { return }
+        for controller in app.windows.windows.values where app.privateWindows[controller.id] == nil {
+            controller.installCLIControlIndicator(activityState)
+        }
     }
 
     func start() {
@@ -73,9 +119,9 @@ final class CLIControlController {
         let configuration = CLIControlSocketServer.Configuration(locator: locator, appVersion: appVersion, bundleID: bundleID)
         let server = CLIControlSocketServer(configuration: configuration,
             authorize: { [weak self] peer in await self?.authorize(peer) ?? false },
-            handle: { [weak router] request in
-                guard let router else { return .failure(id: request.id, .controlDisabled, "Command-line control is off.") }
-                return await router.handle(request)
+            handleWithPeer: { [weak self] request, peer in
+                guard let self else { return .failure(id: request.id, .controlDisabled, "Command-line control is off.") }
+                return await handle(request, peer: peer)
             })
         do {
             try server.start()
@@ -102,6 +148,7 @@ final class CLIControlController {
     func detach() {
         observation = nil
         stop()
+        activityState.reset()
     }
 
     /// Admits a peer: automatically when policy allows, otherwise after asking the user. Prompts

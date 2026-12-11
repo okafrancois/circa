@@ -1836,3 +1836,6 @@
 "Remove circa Command" = "Supprimer la commande circa";
 "Reinstall circa Command" = "Réinstaller la commande circa";
 "The circa command could not be updated in ~/.local/bin." = "Impossible de mettre à jour la commande circa dans ~/.local/bin.";
+"Controlled by %@" = "Contrôlé par %@";
+"Controlled from the command line" = "Contrôlé depuis la ligne de commande";
+"Stop command-line control" = "Arrêter le contrôle en ligne de commande";

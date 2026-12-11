@@ -35,10 +35,12 @@ final class CLIControlSocketServer: @unchecked Sendable {
     /// Decides whether an accepted peer may talk to the server. Runs once per connection.
     typealias Authorizer = @Sendable (CLIControlPeerIdentity) async -> Bool
     typealias Handler = @Sendable (CLIControlRequest) async -> CLIControlResponse
+    /// Like `Handler`, with the authenticated peer that sent the request.
+    typealias PeerHandler = @Sendable (CLIControlRequest, CLIControlPeerIdentity) async -> CLIControlResponse
 
     let configuration: Configuration
     private let authorize: Authorizer
-    private let handle: Handler
+    private let handle: PeerHandler
     private let state = OSAllocatedUnfairLock(initialState: State())
     private static let acceptQueueName = "circa.cli-control.accept"
     private let acceptQueue = DispatchQueue(label: CLIControlSocketServer.acceptQueueName)
@@ -50,14 +52,19 @@ final class CLIControlSocketServer: @unchecked Sendable {
         var acceptSource: (any DispatchSourceRead)?
         var socketIdentity: (dev: dev_t, ino: ino_t)?
         var connections: [ObjectIdentifier: CLIControlConnection] = [:]
+        var tasks: [ObjectIdentifier: Task<Void, Never>] = [:]
         var isRunning = false
         var createdFallbackDirectory: URL?
     }
 
-    init(configuration: Configuration, authorize: @escaping Authorizer, handle: @escaping Handler) {
+    convenience init(configuration: Configuration, authorize: @escaping Authorizer, handle: @escaping Handler) {
+        self.init(configuration: configuration, authorize: authorize, handleWithPeer: { request, _ in await handle(request) })
+    }
+
+    init(configuration: Configuration, authorize: @escaping Authorizer, handleWithPeer: @escaping PeerHandler) {
         self.configuration = configuration
         self.authorize = authorize
-        self.handle = handle
+        self.handle = handleWithPeer
     }
 
     deinit { stop() }
@@ -205,6 +212,8 @@ final class CLIControlSocketServer: @unchecked Sendable {
         guard snapshot.isRunning else { return }
         let locator = configuration.locator
         snapshot.acceptSource?.cancel()
+        // In-flight requests are abandoned: their tasks are cancelled and their clients see EOF.
+        for task in snapshot.tasks.values { task.cancel() }
         for connection in snapshot.connections.values { connection.close() }
         if let metadata = try? CLIControlSocketLocator.readMetadata(at: locator.metadataURL), metadata.pid == getpid() {
             unlink(locator.metadataURL.path)
@@ -281,7 +290,7 @@ final class CLIControlSocketServer: @unchecked Sendable {
     private func serve(_ connection: CLIControlConnection) {
         let authorize = authorize
         let handle = handle
-        Task.detached { [weak self] in
+        let task = Task.detached { [weak self] in
             defer { self?.finish(connection) }
             let peer: CLIControlPeerIdentity
             do { peer = try CLIControlPeerAuthenticator.inspect(socket: connection.fd) }
@@ -304,13 +313,19 @@ final class CLIControlSocketServer: @unchecked Sendable {
                 }
                 for line in lines where !line.allSatisfy({ $0 == 0x20 || $0 == 0x09 }) {
                     let response: CLIControlResponse
+                    guard !Task.isCancelled else { return }
                     switch CLIControlWire.decodeRequest(line) {
-                    case .request(let request): response = await handle(request)
+                    case .request(let request): response = await handle(request, peer)
                     case .rejected(let rejection): response = rejection
                     }
-                    guard let encoded = Self.encode(response), await connection.write(encoded) else { return }
+                    guard !Task.isCancelled, let encoded = Self.encode(response), await connection.write(encoded) else { return }
                 }
             }
+        }
+        let key = ObjectIdentifier(connection)
+        state.withLock { current in
+            // A connection already finished or dropped by stop() keeps no task entry.
+            if current.connections[key] != nil { current.tasks[key] = task }
         }
     }
 
@@ -322,7 +337,10 @@ final class CLIControlSocketServer: @unchecked Sendable {
 
     private func finish(_ connection: CLIControlConnection) {
         connection.close()
-        state.withLock { _ = $0.connections.removeValue(forKey: ObjectIdentifier(connection)) }
+        state.withLock {
+            _ = $0.connections.removeValue(forKey: ObjectIdentifier(connection))
+            _ = $0.tasks.removeValue(forKey: ObjectIdentifier(connection))
+        }
     }
 }
 

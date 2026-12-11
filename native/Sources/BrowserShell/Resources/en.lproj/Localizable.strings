@@ -2247,3 +2247,6 @@
 "Remove circa Command" = "Remove circa Command";
 "Reinstall circa Command" = "Reinstall circa Command";
 "The circa command could not be updated in ~/.local/bin." = "The circa command could not be updated in ~/.local/bin.";
+"Controlled by %@" = "Controlled by %@";
+"Controlled from the command line" = "Controlled from the command line";
+"Stop command-line control" = "Stop command-line control";
