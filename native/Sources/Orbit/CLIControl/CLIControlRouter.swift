@@ -241,14 +241,7 @@ final class CLIControlRouter {
     private func closeTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let (tab, _) = try await resolveTab(params)
         let session = tab.window.session
-        if let surface = session.surface(for: tab.occurrenceID) {
-            _ = await session.closeOwnedSurface(surface).value
-        } else {
-            let original = session.snapshot?.activeSpaceID
-            if original != tab.spaceID { session.activateSpace(tab.spaceID) }
-            session.closeTabs([tab.tabID])
-            if let original, original != tab.spaceID { session.activateSpace(original) }
-        }
+        _ = await session.closeTabForControl(tabID: tab.tabID, occurrenceID: tab.occurrenceID, spaceID: tab.spaceID).value
         await session.waitForPendingCommands()
         let after = try await makeInventory()
         let closed = !after.tabs.contains { $0.occurrenceID == tab.occurrenceID }
@@ -561,26 +554,17 @@ final class CLIControlRouter {
         return (tab, inventory)
     }
 
-    /// The tab's live surface. A tab without one (never loaded, or suspended to save memory) is
-    /// loaded by selecting it, then the window's previous Space and selection are restored.
+    /// The tab's live surface. A tab without one (never loaded, or suspended to save memory) gets
+    /// one in the background, in its Space's profile; the window's visible Space and selected
+    /// tab do not change.
     private func resolveTabSurface(_ params: CLIControlParams) async throws -> (CLIControlTabEntry, ControlSurface) {
         let (tab, _) = try await resolveTab(params)
         let session = tab.window.session
         if let surface = session.surface(for: tab.occurrenceID) { return (tab, try Self.controlSurface(surface)) }
-        let originalSpace = session.snapshot?.activeSpaceID
-        let originalTab = session.organization?.selectedTab?.id
-        if originalSpace != tab.spaceID { session.activateSpace(tab.spaceID) }
-        session.selectTab(tab.tabID)
-        await session.waitForPendingCommands()
-        guard session.organization?.selectedTab?.id == tab.tabID, let surface = session.selectedSurface else {
+        guard let surface = await session.materializeSurfaceForControl(
+            occurrenceID: tab.occurrenceID, spaceID: tab.spaceID, url: tab.url) else {
             throw CLIControlErrorBody(.notFound, "The tab could not be loaded.")
         }
-        if let originalSpace, originalSpace != tab.spaceID {
-            session.activateSpace(originalSpace)
-        } else if let originalTab, originalTab != tab.tabID {
-            session.selectTab(originalTab)
-        }
-        await session.waitForPendingCommands()
         return (tab, try Self.controlSurface(surface))
     }
 
