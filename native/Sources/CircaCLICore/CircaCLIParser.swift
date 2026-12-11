@@ -22,6 +22,10 @@ public struct CircaCLIGlobalOptions: Sendable, Equatable {
     public var timeout: Double = CircaCLIGlobalOptions.defaultTimeout
     public var tab: String?
     public var space: String?
+    /// Session that claims and guards tabs, from `--session` or `$CIRCA_SESSION`.
+    public var session: String?
+    /// Whether `session` came from `--session` rather than the environment.
+    public var sessionIsExplicit = false
 
     public init() {}
 }
@@ -41,7 +45,7 @@ public enum CircaCLIOutputKind: Sendable, Equatable {
 }
 
 public enum CircaCLIInventory: String, Sendable, Equatable {
-    case spaces, windows, tabs
+    case spaces, windows, tabs, sessions
 }
 
 /// A fully parsed command: one RPC method with its parameters.
@@ -79,13 +83,21 @@ public enum CircaCLIParser {
     /// Methods whose results are page-derived and therefore untrusted.
     public static let pageContentMethods: Set<String> = ["tabs.read", "tabs.snapshot", "tabs.eval"]
 
-    static let globalValueFlags: Set<String> = ["--socket", "--data-dir", "--timeout", "--tab", "--space"]
+    /// Environment variable naming the default session.
+    public static let sessionEnvironmentKey = "CIRCA_SESSION"
+    /// Methods that accept a `session` parameter: the CLI attaches the current session to them.
+    public static let sessionMethods: Set<String> = [
+        "tabs.open", "tabs.list", "tabs.close", "tabs.navigate", "tabs.reload", "tabs.back", "tabs.forward",
+        "tabs.click", "tabs.fill", "tabs.type", "tabs.press", "tabs.eval", "tabs.claim", "tabs.release", "sessions.close",
+    ]
+
+    static let globalValueFlags: Set<String> = ["--socket", "--data-dir", "--timeout", "--tab", "--space", "--session"]
     static let commandValueFlags: Set<String> = [
         "--window", "--params", "-p", "--selector", "--text", "--ms", "--max-chars", "--max-elements",
         "--x", "--y", "--target", "--width", "-o",
     ]
     static let commandBoolFlags: Set<String> = [
-        "--foreground", "--no-wait", "--load", "-i", "--all", "--full-page", "--no-await", "--raw-base64",
+        "--foreground", "--no-wait", "--load", "-i", "--all", "--full-page", "--no-await", "--raw-base64", "--force",
     ]
     static let aliases: [String: String] = [
         "--output": "-o", "--interactive": "-i", "--activate": "--foreground", "--param": "-p",
@@ -98,7 +110,7 @@ public enum CircaCLIParser {
         "shift": "shift",
     ]
 
-    public static func parse(_ arguments: [String],
+    public static func parse(_ arguments: [String], environment: [String: String] = [:],
                              standardInput: () -> Data = { FileHandle.standardInput.readDataToEndOfFile() })
         throws -> CircaCLIParseResult {
         var options = CircaCLIGlobalOptions()
@@ -151,6 +163,9 @@ public enum CircaCLIParser {
             case "--data-dir": options.dataDir = try nonEmpty(value, name)
             case "--tab": options.tab = try nonEmpty(value, name)
             case "--space": options.space = try nonEmpty(value, name)
+            case "--session":
+                options.session = try sessionName(value, source: "--session")
+                options.sessionIsExplicit = true
             case "--timeout":
                 guard let seconds = Double(value), seconds.isFinite, CircaCLIGlobalOptions.timeoutRange.contains(seconds) else {
                     throw CircaCLIUsageError("--timeout must be a number of seconds between 1 and 600")
@@ -160,6 +175,9 @@ public enum CircaCLIParser {
             }
         }
 
+        if options.session == nil, let value = environment[sessionEnvironmentKey], !value.isEmpty {
+            options.session = try sessionName(value, source: "$" + sessionEnvironmentKey)
+        }
         if wantsHelp { return .help(usage) }
         if wantsVersion && positionals.isEmpty { return .version }
         guard let command = positionals.first else {
@@ -184,10 +202,21 @@ public enum CircaCLIParser {
         return value
     }
 
+    /// 1 to 64 ASCII letters, digits, `.`, `_` or `-`, as Circa requires.
+    public static func sessionName(_ value: String, source: String) throws -> String {
+        let allowed = value.unicodeScalars.allSatisfy { scalar in
+            scalar.isASCII && (CharacterSet.alphanumerics.contains(scalar) || ".-_".unicodeScalars.contains(scalar))
+        }
+        guard !value.isEmpty, value.utf8.count <= 64, allowed else {
+            throw CircaCLIUsageError("\(source) must be 1 to 64 characters among A-Z, a-z, 0-9, '.', '_' and '-'")
+        }
+        return value
+    }
+
     /// A tab, window or Space ID. Circa's IDs are opaque strings (UUIDs), always sent as strings.
     public static func identifier(_ value: String) -> CLIControlJSONValue { .string(value) }
 
-    /// `@e7` targets a snapshot ref, anything else is a CSS selector.
+    /// `@e7` (or `@f1e2` inside a frame) targets a snapshot ref, anything else is a CSS selector.
     public static func target(_ value: String) -> (key: String, value: CLIControlJSONValue) {
         value.hasPrefix("@") ? ("ref", .string(value)) : ("selector", .string(value))
     }
@@ -253,6 +282,8 @@ public enum CircaCLIParser {
       --timeout <seconds>    Fail if Circa does not answer in time (default 30, at most 600)
       --tab <id>             Target tab (default: active tab of the frontmost window)
       --space <name or id>   Target Space for open and tabs
+      --session <name>       Session claiming the tabs it opens; refuses to change or close tabs
+                             claimed by another session ($CIRCA_SESSION)
       -h, --help             Show this help
       --version              Show the CLI version
 
@@ -265,12 +296,18 @@ public enum CircaCLIParser {
       spaces                                     Spaces with id, name, profile
       spaces activate <name or id> [--window <id>]
       windows                                    Windows with id and active Space
-      tabs [--space <name or id>] [--window <id>]
+      tabs [--space <name or id>] [--window <id>] [--all]   With a session, only its tabs unless --all
+
+    Sessions (several agents side by side):
+      sessions                                   Sessions with the tabs they claim
+      sessions close [<name>]                    Close only the tabs the session claimed
+      claim [--tab <id>] [--force]               Claim a tab for the session (--force takes it over)
+      release [--tab <id>]                       Release the session's claim on a tab
 
     Tabs and navigation:
       open <url> [--space <s>] [--window <id>] [--foreground] [--no-wait]   Prints the new tab id
       navigate <url> [--tab <id>] [--no-wait]
-      activate [<tab id>]        close [<tab id>]
+      activate [<tab id>]        close [<tab id>] [--force]
       reload | back | forward [--tab <id>]
       wait [--tab <id>] [--load] [--selector <css>] [--text <str>] [--ms <n>]
 
@@ -281,7 +318,7 @@ public enum CircaCLIParser {
       screenshot [--tab <id>] [--full-page] [--width <n>] [-o|--output <path>] [--raw-base64]
 
     Acting on pages:
-      click <@ref|selector> | --x <n> --y <n>
+      click <@ref|selector> | --x <n> --y <n>     Refs: @e3, or @f1e2 inside a same-origin frame
       fill <@ref|selector> <value>
       type [<@ref|selector>] <text>
       press <key> [--target <@ref|selector>]     Keys: Enter, Tab, Escape, ArrowDown, Meta+a, ...
@@ -317,6 +354,25 @@ private struct CommandArguments {
         case "call":
             method = "call"; output = .call; positionalRange = 1...2
             allowedValues = ["--params", "-p"]
+        case "sessions":
+            if positionals.first == "close" {
+                method = "sessions.close"; output = .action; positionalRange = 1...2
+                let name = try positionals.count > 1 ? CircaCLIParser.sessionName(positionals[1], source: "session name") : options.session
+                guard let name else { throw CircaCLIUsageError("sessions close needs a session name, --session or $CIRCA_SESSION") }
+                params["session"] = .string(name)
+            } else if let first = positionals.first {
+                throw CircaCLIUsageError("unknown sessions subcommand '\(first)'")
+            } else {
+                method = "sessions.list"; output = .inventory(.sessions)
+            }
+        case "claim":
+            method = "tabs.claim"; output = .action; usesTab = true
+            allowedSwitches = ["--force"]
+            guard let session = options.session else { throw CircaCLIUsageError("claim needs --session or $CIRCA_SESSION") }
+            params["session"] = .string(session)
+            if switches.contains("--force") { params["force"] = true }
+        case "release":
+            method = "tabs.release"; output = .action; usesTab = true
         case "spaces":
             if positionals.first == "activate" {
                 method = "spaces.activate"; output = .action; positionalRange = 1...2
@@ -335,7 +391,10 @@ private struct CommandArguments {
             method = "windows.list"; output = .inventory(.windows)
         case "tabs":
             method = "tabs.list"; output = .inventory(.tabs)
-            allowedValues = ["--window"]; usesSpace = true
+            allowedValues = ["--window"]; allowedSwitches = ["--all"]; usesSpace = true
+            if switches.contains("--all") && options.sessionIsExplicit {
+                throw CircaCLIUsageError("tabs: use either --session or --all")
+            }
             if let space = options.space { params["space"] = .string(space) }
             if let window = values["--window"]?.last { params["window"] = CircaCLIParser.identifier(window) }
         case "open":
@@ -355,6 +414,10 @@ private struct CommandArguments {
             if !switches.contains("--no-wait") { params["timeoutMs"] = .int(pageTimeoutMs) }
         case "activate", "close":
             method = "tabs.\(command)"; output = .action; positionalRange = 0...1; usesTab = true
+            if command == "close" {
+                allowedSwitches = ["--force"]
+                if switches.contains("--force") { params["force"] = true }
+            }
             if let positional = positionals.first {
                 if let tab = options.tab, tab != positional {
                     throw CircaCLIUsageError("\(command): tab given twice ('\(positional)' and --tab \(tab))")
@@ -462,6 +525,10 @@ private struct CommandArguments {
         if command == "call" {
             return try callInvocation(standardInput: standardInput)
         }
+        let listsEverything = command == "tabs" && switches.contains("--all")
+        if let session = options.session, CircaCLIParser.sessionMethods.contains(method), params["session"] == nil, !listsEverything {
+            params["session"] = .string(session)
+        }
         if let url = params["url"]?.stringValue, url.isEmpty {
             throw CircaCLIUsageError("\(command): the URL is empty")
         }
@@ -500,6 +567,9 @@ private struct CommandArguments {
         }
         if let tab = options.tab, params["tab"] == nil { params["tab"] = CircaCLIParser.identifier(tab) }
         if let space = options.space, params["space"] == nil { params["space"] = .string(space) }
+        if let session = options.session, CircaCLIParser.sessionMethods.contains(method), params["session"] == nil {
+            params["session"] = .string(session)
+        }
         return CircaCLIInvocation(options: options, command: "call", method: method, params: params, output: .call)
     }
 

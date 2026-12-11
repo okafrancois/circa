@@ -218,6 +218,148 @@ struct CLIControlServerTests {
         #expect(try await Self.call(client, "tabs.open", [:]).error?.knownCode == .invalidParams)
     }
 
+    @Test("Session claims guard tabs; sessions.close closes only the session's own tabs")
+    func sessionClaims() async throws {
+        let app = try await Self.makeApp()
+        defer { app.windows.shutdown() }
+        let root = Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let controller = CLIControlController(app: app, locator: CLIControlSocketLocator(dataRoot: root), appVersion: "9.9", bundleID: "test.circa")
+        controller.settingChanged(true)
+        defer { controller.detach() }
+        let client = try TestClient(path: controller.locator.socketURL.path)
+
+        let methods = try #require(try await Self.call(client, "methods").result?["methods"]?.arrayValue)
+        let mutates = Dictionary(uniqueKeysWithValues: methods.compactMap { method in
+            method["name"]?.stringValue.map { ($0, method["mutates"] == true) }
+        })
+        #expect(mutates["sessions.list"] == false)
+        #expect(mutates["sessions.close"] == true && mutates["tabs.claim"] == true && mutates["tabs.release"] == true)
+
+        let user = try #require(try await Self.call(client, "tabs.open", ["url": "https://example.invalid/user", "wait": false]).result?["id"]?.stringValue)
+        let opened = try await Self.call(client, "tabs.open", ["url": "https://example.invalid/a", "wait": false, "session": "agent-a"])
+        #expect(opened.result?["session"] == "agent-a")
+        let agentTab = try #require(opened.result?["id"]?.stringValue)
+        let second = try #require(try await Self.call(client, "tabs.open",
+            ["url": "https://example.invalid/a2", "wait": false, "session": "agent-a"]).result?["id"]?.stringValue)
+        #expect(try await Self.call(client, "tabs.open", ["url": "https://example.invalid/x", "session": "bad name"]).error?.knownCode == .invalidParams)
+
+        let sessions = try #require(try await Self.call(client, "sessions.list").result?["sessions"]?.arrayValue)
+        #expect(sessions.count == 1)
+        #expect(sessions.first?["name"] == "agent-a" && sessions.first?["tabCount"] == 2)
+        #expect(Set(sessions.first?["tabIDs"]?.arrayValue?.compactMap(\.stringValue) ?? []) == [agentTab, second])
+
+        let all = try #require(try await Self.call(client, "tabs.list").result?["tabs"]?.arrayValue)
+        #expect(all.first { $0["id"]?.stringValue == agentTab }?["session"] == "agent-a")
+        #expect(all.first { $0["id"]?.stringValue == user }?["session"] == nil)
+        let mine = try #require(try await Self.call(client, "tabs.list", ["session": "agent-a"]).result?["tabs"]?.arrayValue)
+        #expect(Set(mine.compactMap { $0["id"]?.stringValue }) == [agentTab, second])
+
+        // Another session can neither change nor close agent-a's tab, nor claim it without force.
+        for (method, extra) in [("tabs.navigate", ["url": CLIControlJSONValue.string("https://example.invalid/b"), "wait": false]),
+                                ("tabs.reload", [:]), ("tabs.eval", ["expression": "1"]), ("tabs.press", ["key": "Enter"]),
+                                ("tabs.close", [:])] as [(String, [String: CLIControlJSONValue])] {
+            var params = extra
+            params["tab"] = .string(agentTab)
+            params["session"] = "agent-b"
+            let response = try await Self.call(client, method, params)
+            #expect(response.error?.code == CLIControlSessionRegistry.tabClaimedCode, "\(method) was not refused")
+            #expect(response.error?.message.contains("agent-a") == true)
+        }
+        // A session never closes an unclaimed user tab by mistake.
+        #expect(try await Self.call(client, "tabs.close", ["tab": .string(user), "session": "agent-b"]).error?.code
+                == CLIControlSessionRegistry.tabClaimedCode)
+        #expect(try await Self.call(client, "tabs.claim", ["tab": .string(agentTab), "session": "agent-b"]).error?.code
+                == CLIControlSessionRegistry.tabClaimedCode)
+        #expect(try await Self.call(client, "tabs.release", ["tab": .string(agentTab), "session": "agent-b"]).error?.code
+                == CLIControlSessionRegistry.tabClaimedCode)
+
+        // agent-b claims and releases the user tab.
+        #expect(try await Self.call(client, "tabs.claim", ["tab": .string(user), "session": "agent-b"]).result?["session"] == "agent-b")
+        #expect(try await Self.call(client, "tabs.release", ["tab": .string(user), "session": "agent-b"]).result?["released"] == true)
+
+        let closed = try await Self.call(client, "sessions.close", ["session": "agent-a"])
+        #expect(closed.result?["closedCount"] == 2)
+        #expect(Set(closed.result?["closedTabIDs"]?.arrayValue?.compactMap(\.stringValue) ?? []) == [agentTab, second])
+        let remaining = try #require(try await Self.call(client, "tabs.list").result?["tabs"]?.arrayValue)
+        let remainingIDs = Set(remaining.compactMap { $0["id"]?.stringValue })
+        #expect(remainingIDs.contains(user))
+        #expect(!remainingIDs.contains(agentTab) && !remainingIDs.contains(second))
+        #expect(try await Self.call(client, "sessions.list").result?["sessions"]?.arrayValue?.isEmpty == true)
+        #expect(try await Self.call(client, "sessions.close", [:]).error?.knownCode == .invalidParams)
+    }
+
+    @Test("Session registry validates names, refuses foreign claims and prunes closed tabs")
+    func sessionRegistry() throws {
+        let registry = CLIControlSessionRegistry()
+        let (a, b) = (UUID(), UUID())
+        for bad in ["", "has space", String(repeating: "x", count: 65), "café", "a/b"] {
+            #expect(throws: CLIControlErrorBody.self) { try registry.claim(tabID: a, session: bad, force: false) }
+        }
+        try registry.claim(tabID: a, session: "one", force: false)
+        try registry.claim(tabID: b, session: "one.2_x-y", force: false)
+        #expect(throws: CLIControlErrorBody.self) { try registry.claim(tabID: a, session: "two", force: false) }
+        #expect(!registry.release(tabID: a, session: "two"))
+        try registry.claim(tabID: a, session: "two", force: true)
+        #expect(registry.owner(of: a) == "two")
+        #expect(registry.claimedTabs(for: "one").isEmpty)
+        #expect(registry.listSessions().map(\.name) == ["one.2_x-y", "two"])
+        registry.prune(existingTabIDs: [b])
+        #expect(registry.owner(of: a) == nil)
+        #expect(registry.listSessions().map(\.name) == ["one.2_x-y"])
+        #expect(registry.release(tabID: b, session: nil))
+        #expect(registry.listSessions().isEmpty)
+    }
+
+    @Test("Same-origin frames get @f refs with top-level coordinates; cross-origin frames are only noted")
+    func frameRefs() async throws {
+        let inner = #"<body style='margin:0'><input id=q style='position:absolute;left:10px;top:20px;width:100px;height:20px;margin:0;padding:0;border:0' aria-label='Query'><button style='position:absolute;left:10px;top:60px'>Inside Frame</button><iframe style='position:absolute;left:150px;top:0;width:140px;height:100px;border:0' srcdoc=&quot;<button>Nested</button>&quot;></iframe></body>"#
+        let page = try await ScriptPage.load("""
+        <html><body style="margin:0">
+        <button id=top>Top</button>
+        <iframe id=f title="Search" style="position:absolute;left:100px;top:200px;width:300px;height:150px;border:0;padding:0" srcdoc="\(inner)"></iframe>
+        <iframe sandbox srcdoc="<button>Hidden</button>" src="https://other.example/embed?token=secret" style="position:absolute;left:500px;top:0;width:100px;height:100px"></iframe>
+        </body></html>
+        """)
+        let snapshot = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 100))
+        let elements = try #require(snapshot["elements"] as? [[String: Any]])
+        let refs = elements.compactMap { $0["ref"] as? String }
+        #expect(refs == ["@e1", "@f1e1", "@f1e2", "@f2e1"])
+        #expect(elements.first { $0["ref"] as? String == "@f1e2" }?["frame"] as? String == "f1")
+        let text = try #require(snapshot["text"] as? String)
+        #expect(text.contains(#"[@e1] button "Top""#))
+        #expect(text.contains(#"iframe f1 "Search""#))
+        #expect(text.contains(#"  [@f1e2] button "Inside Frame""#))
+        #expect(text.contains(#"    [@f2e1] button "Nested""#))
+        #expect(text.contains("[iframe cross-origin"))
+        #expect(!text.contains("secret") && !text.contains("Hidden"))
+        #expect(elements.contains { $0["crossOrigin"] as? Bool == true })
+
+        // Coordinates are in the top document's viewport: frame offset plus element offset.
+        let resolved = try await page.run(CLIControlPageScripts.resolveElementScript(ref: "@f1e1", selector: nil))
+        #expect(resolved["frame"] as? String == "f1")
+        #expect(abs((resolved["x"] as? Double ?? 0) - 160) < 0.5)
+        #expect(abs((resolved["y"] as? Double ?? 0) - 230) < 0.5)
+        #expect(try await page.value("document.elementFromPoint(160, 230).id") as? String == "f")
+        #expect(try await page.value(#"document.getElementById("f").contentDocument.elementFromPoint(60, 30).id"#) as? String == "q")
+
+        #expect(try await page.run(CLIControlPageScripts.prepareFillScript(ref: "@f1e1", selector: nil, value: "hello", useNativeSetter: true))["filled"] as? Bool == true)
+        #expect(try await page.value(#"document.getElementById("f").contentDocument.getElementById("q").value"#) as? String == "hello")
+        #expect(try await page.run(CLIControlPageScripts.readValueScript(ref: "@f1e1", selector: nil))["value"] as? String == "hello")
+        // Refs are stable across snapshots.
+        let again = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 100))
+        #expect((again["elements"] as? [[String: Any]])?.compactMap { $0["ref"] as? String } == refs)
+        #expect(try await page.run(CLIControlPageScripts.resolveElementScript(ref: "@f9e1", selector: nil))["error"] as? String == "stale_ref")
+        #expect(try await page.run(CLIControlPageScripts.resolveElementScript(ref: "@x1", selector: nil))["error"] as? String == "invalid_params")
+
+        // Removing the frame turns its refs stale.
+        _ = try await page.value(#"document.getElementById("f").remove(); true"#)
+        #expect(try await page.run(CLIControlPageScripts.resolveElementScript(ref: "@f1e1", selector: nil))["error"] as? String == "stale_ref")
+        #expect(try await page.run(CLIControlPageScripts.resolveElementScript(ref: "@f2e1", selector: nil))["error"] as? String == "stale_ref")
+        #expect(try await page.run(CLIControlPageScripts.prepareFillScript(ref: "@f1e1", selector: nil, value: "x", useNativeSetter: true))["error"] as? String == "stale_ref")
+        #expect(try await page.run(CLIControlPageScripts.resolveElementScript(ref: "@e1", selector: nil))["name"] as? String == "Top")
+    }
+
     @Test("Turning the setting on serves the socket at once; turning it off removes it and drops clients")
     func settingToggle() async throws {
         let environment = PreviewEnvironment()

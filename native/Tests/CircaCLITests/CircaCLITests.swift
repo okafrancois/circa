@@ -142,6 +142,81 @@ struct CircaCLIParserTests {
         #expect(try invocation(["methods", "tabs.snapshot"]).params == ["name": "tabs.snapshot"])
     }
 
+    func invocation(_ arguments: [String], environment: [String: String]) throws -> CircaCLIInvocation {
+        guard case .run(let invocation) = try CircaCLIParser.parse(arguments, environment: environment, standardInput: { Data() }) else {
+            Issue.record("Expected a command for \(arguments)")
+            throw CircaCLIUsageError("not a command")
+        }
+        return invocation
+    }
+
+    @Test("--session and $CIRCA_SESSION attach the session to tab commands")
+    func sessionFlag() throws {
+        let env = ["CIRCA_SESSION": "agent-a"]
+        let open = try invocation(["open", "https://example.com", "--no-wait", "--session", "agent-b"], environment: env)
+        #expect(open.options.session == "agent-b" && open.options.sessionIsExplicit)
+        #expect(open.params == ["url": "https://example.com", "activate": false, "wait": false, "session": "agent-b"])
+        let fromEnvironment = try invocation(["navigate", "https://example.com", "--no-wait"], environment: env)
+        #expect(fromEnvironment.params["session"] == "agent-a" && !fromEnvironment.options.sessionIsExplicit)
+        for command in [["close"], ["reload"], ["back"], ["forward"], ["click", "@e1"], ["fill", "@e1", "x"], ["type", "x"],
+                        ["press", "Enter"], ["eval", "1"]] {
+            #expect(try invocation(command, environment: env).params["session"] == "agent-a", "\(command)")
+        }
+        // Reading commands never carry it.
+        for command in [["read"], ["snapshot"], ["screenshot"], ["wait"], ["activate"], ["status"]] {
+            #expect(try invocation(command, environment: env).params["session"] == nil, "\(command)")
+        }
+        #expect(try invocation(["close", "--force"], environment: env).params == ["force": true, "session": "agent-a"])
+        // tabs filters by the session unless --all.
+        #expect(try invocation(["tabs"], environment: env).params == ["session": "agent-a"])
+        #expect(try invocation(["tabs", "--session", "agent-b"]).params == ["session": "agent-b"])
+        #expect(try invocation(["tabs", "--all"], environment: env).params.isEmpty)
+        #expect(usageError(["tabs", "--all", "--session", "x"]) != nil)
+        #expect(try invocation(["tabs"]).params.isEmpty)
+        // call attaches it only to methods that take a session.
+        #expect(try invocation(["call", "tabs.eval", #"{"expression":"1"}"#], environment: env).params == ["expression": "1", "session": "agent-a"])
+        #expect(try invocation(["call", "tabs.read"], environment: env).params.isEmpty)
+        // Names are validated locally.
+        #expect(usageError(["tabs", "--session", "bad name"])?.contains("--session") == true)
+        #expect(usageError(["tabs", "--session", String(repeating: "a", count: 65)]) != nil)
+        do {
+            _ = try CircaCLIParser.parse(["tabs"], environment: ["CIRCA_SESSION": "no/slash"], standardInput: { Data() })
+            Issue.record("expected a usage error")
+        } catch let error as CircaCLIUsageError {
+            #expect(error.message.contains("$CIRCA_SESSION"))
+        }
+    }
+
+    @Test("sessions, sessions close, claim and release")
+    func sessionCommands() throws {
+        let list = try invocation(["sessions"])
+        #expect(list.method == "sessions.list" && list.params.isEmpty && list.output == .inventory(.sessions))
+        let close = try invocation(["sessions", "close", "agent-a"])
+        #expect(close.method == "sessions.close" && close.params == ["session": "agent-a"])
+        #expect(try invocation(["sessions", "close"], environment: ["CIRCA_SESSION": "env"]).params == ["session": "env"])
+        #expect(try invocation(["sessions", "close", "--session", "flag"]).params == ["session": "flag"])
+        #expect(usageError(["sessions", "close"])?.contains("session name") == true)
+        #expect(usageError(["sessions", "close", "bad name"]) != nil)
+        #expect(usageError(["sessions", "nope"])?.contains("unknown sessions subcommand") == true)
+
+        let claim = try invocation(["claim", "--tab", "42", "--session", "agent-a", "--force"])
+        #expect(claim.method == "tabs.claim" && claim.params == ["tab": "42", "session": "agent-a", "force": true])
+        #expect(try invocation(["claim"], environment: ["CIRCA_SESSION": "env"]).params == ["session": "env"])
+        #expect(usageError(["claim", "--tab", "42"])?.contains("--session") == true)
+        let release = try invocation(["release", "--tab", "42"])
+        #expect(release.method == "tabs.release" && release.params == ["tab": "42"])
+        #expect(try invocation(["release", "--session", "agent-a"]).params == ["session": "agent-a"])
+        #expect(usageError(["release", "--force"])?.contains("does not apply") == true)
+    }
+
+    @Test("Frame refs like @f1e2 are refs")
+    func frameRefTargets() throws {
+        #expect(try invocation(["click", "@f1e2"]).params == ["ref": "@f1e2"])
+        #expect(try invocation(["fill", "@f1e1", "hello"]).params == ["ref": "@f1e1", "value": "hello"])
+        #expect(try invocation(["type", "@f2e3", "text"]).params == ["ref": "@f2e3", "text": "text"])
+        #expect(try invocation(["press", "Enter", "--target", "@f1e1"]).params == ["key": "Enter", "ref": "@f1e1"])
+    }
+
     @Test("Invalid arguments are usage errors with exit code 2")
     func invalidArguments() {
         #expect(usageError(["status", "--bogus"])?.contains("unknown option") == true)
@@ -364,6 +439,39 @@ struct CircaCLIClientTests {
         #expect(tabs.runner().run(["tabs", "--socket", server.path]) == 0)
         let lines = tabs.output.split(separator: "\n")
         #expect(lines.count == 3 && lines[0].hasPrefix("ID") && lines[1].contains("Line break") && lines[1].contains("yes"))
+    }
+
+    @Test("$CIRCA_SESSION reaches Circa; sessions render a table; claim conflicts exit 1")
+    func sessionsEndToEnd() throws {
+        let server = try MockControlServer { request in
+            switch request.method {
+            case "sessions.list": return .success(id: request.id, result: ["sessions": [
+                ["name": "agent-a", "tabCount": 2, "tabIDs": ["t1", "t2"]],
+            ]])
+            case "tabs.close":
+                return CLIControlResponse(id: request.id, error: CLIControlErrorBody(code: "tabClaimed",
+                    message: "Tab t1 is claimed by session agent-a; pass force to take it over."))
+            case "tabs.list": return .success(id: request.id, result: ["tabs": [
+                ["id": "t1", "spaceName": "Work", "session": "agent-a", "title": "A", "url": "https://a.example/"],
+            ]])
+            default: return nil
+            }
+        }
+        defer { server.stop() }
+        let sessions = CapturedOutput()
+        #expect(sessions.runner().run(["sessions", "--socket", server.path]) == 0)
+        let lines = sessions.output.split(separator: "\n")
+        #expect(lines.first?.hasPrefix("NAME") == true && lines.count == 2 && lines[1].contains("agent-a") && lines[1].contains("t2"))
+
+        let tabs = CapturedOutput()
+        #expect(tabs.runner(environment: ["CIRCA_SESSION": "agent-a"]).run(["tabs", "--socket", server.path]) == 0)
+        #expect(tabs.output.contains("SESSION") && tabs.output.contains("agent-a"))
+        #expect(server.requests.last?.params?["session"] == "agent-a")
+
+        let refused = CapturedOutput()
+        #expect(refused.runner(environment: ["CIRCA_SESSION": "agent-b"]).run(["close", "--tab", "t1", "--socket", server.path]) == 1)
+        #expect(refused.error.contains("[tabClaimed]") && refused.error.contains("agent-a"))
+        #expect(server.requests.last?.params?["session"] == "agent-b")
     }
 
     @Test("Incompatible protocol, a missing socket and an empty data root are unreachable (exit 2)")

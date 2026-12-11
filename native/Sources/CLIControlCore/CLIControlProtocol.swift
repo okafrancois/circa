@@ -183,6 +183,7 @@ public enum CLIControlErrorCode: String, Codable, Sendable, CaseIterable {
     case methodNotFound
     case notFound
     case staleRef
+    case tabClaimed
     case navigationBlocked
     case privateWindowForbidden
     case timeout

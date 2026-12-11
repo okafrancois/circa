@@ -19,6 +19,8 @@ final class CLIControlRouter {
     var socketPath: () -> String = { "" }
     let appVersion: String
     let bundleID: String
+    /// Tabs claimed by named command-line sessions.
+    let sessions = CLIControlSessionRegistry()
 
     init(app: OrbitApplication?, appVersion: String, bundleID: String) {
         self.app = app
@@ -70,6 +72,10 @@ final class CLIControlRouter {
         case "tabs.press": return try await pressTab(params)
         case "tabs.eval": return try await evalTab(params)
         case "tabs.screenshot": return try await screenshotTab(params)
+        case "tabs.claim": return try await claimTab(params)
+        case "tabs.release": return try await releaseTab(params)
+        case "sessions.list": return try await listSessions()
+        case "sessions.close": return try await closeSession(params)
         default: throw CLIControlErrorBody(.methodNotFound, "Unknown method \(method). Call `methods` for the catalog.")
         }
     }
@@ -173,6 +179,9 @@ final class CLIControlRouter {
             let window = try inventory.window(windowRef)
             tabs = tabs.filter { $0.window.id == window.id }
         }
+        if let session = try sessionName(params) {
+            tabs = tabs.filter { sessions.owner(of: $0.tabID.rawValue) == session }
+        }
         return ["tabs": .array(tabs.map { describe($0, inventory: inventory) })]
     }
 
@@ -181,7 +190,7 @@ final class CLIControlRouter {
         let state = surface?.navigationState
         let title = tab.record?.customTitle ?? state?.title ?? tab.record?.pageTitle ?? ""
         let url = surface?.currentURL ?? state?.committedURL ?? tab.record?.url ?? tab.url
-        return [
+        var fields: [String: CLIControlJSONValue] = [
             "id": .string(tab.tabID.rawValue.uuidString), "occurrenceID": .string(tab.occurrenceID.rawValue.uuidString),
             "windowID": .string(tab.window.id.rawValue.uuidString), "spaceID": .string(tab.spaceID.rawValue.uuidString),
             "spaceName": .string(inventory.spaces.first { $0.id == tab.spaceID }?.name ?? ""),
@@ -190,12 +199,15 @@ final class CLIControlRouter {
             "active": .bool(inventory.isActive(tab)), "loading": .bool(state?.isLoading ?? false),
             "pinned": .bool(tab.record?.pinnedURL != nil), "live": .bool(surface != nil),
         ]
+        if let owner = sessions.owner(of: tab.tabID.rawValue) { fields["session"] = .string(owner) }
+        return .object(fields)
     }
 
     // MARK: Tabs and navigation
 
     private func openTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let url = try Self.validateNavigationURL(try params.required("url"))
+        let session = try sessionName(params)
         let inventory = try await makeInventory()
         let window = try inventory.window(try params.string("window"))
         let space: CLIControlInventory.Space
@@ -209,6 +221,7 @@ final class CLIControlRouter {
         guard let tab = await window.session.openTabForControl(url: url, spaceID: space.id, activate: activate).value else {
             throw CLIControlErrorBody(.internalError, "The tab could not be opened.")
         }
+        if let session { try sessions.claim(tabID: tab.id.rawValue, session: session, force: true) }
         await window.session.waitForPendingCommands()
         let surface = window.session.surface(for: tab.occurrenceID)
         if try params.bool("wait") ?? true, let surface {
@@ -221,6 +234,7 @@ final class CLIControlRouter {
             "spaceName": .string(space.name),
             "url": .string((surface?.currentURL ?? url).absoluteString), "title": .string(state?.title ?? ""),
             "loading": .bool(state?.isLoading ?? false), "active": .bool(activate),
+            "session": session.map { .string($0) } ?? .null,
         ]
     }
 
@@ -238,19 +252,99 @@ final class CLIControlRouter {
                 "spaceID": .string(tab.spaceID.rawValue.uuidString), "active": true]
     }
 
+    /// With a session, only a tab that session claimed is closed, unless `force` is set.
     private func closeTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let (tab, _) = try await resolveTab(params)
+        if let session = try sessionName(params), try params.bool("force") != true {
+            let owner = sessions.owner(of: tab.tabID.rawValue)
+            guard owner == session else {
+                if let owner { throw CLIControlSessionRegistry.claimedError(tabID: tab.tabID.rawValue, owner: owner) }
+                throw CLIControlErrorBody(code: CLIControlSessionRegistry.tabClaimedCode,
+                    message: "Tab \(tab.tabID.rawValue.uuidString) is not claimed by session \(session); pass force to close it anyway.")
+            }
+        }
+        let closed = await close(tab)
+        if closed { sessions.release(tabID: tab.tabID.rawValue, session: nil) }
+        return ["id": .string(tab.tabID.rawValue.uuidString), "closed": .bool(closed)]
+    }
+
+    /// Closes one tab occurrence; true when it is gone afterwards.
+    private func close(_ tab: CLIControlTabEntry) async -> Bool {
         let session = tab.window.session
         _ = await session.closeTabForControl(tabID: tab.tabID, occurrenceID: tab.occurrenceID, spaceID: tab.spaceID).value
         await session.waitForPendingCommands()
-        let after = try await makeInventory()
-        let closed = !after.tabs.contains { $0.occurrenceID == tab.occurrenceID }
-        return ["id": .string(tab.tabID.rawValue.uuidString), "closed": .bool(closed)]
+        guard let after = try? await makeInventory() else { return false }
+        return !after.tabs.contains { $0.occurrenceID == tab.occurrenceID }
+    }
+
+    // MARK: Sessions
+
+    private func sessionName(_ params: CLIControlParams) throws -> String? {
+        try params.string("session").map(CLIControlSessionRegistry.validate)
+    }
+
+    /// Refuses a caller that names its session from acting on a tab another session claimed.
+    private func checkClaim(_ tab: CLIControlTabEntry, _ params: CLIControlParams) throws {
+        guard let session = try sessionName(params), let owner = sessions.owner(of: tab.tabID.rawValue),
+              owner != session else { return }
+        throw CLIControlSessionRegistry.claimedError(tabID: tab.tabID.rawValue, owner: owner)
+    }
+
+    private func claimTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
+        let session = try CLIControlSessionRegistry.validate(try params.required("session"))
+        let (tab, _) = try await resolveTab(params)
+        let previous = sessions.owner(of: tab.tabID.rawValue)
+        try sessions.claim(tabID: tab.tabID.rawValue, session: session, force: try params.bool("force") ?? false)
+        return ["id": .string(tab.tabID.rawValue.uuidString), "session": .string(session),
+                "previousSession": previous.map { .string($0) } ?? .null]
+    }
+
+    private func releaseTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
+        let session = try sessionName(params)
+        let (tab, _) = try await resolveTab(params)
+        let previous = sessions.owner(of: tab.tabID.rawValue)
+        guard sessions.release(tabID: tab.tabID.rawValue, session: session) else {
+            throw CLIControlSessionRegistry.claimedError(tabID: tab.tabID.rawValue, owner: previous ?? "")
+        }
+        return ["id": .string(tab.tabID.rawValue.uuidString), "released": .bool(previous != nil),
+                "previousSession": previous.map { .string($0) } ?? .null]
+    }
+
+    private func listSessions() async throws -> CLIControlJSONValue {
+        _ = try await makeInventory()
+        return ["sessions": .array(sessions.listSessions().map { session in
+            [
+                "name": .string(session.name), "tabIDs": .array(session.tabIDs.map { .string($0.uuidString) }),
+                "tabCount": .int(Int64(session.tabIDs.count)),
+            ]
+        })]
+    }
+
+    /// Closes every tab the session claimed, and nothing else, then forgets the session.
+    private func closeSession(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
+        let session = try CLIControlSessionRegistry.validate(try params.required("session"))
+        let inventory = try await makeInventory()
+        var closedTabIDs: [UUID] = []
+        for tabID in sessions.claimedTabs(for: session) {
+            // Re-check ownership: a claim may have moved while earlier tabs closed.
+            guard sessions.owner(of: tabID) == session else { continue }
+            var gone = true
+            for entry in inventory.tabs where entry.tabID.rawValue == tabID {
+                if !(await close(entry)) { gone = false }
+            }
+            if gone {
+                closedTabIDs.append(tabID)
+                sessions.release(tabID: tabID, session: session)
+            }
+        }
+        sessions.removeSession(session)
+        return ["session": .string(session), "closedTabIDs": .array(closedTabIDs.map { .string($0.uuidString) }),
+                "closedCount": .int(Int64(closedTabIDs.count))]
     }
 
     private func navigateTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let url = try Self.validateNavigationURL(try params.required("url"))
-        let (tab, surface) = try await resolveTabSurface(params)
+        let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
         surface.navigate(to: url)
         tab.window.session.updateDestination(for: surface, to: url)
         if try params.bool("wait") ?? true {
@@ -260,7 +354,7 @@ final class CLIControlRouter {
     }
 
     private func history(_ method: String, _ params: CLIControlParams) async throws -> CLIControlJSONValue {
-        let (tab, surface) = try await resolveTabSurface(params)
+        let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
         let session = tab.window.session
         switch method {
         case "tabs.back":
@@ -358,7 +452,7 @@ final class CLIControlRouter {
     }
 
     private func evalTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
-        let (tab, surface) = try await resolveTabSurface(params)
+        let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
         let expression: String = try params.required("expression")
         let result = try await surface.cliEvaluateJavaScript(expression, awaitPromise: try params.bool("awaitPromise") ?? true)
         if let exception = result.exceptionMessage {
@@ -371,7 +465,7 @@ final class CLIControlRouter {
     // MARK: Acting on pages
 
     private func clickTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
-        let (tab, surface) = try await resolveTabSurface(params)
+        let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
         let x: Double, y: Double
         if let ref = try params.string("ref") { (x, y) = try await target(surface, ref: ref, selector: nil, params) }
         else if let selector = try params.string("selector") { (x, y) = try await target(surface, ref: nil, selector: selector, params) }
@@ -388,7 +482,7 @@ final class CLIControlRouter {
     }
 
     private func fillTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
-        let (tab, surface) = try await resolveTabSurface(params)
+        let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
         let ref = try params.string("ref")
         let selector = try params.string("selector")
         guard ref != nil || selector != nil else { throw CLIControlErrorBody(.invalidParams, "Give a ref or a selector.") }
@@ -413,7 +507,7 @@ final class CLIControlRouter {
     }
 
     private func typeTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
-        let (tab, surface) = try await resolveTabSurface(params)
+        let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
         let text: String = try params.required("text")
         try await focusIfRequested(surface, params)
         try await surface.cliInsertText(text)
@@ -423,7 +517,7 @@ final class CLIControlRouter {
     }
 
     private func pressTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
-        let (tab, surface) = try await resolveTabSurface(params)
+        let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
         let event = try Self.keyEvent(key: try params.required("key"), modifiers: try params.stringArray("modifiers") ?? [])
         try await focusIfRequested(surface, params)
         try await surface.cliDispatchKeyPress(event)
@@ -557,8 +651,9 @@ final class CLIControlRouter {
     /// The tab's live surface. A tab without one (never loaded, or suspended to save memory) gets
     /// one in the background, in its Space's profile; the window's visible Space and selected
     /// tab do not change.
-    private func resolveTabSurface(_ params: CLIControlParams) async throws -> (CLIControlTabEntry, ControlSurface) {
+    private func resolveTabSurface(_ params: CLIControlParams, enforceClaim: Bool = false) async throws -> (CLIControlTabEntry, ControlSurface) {
         let (tab, _) = try await resolveTab(params)
+        if enforceClaim { try checkClaim(tab, params) }
         let session = tab.window.session
         if let surface = session.surface(for: tab.occurrenceID) { return (tab, try Self.controlSurface(surface)) }
         guard let surface = await session.materializeSurfaceForControl(
@@ -586,6 +681,7 @@ final class CLIControlRouter {
         }
         for controller in controllers { await controller.session.waitForPendingCommands() }
         let document = await environment.store.sessionDocument()
+        sessions.prune(existingTabIDs: Set(document.tabs.map(\.id.rawValue)))
         return CLIControlInventory(document: document, controllers: controllers, frontmost: app.windows.selectedWindowID)
     }
 }

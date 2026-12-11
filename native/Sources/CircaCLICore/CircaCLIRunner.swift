@@ -49,7 +49,7 @@ public struct CircaCLIRunner {
     public func run(_ arguments: [String]) -> Int32 {
         let parsed: CircaCLIParseResult
         do {
-            parsed = try CircaCLIParser.parse(arguments, standardInput: standardInput)
+            parsed = try CircaCLIParser.parse(arguments, environment: environment, standardInput: standardInput)
         } catch let error as CircaCLIUsageError {
             writeError("circa: \(error.message)\nRun 'circa --help' for usage.\n")
             return CircaCLIExitCode.unavailable

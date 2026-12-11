@@ -153,7 +153,8 @@ public struct CircaCLIFormatter {
     static let inventoryColumns: [CircaCLIInventory: [String]] = [
         .spaces: ["id", "name", "profileName", "active", "tabCount"],
         .windows: ["id", "active", "activeSpaceName", "title", "tabCount"],
-        .tabs: ["id", "spaceName", "active", "pinned", "loading", "title", "url"],
+        .tabs: ["id", "spaceName", "session", "active", "pinned", "loading", "title", "url"],
+        .sessions: ["name", "tabCount", "tabIDs"],
     ]
 
     static func inventory(_ kind: CircaCLIInventory, _ result: CLIControlJSONValue) -> String {

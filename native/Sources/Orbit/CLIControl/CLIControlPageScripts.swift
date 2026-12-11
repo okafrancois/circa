@@ -25,32 +25,67 @@ enum CLIControlPageScripts {
         #"[role="alert"]"#, #"[role="navigation"]"#, #"[role="main"]"#,
     ].joined(separator: ",")
 
-    /// Shared helpers: the ref registry, visibility, roles, accessible names and redaction.
+    /// Deepest same-origin frame nesting a snapshot walks into.
+    static let maximumFrameDepth = 4
+
+    /// Shared helpers: the ref registry, frames, visibility, roles, accessible names and redaction.
     /// Refs are monotonic per document: a ref number is never handed to another element of the
-    /// same document, and a new document starts a new registry with a new generation.
+    /// same document, and a new document starts a new registry with a new generation. Elements of
+    /// a same-origin frame get `f<k>e<n>` refs; frame `k` is numbered once per frame document, so
+    /// a frame that loads another document gets a new number and its old refs turn stale.
     static let prelude = #"""
     const KEY = Symbol.for("circa.cli.refs");
+    const weak = (value) => typeof WeakRef === "function" ? new WeakRef(value) : { deref: () => value };
     const registry = () => {
       let r = window[KEY];
       if (!r || r.doc !== document) {
         const generation = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-        r = { nextId: 1, generation, url: location.href, doc: document, map: new Map(), byElement: new WeakMap() };
+        r = { nextId: 1, nextFrame: 1, generation, url: location.href, doc: document, map: new Map(), byElement: new WeakMap(),
+              frames: new Map(), frameByHost: new WeakMap() };
         Object.defineProperty(window, KEY, { value: r, configurable: true, enumerable: false, writable: true });
       }
       return r;
     };
-    const refFor = (r, el) => {
+    // A frame's document, or null when the frame is cross-origin (null or SecurityError).
+    const frameDocument = (host) => {
+      try { return host.contentDocument || null; } catch (_) { return null; }
+    };
+    const frameFor = (r, host, doc) => {
+      let frame = r.frameByHost.get(host);
+      if (!frame || frame.doc !== doc) {
+        frame = { id: "f" + (r.nextFrame++), doc, host: weak(host), nextId: 1 };
+        r.frameByHost.set(host, frame);
+        r.frames.set(frame.id, frame);
+      }
+      return frame;
+    };
+    const refFor = (r, el, frame) => {
       let id = r.byElement.get(el);
       if (!id) {
-        id = "e" + (r.nextId++);
+        id = frame ? frame.id + "e" + (frame.nextId++) : "e" + (r.nextId++);
         r.byElement.set(el, id);
-        r.map.set(id, typeof WeakRef === "function" ? new WeakRef(el) : { deref: () => el });
+        r.map.set(id, weak(el));
       }
       return id;
     };
+    const viewOf = (el) => (el.ownerDocument && el.ownerDocument.defaultView) || window;
+    // Host frame elements from the element's document up to the top document, innermost first;
+    // null when a frame of the chain was removed or navigated away.
+    const frameChain = (el) => {
+      const chain = [];
+      let doc = el.ownerDocument;
+      while (doc && doc !== document) {
+        const view = doc.defaultView;
+        const host = view && view.frameElement;
+        if (!host || !host.isConnected || frameDocument(host) !== doc) return null;
+        chain.push(host);
+        doc = host.ownerDocument;
+      }
+      return doc === document ? chain : null;
+    };
     const visible = (el) => {
       if (!el.isConnected) return false;
-      const style = getComputedStyle(el);
+      const style = viewOf(el).getComputedStyle(el);
       if (style.visibility === "hidden" || style.display === "none") return false;
       const rect = el.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0;
@@ -101,7 +136,7 @@ enum CLIControlPageScripts {
     const nameOf = (el) => {
       const labelled = el.getAttribute("aria-labelledby");
       if (labelled) {
-        const text = labelled.split(/\s+/).map((id) => document.getElementById(id)?.innerText || "").join(" ");
+        const text = labelled.split(/\s+/).map((id) => el.ownerDocument.getElementById(id)?.innerText || "").join(" ");
         if (clean(text)) return clean(text);
       }
       const aria = el.getAttribute("aria-label");
@@ -137,6 +172,8 @@ enum CLIControlPageScripts {
     const resolve = (ref, selector, expected) => {
       if (ref) {
         const id = String(ref).replace(/^@/, "");
+        const parsed = /^(f\d+)?e\d+$/.exec(id);
+        if (!parsed) return { error: "invalid_params", message: "Refs look like @e3, or @f1e2 inside a frame." };
         const r = window[KEY];
         if (!r || r.doc !== document) {
           return { error: "stale_ref", message: "Ref @" + id + " belongs to an earlier document; take a new snapshot." };
@@ -144,31 +181,59 @@ enum CLIControlPageScripts {
         if (expected && r.generation !== expected) {
           return { error: "stale_ref", message: "Ref @" + id + " comes from another snapshot generation; take a new snapshot." };
         }
+        const gone = { error: "stale_ref", message: "Ref @" + id + " no longer exists on the page; take a new snapshot." };
         const holder = r.map.get(id);
         const el = holder && holder.deref();
-        if (!el || !el.isConnected || el.ownerDocument !== document) {
-          return { error: "stale_ref", message: "Ref @" + id + " no longer exists on the page; take a new snapshot." };
+        if (!el || !el.isConnected) return gone;
+        if (parsed[1]) {
+          const frame = r.frames.get(parsed[1]);
+          const host = frame && frame.host.deref();
+          if (!host || !host.isConnected || el.ownerDocument !== frame.doc || frameDocument(host) !== frame.doc) return gone;
+          const chain = frameChain(el);
+          if (!chain || chain[0] !== host) return gone;
+          return { el, frame: parsed[1], chain };
         }
-        return { el };
+        if (el.ownerDocument !== document) return gone;
+        return { el, chain: [] };
       }
       if (selector) {
         let el = null;
         try { el = document.querySelector(selector); }
         catch (error) { return { error: "invalid_params", message: "Invalid CSS selector: " + String(error && error.message || error) }; }
         if (!el) return { error: "not_found", message: "No element matches the selector." };
-        return { el };
+        return { el, chain: [] };
       }
       return { error: "invalid_params", message: "Give a ref or a selector." };
     };
-    const describe = (el) => {
+    // Scrolls the element into view in its own document, then each host frame in its parent.
+    const reveal = (found) => {
+      const el = found.el;
+      try { el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }); }
+      catch (_) { el.scrollIntoView(); }
+      for (const host of found.chain) {
+        try { host.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" }); } catch (_) {}
+      }
+    };
+    // Viewport position in the top document: each host frame's content offset is added.
+    const describe = (found) => {
+      const el = found.el;
       const rect = el.getBoundingClientRect();
+      let left = rect.left, top = rect.top;
+      for (const host of found.chain) {
+        const box = host.getBoundingClientRect();
+        const style = viewOf(host).getComputedStyle(host);
+        left += box.left + host.clientLeft + (parseFloat(style.paddingLeft) || 0);
+        top += box.top + host.clientTop + (parseFloat(style.paddingTop) || 0);
+      }
       const tag = el.tagName.toLowerCase();
-      return {
-        x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width, height: rect.height,
+      const result = {
+        x: left + rect.width / 2, y: top + rect.height / 2, width: rect.width, height: rect.height,
         tag, role: roleOf(el), name: nameOf(el),
         isInput: tag === "input" || tag === "textarea", isSelect: tag === "select",
         isContentEditable: !!el.isContentEditable,
       };
+      if (found.frame) result.frame = found.frame;
+      return result;
     };
     """#
 
@@ -189,41 +254,80 @@ enum CLIControlPageScripts {
             catch (error) { return { error: "invalid_params", message: "Invalid CSS selector" }; }
             if (!root) return { error: "not_found", message: "No element matches the selector." };
           }
-          const candidates = [];
-          if (root !== document && root.matches(query)) candidates.push(root);
-          candidates.push(...root.querySelectorAll(query));
+          const maxDepth = \(maximumFrameDepth);
           const elements = [];
           const lines = [];
           let truncated = false;
-          for (const el of candidates) {
-            if (!visible(el)) continue;
-            if (elements.length >= limit) { truncated = true; break; }
-            const isInteractive = el.matches(interactiveQuery);
-            const tag = el.tagName.toLowerCase();
-            const role = roleOf(el);
-            const name = nameOf(el);
-            if (!isInteractive && !name) continue;
-            const item = { role, tag, name };
-            if (isInteractive) item.ref = "@" + refFor(r, el);
-            const type = el.getAttribute("type");
-            if (type) item.type = type.toLowerCase();
-            const value = valueOf(el);
-            if (value !== null && value !== undefined) item.value = value;
-            const placeholder = el.getAttribute("placeholder");
-            if (placeholder) item.placeholder = clean(placeholder);
-            if (tag === "a" && el.href) item.href = el.href;
-            if (el.disabled || el.getAttribute("aria-disabled") === "true") item.disabled = true;
-            if (typeof el.checked === "boolean" && (role === "checkbox" || role === "radio" || role === "switch")) item.checked = el.checked;
-            else if (el.getAttribute("aria-checked")) item.checked = el.getAttribute("aria-checked") === "true";
-            elements.push(item);
-            let line = (item.ref ? "[" + item.ref + "] " : "") + role + (name ? " " + JSON.stringify(name) : "");
-            if (item.value !== undefined && item.value !== "") line += " value=" + JSON.stringify(item.value);
-            if (item.placeholder && !item.value) line += " placeholder=" + JSON.stringify(item.placeholder);
-            if (item.checked !== undefined) line += item.checked ? " checked" : " unchecked";
-            if (item.disabled) line += " disabled";
-            if (item.href) line += " -> " + item.href;
-            lines.push(line);
-          }
+          // Origin and path only: a frame address may carry tokens in its query or fragment.
+          const shortSource = (host) => {
+            const raw = host.getAttribute("src") || (host.hasAttribute("srcdoc") ? "about:srcdoc" : "");
+            if (!raw) return "";
+            try {
+              const url = new URL(raw, host.ownerDocument.baseURI);
+              return url.protocol === "about:" || url.origin === "null" ? url.protocol + url.pathname : url.origin + url.pathname;
+            } catch (_) { return ""; }
+          };
+          // Walks one document scope in order and descends into same-origin frames.
+          const walk = (scope, frame, depth) => {
+            const indent = "  ".repeat(depth);
+            const candidates = [];
+            if (scope.nodeType === 1 && scope.matches(query + ",iframe,frame")) candidates.push(scope);
+            candidates.push(...scope.querySelectorAll(query + ",iframe,frame"));
+            for (const el of candidates) {
+              if (truncated) return;
+              if (!visible(el)) continue;
+              const tag = el.tagName.toLowerCase();
+              if (tag === "iframe" || tag === "frame") {
+                const doc = frameDocument(el);
+                if (!doc) {
+                  if (elements.length >= limit) { truncated = true; return; }
+                  const src = shortSource(el);
+                  const item = { role: "iframe", tag, name: "", crossOrigin: true };
+                  if (src) item.src = src;
+                  if (frame) item.frame = frame.id;
+                  elements.push(item);
+                  lines.push(indent + "[iframe cross-origin" + (src ? " src=" + JSON.stringify(src) : "") + "]");
+                  continue;
+                }
+                if (depth >= maxDepth) {
+                  lines.push(indent + "[iframe nested too deeply; not listed]");
+                  continue;
+                }
+                const inner = frameFor(r, el, doc);
+                const title = clean(el.getAttribute("title") || el.getAttribute("name") || doc.title);
+                lines.push(indent + "iframe " + inner.id + (title ? " " + JSON.stringify(title) : ""));
+                walk(doc, inner, depth + 1);
+                continue;
+              }
+              if (elements.length >= limit) { truncated = true; return; }
+              const isInteractive = el.matches(interactiveQuery);
+              const role = roleOf(el);
+              const name = nameOf(el);
+              if (!isInteractive && !name) continue;
+              const item = { role, tag, name };
+              if (isInteractive) item.ref = "@" + refFor(r, el, frame);
+              if (frame) item.frame = frame.id;
+              const type = el.getAttribute("type");
+              if (type) item.type = type.toLowerCase();
+              const value = valueOf(el);
+              if (value !== null && value !== undefined) item.value = value;
+              const placeholder = el.getAttribute("placeholder");
+              if (placeholder) item.placeholder = clean(placeholder);
+              if (tag === "a" && el.href) item.href = el.href;
+              if (el.disabled || el.getAttribute("aria-disabled") === "true") item.disabled = true;
+              if (typeof el.checked === "boolean" && (role === "checkbox" || role === "radio" || role === "switch")) item.checked = el.checked;
+              else if (el.getAttribute("aria-checked")) item.checked = el.getAttribute("aria-checked") === "true";
+              elements.push(item);
+              let line = indent + (item.ref ? "[" + item.ref + "] " : "") + role + (name ? " " + JSON.stringify(name) : "");
+              if (item.value !== undefined && item.value !== "") line += " value=" + JSON.stringify(item.value);
+              if (item.placeholder && !item.value) line += " placeholder=" + JSON.stringify(item.placeholder);
+              if (item.checked !== undefined) line += item.checked ? " checked" : " unchecked";
+              if (item.disabled) line += " disabled";
+              if (item.href) line += " -> " + item.href;
+              lines.push(line);
+            }
+          };
+          walk(root, null, 0);
           if (truncated) lines.push("… more elements omitted; narrow with a selector");
           return { url: location.href, title: document.title, generation: r.generation, truncated,
                    elements, text: lines.join("\\n") };
@@ -231,7 +335,8 @@ enum CLIControlPageScripts {
         """
     }
 
-    /// Resolves a ref or selector, scrolls it into view, focuses it and returns its viewport center.
+    /// Resolves a ref or selector, scrolls it (and any host frame) into view, focuses it and returns
+    /// its center in top-level viewport coordinates, frame offsets included.
     static func resolveElementScript(ref: String?, selector: String?, expectedGeneration: String? = nil, focus: Bool = true) -> String {
         """
         (() => {
@@ -239,10 +344,9 @@ enum CLIControlPageScripts {
           const found = resolve(\(literal(ref)), \(literal(selector)), \(literal(expectedGeneration)));
           if (found.error) return found;
           const el = found.el;
-          try { el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }); }
-          catch (_) { el.scrollIntoView(); }
+          reveal(found);
           if (\(focus ? "true" : "false") && typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch (_) {} }
-          return describe(el);
+          return describe(found);
         })()
         """
     }
@@ -260,9 +364,12 @@ enum CLIControlPageScripts {
           const el = found.el;
           const value = \(literal(value));
           const nativeSetter = \(useNativeSetter ? "true" : "false");
-          try { el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }); } catch (_) {}
+          // Constructors and prototypes of the element's own frame.
+          const view = viewOf(el);
+          const doc = el.ownerDocument;
+          reveal(found);
           if (typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch (_) {} }
-          const fire = (type) => el.dispatchEvent(new Event(type, { bubbles: true }));
+          const fire = (type) => el.dispatchEvent(new view.Event(type, { bubbles: true }));
           const tag = el.tagName.toLowerCase();
           if (el.disabled || el.readOnly) return { error: "invalid_params", message: "The element is disabled or read-only." };
           if (tag === "select") {
@@ -284,7 +391,7 @@ enum CLIControlPageScripts {
             return { filled: true, kind: type, needsInsert: false, checked: el.checked };
           }
           if (tag === "input" || tag === "textarea") {
-            const proto = tag === "textarea" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+            const proto = tag === "textarea" ? view.HTMLTextAreaElement.prototype : view.HTMLInputElement.prototype;
             const setter = Object.getOwnPropertyDescriptor(proto, "value").set;
             if (nativeSetter) {
               setter.call(el, value);
@@ -297,15 +404,15 @@ enum CLIControlPageScripts {
             return { filled: false, kind: "text", needsInsert: true };
           }
           if (el.isContentEditable) {
-            const range = document.createRange();
+            const range = doc.createRange();
             range.selectNodeContents(el);
-            const selection = getSelection();
+            const selection = view.getSelection();
             selection.removeAllRanges();
             selection.addRange(range);
             if (nativeSetter) {
-              if (!(document.execCommand && document.execCommand("insertText", false, value))) {
+              if (!(doc.execCommand && doc.execCommand("insertText", false, value))) {
                 el.textContent = value;
-                el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
+                el.dispatchEvent(new view.InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
               }
               return { filled: true, kind: "contenteditable", needsInsert: false };
             }
