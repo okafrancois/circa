@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title data-fr="Circa — Le navigateur Mac qui garde le fil">Circa — A Mac browser that keeps your place</title>
-  <meta name="description" content="Keep your tabs, folders and pins together in customizable Spaces. Circa is a free, open-source browser for Apple silicon Macs, built with Swift, AppKit and Chromium.">
+  <title data-fr="Circa — Un navigateur pour vous et vos agents.">Circa — A browser for you. And your agents.</title>
+  <meta name="description" content="A native Mac browser with customizable Spaces, a built-in CLI for your agents and support for your existing ChatGPT or Claude subscription.">
   <link rel="canonical" href="https://circabrowser.com/">
   <meta name="theme-color" content="#F5E6D3">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Circa — A Mac browser that keeps your place">
-  <meta property="og:description" content="Pick up where you left off with sidebar tabs, customizable Spaces and Split View. Free and open source.">
+  <meta property="og:title" content="Circa — A browser for you. And your agents.">
+  <meta property="og:description" content="Customizable Spaces, a built-in CLI for agents and the AI subscriptions you already have. Free and open source for Mac.">
   <meta property="og:site_name" content="Circa">
   <meta property="og:url" content="https://circabrowser.com/">
   <meta property="og:image" content="https://circabrowser.com/assets/og.png">
@@ -24,8 +24,10 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <script src="assets/clock.js"></script>
   <link rel="preload" href="assets/fonts/dm-sans-400-700.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="assets/landing.css?v=2">
+  <link rel="stylesheet" href="assets/landing.css?v=3">
   <link rel="stylesheet" href="assets/preview.css?v=2">
+  <link rel="stylesheet" href="assets/showcase.css">
+  <script src="assets/showcase.js" defer></script>
   <script src="assets/reflections.js" defer></script>
   <script src="assets/preview-model.js" defer></script>
   <script src="assets/landing.js?v=2" defer></script>
@@ -40,15 +42,22 @@
       <canvas class="water" width="1440" height="810" aria-hidden="true"></canvas>
       <nav class="links" aria-label="Main" data-fr-label="Navigation principale">
         <a href="#spaces" data-fr="Espaces">Spaces</a>
+        <a href="#agents">Agents</a>
+        <a href="#ai" data-fr="IA">AI</a>
         <a href="changelog.html" data-fr="Nouveautés">Changelog</a>
         <a href="https://github.com/okafrancois/circa" class="external">GitHub</a>
       </nav>
+      <div class="word">
+        <img class="sun" src="assets/bay/circa.svg" alt="Circa" width="370" height="100">
+        <img class="moon" src="assets/bay/circa-night.svg" alt="" width="370" height="100">
+      </div>
       <div class="imprint">
-        <h1 class="word">
-          <img class="sun" src="assets/bay/circa.svg" alt="Circa" width="370" height="100">
-          <img class="moon" src="assets/bay/circa-night.svg" alt="" width="370" height="100">
-        </h1>
-        <a class="get" href="https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg" data-download data-fr="Télécharger pour Mac">Download for Mac</a>
+        <h1><span data-fr="Un navigateur pour vous.">A browser for you.</span> <span data-fr="Et vos agents.">And your agents.</span></h1>
+        <p data-fr="Un navigateur natif pour Mac avec des espaces personnalisables, un CLI intégré et les abonnements IA que vous avez déjà.">A native Mac browser with customizable Spaces, a built-in CLI and the AI subscriptions you already have.</p>
+        <div class="hero-actions">
+          <a class="get" href="https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg" data-download data-fr="Télécharger pour Mac">Download for Mac</a>
+          <a href="#agents" class="discover" data-fr="Découvrir le CLI ↓">Explore the CLI ↓</a>
+        </div>
       </div>
     </section>
 
@@ -179,6 +188,87 @@
       </figure>
     </section>
 
+    <section class="wrap block showcase" id="agents" aria-labelledby="cli-title">
+      <div class="intro">
+        <div>
+          <p class="eyebrow" data-fr="Pour vos agents">Made for agents</p>
+          <h2 id="cli-title" data-fr="Pilotez Circa depuis le terminal.">Your browser, from the terminal.</h2>
+        </div>
+        <p data-fr="Vos agents peuvent ouvrir des onglets, lire une page et cliquer dans les espaces où vous êtes déjà connecté. Votre onglet reste au premier plan.">Your agents can open tabs, read pages and click through sites in Spaces where you’re already signed in. Your own tab stays in front.</p>
+      </div>
+      <figure id="cli-demo" hidden>
+        <div class="choices" role="group" aria-label="CLI examples" data-fr-label="Exemples de commandes">
+          <button type="button" data-fr="Relire une PR">Review a pull request</button>
+          <button type="button" data-fr="Vérifier un déploiement">Check a deployment</button>
+          <button type="button" data-fr="Capturer une page">Capture a page</button>
+        </div>
+        <div class="workbench">
+          <div class="terminal">
+            <div class="window-head"><i aria-hidden="true"></i>Terminal — circa</div>
+            <div id="steps" role="group" aria-label="Go to a command" data-fr-label="Aller à une commande"></div>
+            <div class="transport">
+              <button type="button" id="play"></button>
+              <span id="counter"></span>
+              <button type="button" id="step" data-fr="Suivant →">Next →</button>
+            </div>
+          </div>
+          <div class="sample-window">
+            <div class="window-head"><i aria-hidden="true"></i><span id="sample-url"></span></div>
+            <div id="sample-page"></div>
+          </div>
+        </div>
+        <figcaption class="legend">
+          <span data-fr="Simulation · Choisissez une commande pour voir son effet.">Simulation · Pick a command to see what it does.</span>
+          <span role="status" id="cli-status"></span>
+        </figcaption>
+      </figure>
+      <div class="cli-info">
+        <p data-fr="Le contrôle local est désactivé par défaut. Une fois activé, tout programme lancé sous votre compte Mac peut utiliser la commande circa pour agir sur vos onglets, sauf en navigation privée.">Local control is off by default. When enabled, any program running under your Mac account can use the circa command to control your tabs. Private windows are excluded.</p>
+        <a class="external" href="https://github.com/okafrancois/circa/blob/main/docs/cli-control-usage.md" data-fr="Lire le guide du CLI">Explore the CLI</a>
+      </div>
+    </section>
+
+    <section class="wrap block showcase" id="ai" aria-labelledby="ai-title">
+      <div class="intro">
+        <div>
+          <p class="eyebrow" data-fr="Votre assistant">Bring your own AI</p>
+          <h2 id="ai-title"><span data-fr="Déjà abonné à une IA ?">You already pay for AI.</span> <span data-fr="Utilisez-la ici.">Use it here, too.</span></h2>
+        </div>
+        <p data-fr="Utilisez votre abonnement ChatGPT avec Codex ou votre abonnement Claude avec Claude Code. Posez une question sur la page, comparez deux onglets ou faites-vous expliquer du code sans quitter Circa.">Use your ChatGPT subscription through Codex or your Claude subscription through Claude Code. Ask about a page, compare tabs or get help with code without leaving Circa.</p>
+      </div>
+      <figure id="ai-demo" hidden>
+        <div class="choices" role="group" aria-label="Preview an assistant" data-fr-label="Découvrir un assistant">
+          <button type="button"><i class="codex"></i>Codex</button>
+          <button type="button"><i class="claude"></i>Claude Code</button>
+          <button type="button"><i class="local"></i><span data-fr="Sur ce Mac">On This Mac</span></button>
+        </div>
+        <div class="sample-window assistant-window">
+          <div class="window-head"><i aria-hidden="true"></i><span id="context-title"></span></div>
+          <div class="conversation">
+            <div id="context"></div>
+            <div class="assistant">
+              <div id="exchange" aria-live="polite" aria-atomic="true">
+                <p id="question"></p>
+                <strong id="provider"></strong>
+                <p id="answer"></p>
+              </div>
+              <div id="prompts" role="group" aria-label="Example questions" data-fr-label="Exemples de questions">
+                <button type="button" data-fr="Résumer la version">Summarize the release</button>
+                <button type="button" data-fr="Comparer les onglets">Compare the tabs</button>
+                <button type="button" data-fr="Expliquer le code">Explain the code</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <figcaption class="legend">
+          <span id="setup" role="status"></span>
+          <span data-fr="Réponses d’exemple · Aucun envoi à une IA">Sample answers · Nothing sent to an AI</span>
+        </figcaption>
+      </figure>
+      <p class="ai-info" data-fr="L’IA est désactivée par défaut. Dans Réglages → IA, choisissez un outil installé sur votre Mac et connecté à votre compte. Les limites de votre offre s’appliquent. Sur les Mac compatibles, vous pouvez aussi utiliser le modèle local d’Apple.">AI is off by default. In Settings → AI, choose a tool installed on your Mac and signed in to your account. Your plan’s limits apply. On supported Macs, you can also use Apple’s on-device model.</p>
+    </section>
+
+
     <section class="wrap block actions" id="features" aria-labelledby="tools-title">
       <div>
         <p class="eyebrow" data-fr="Au clavier">Keyboard shortcuts</p>
@@ -195,7 +285,7 @@
       </a>
     </section>
 
-    <div class="wrap gestures">
+    <div class="wrap gestures" id="gestures">
       <div><h3>Split View</h3><p data-fr="Option-clic sur un lien pour lire la documentation à côté du code. Gardez jusqu’à quatre pages côte à côte.">Option-click a link to read the docs alongside your code. Keep up to four pages in view.</p></div>
       <div><h3>Peek</h3><p data-fr="Maj-clic pour parcourir un lien en aperçu. Fermez-le et reprenez votre lecture au même endroit.">Shift-click a link for a quick look. Close the preview and pick up at the same line.</p></div>
       <div><h3>Little Circa</h3><p data-fr="Ouvrez un lien dans une petite fenêtre. S’il mérite un onglet, envoyez-le dans votre espace.">Open a link in a small window. If it’s worth keeping, move it into your Space.</p></div>
@@ -207,8 +297,6 @@
         <p class="eyebrow" data-fr="Premiers pas">Getting started</p>
         <h2 id="move-title" data-fr="Ouvrez votre premier onglet.">Start with one tab.</h2>
         <p data-fr="Circa est gratuit et open source. Son interface Mac en Swift et AppKit repose sur le moteur Chromium. Aucun compte Circa à créer.">Circa is a free, open-source Mac browser built with Swift, AppKit and Chromium. No Circa account required.</p>
-        <a class="get" href="https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg" data-download data-fr="Télécharger pour Mac">Download for Mac</a>
-        <small data-fr="macOS 15 ou ultérieur · Puce Apple">macOS 15 or later · Apple silicon</small>
       </div>
       <div class="moving-in">
         <h3 data-fr="Importez à votre rythme.">Bring your tabs over when you’re ready.</h3>
@@ -216,8 +304,15 @@
         <p data-fr="Ouvrez Circa → Importer depuis un autre navigateur… Les données disponibles dépendent du navigateur choisi.">Choose Circa → Import from Another Browser… What you can bring depends on your previous browser.</p>
         <h3 data-fr="Choisissez ce qui se synchronise.">Decide what syncs.</h3>
         <p data-fr="Activez iCloud dans Réglages → Général si vous souhaitez retrouver vos espaces sur vos autres Mac. La synchronisation des mots de passe se règle séparément.">Turn on iCloud in Settings → General to take your Spaces to your other Macs. Password sync has its own switch.</p>
-        <h3 data-fr="Et l’IA ?">What about AI?</h3>
-        <p data-fr="Elle est désactivée par défaut. Si vous l’activez, vous pouvez poser une question sur la page en cours ou demander le résumé d’un lien avant de l’ouvrir.">AI is off by default. Turn it on to ask a question about the current page or get a summary of a link before you open it.</p>
+        <h3 data-fr="Choisissez les pages que l’assistant peut lire.">Choose what the assistant can read.</h3>
+        <p data-fr="Réglez l’accès aux pages et excluez certains sites dans Réglages → IA. Ces choix s’appliquent aussi aux questions de suivi.">Set page access and exclude sites in Settings → AI. Your choices apply to follow-up questions, too.</p>
+      </div>
+    </section>
+    <section class="return-bay" aria-label="Download Circa" data-fr-label="Télécharger Circa">
+      <div class="wrap">
+        <img src="assets/bay/circa.svg" alt="Circa" width="370" height="100">
+        <a class="get" href="https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg" data-download data-fr="Télécharger pour Mac">Download for Mac</a>
+        <small data-fr="macOS 15 ou ultérieur · Puce Apple">macOS 15 or later · Apple silicon</small>
       </div>
     </section>
   </main>

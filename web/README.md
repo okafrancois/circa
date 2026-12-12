@@ -10,6 +10,7 @@ Vercel serves this directory directly, with no build step. The home page, change
 - `assets/reflections.js` draws the water and sky only while the scene is visible. Reduced motion disables the canvas and the circular transition. Artwork lives in `assets/bay/`.
 - `assets/preview-model.js` manages the tabs, history and recently closed tabs for each Space in page memory. `assets/landing.js` renders the demo, including the editable Bézier example. Run `node --test scripts/test_web_preview.mjs` from the repository root.
 - A submitted public HTTPS address loads directly in a sandboxed iframe with no referrer. Sites can disallow framing, so keep the separate-tab link available. Searches filter the demo first. Only the explicit web search link sends a query to the search provider. The demo has no URL proxy or profile storage.
+- `assets/showcase.js` plays scripted CLI and assistant examples. Use the command syntax from `docs/cli-control-usage.md` and keep the sample output abbreviated. The examples never invoke a shell or a model. Check all three scenarios, replay, provider choices and prompts in both languages. Reduced motion starts playback paused.
 - The initial page requests optional stable version metadata from GitHub. Both download buttons link directly to the latest stable `Circa.dmg` and keep working without the API.
 
 ## Release pages
