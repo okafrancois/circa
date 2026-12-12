@@ -177,6 +177,7 @@ final class BrowserSidebarView: NSView, SidebarListHost {
     /// Shortcut label of the Space at an index ("⌃2"), supplied by the Commands lot.
     var spaceShortcutLabel: (Int) -> String? = { BrowserSpaceCommands.shortcutLabel(at: $0) }
     var resolveSpaceIcon: (SpaceID) -> BrowserSpaceIcon = { _ in .none }
+    var usesDefaultMark: (BrowserSpace) -> Bool = { _ in false }
 
     private let pageContainer = SidebarSpaceContentViewport()
     private(set) var page = SidebarSpacePageView()
@@ -206,6 +207,7 @@ final class BrowserSidebarView: NSView, SidebarListHost {
         let favorites: [FavoriteTileItem]
         let profile: ProfileID?
         let icon: BrowserSpaceIcon
+        let usesDefaultMark: Bool
         let accent: OrbitTokens.ThemeAccent
         let geometry: OrbitSidebarGeometry
         let appearance: NSAppearance.Name
@@ -531,6 +533,7 @@ final class BrowserSidebarView: NSView, SidebarListHost {
             page.spaceID = activeSpaceID
             page.render(title: title, content: content, animated: true)
         }
+        page.usesDefaultMark = space.map(usesDefaultMark) ?? false
         page.planetIndex = catalog?.spaces.firstIndex(where: { $0.id == activeSpaceID }) ?? 0
     }
 
@@ -1291,12 +1294,19 @@ final class SidebarSpacePageView: NSView, NSTextFieldDelegate, NSMenuDelegate {
     let iconButton = OrbitGlyphButton(glyph: nil, label: uiText("Change Icon or Emoji…"))
     var planetIndex = 0 { didSet { if planetIndex != oldValue { refreshSpaceIcon() } } }
     var iconSelection: BrowserSpaceIcon = .none { didSet { if iconSelection != oldValue { refreshSpaceIcon() } } }
+    var usesDefaultMark = false { didSet { if usesDefaultMark != oldValue { refreshSpaceIcon() } } }
     private func refreshSpaceIcon() {
         iconButton.subviews.forEach { $0.removeFromSuperview() }
-        iconButton.isHidden = iconSelection == .none
-        guard iconSelection != .none else { needsLayout = true; return }
+        iconButton.isHidden = iconSelection == .none && !usesDefaultMark
+        guard !iconButton.isHidden else { needsLayout = true; return }
         let image: NSView
-        if case .planet(let variant) = iconSelection {
+        if iconSelection == .none, let mark = OrbitInterfaceMark.template {
+            let view = NSImageView(image: mark)
+            view.imageScaling = .scaleProportionallyUpOrDown
+            view.contentTintColor = OrbitTokens.Color.Text.interfaceMark
+            view.setAccessibilityElement(false)
+            image = view
+        } else if case .planet(let variant) = iconSelection {
             image = NSImageView(image: SpaceIconImages.planet(variant, defaultIndex: planetIndex) ?? NSImage())
         } else { image = SpaceIconImages.view(iconSelection, pointSize: Metrics.spaceIconSize) }
         image.frame = iconButton.bounds.insetBy(dx: 4, dy: 4)
@@ -1491,7 +1501,7 @@ final class SidebarSpacePageView: NSView, NSTextFieldDelegate, NSMenuDelegate {
             list.frame = NSRect(x: 0, y: 0, width: width, height: documentHeight)
         }
         let titleHeight = ceil(titleLabel.intrinsicContentSize.height)
-        let titleX = iconSelection == .none && !disclosure.isHovering ? geometry.spaceTitleOriginX : Metrics.titleOriginX
+        let titleX = iconSelection == .none && !usesDefaultMark && !disclosure.isHovering ? geometry.spaceTitleOriginX : Metrics.titleOriginX
         iconButton.frame = NSRect(x: Metrics.faviconCenterX - 12, y: geometry.spaceTitleCenterY - 12,
                                   width: 24, height: 24)
         titleLabel.frame = NSRect(x: titleX, y: (geometry.spaceTitleCenterY - titleHeight / 2).rounded(),
@@ -1936,7 +1946,7 @@ extension BrowserSidebarView {
             let favorites = SpaceSwipePreview.favorites(document: document, spaceID: space.id, windowID: organization?.windowID, icon: previewIcon)
             let key = SwipePreparationKey(title: space.name, content: content,
                 favorites: favorites?.items ?? [], profile: favorites?.profileID,
-                icon: resolveSpaceIcon(space.id), accent: OrbitSpaceThemes.accent(for: resolveTheme(space.id)),
+                icon: resolveSpaceIcon(space.id), usesDefaultMark: usesDefaultMark(space), accent: OrbitSpaceThemes.accent(for: resolveTheme(space.id)),
                 geometry: geometry, appearance: effectiveAppearance.name, scale: window?.backingScaleFactor ?? 2,
                 reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
                 increaseContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
@@ -1950,6 +1960,7 @@ extension BrowserSidebarView {
             incoming.appearance = effectiveAppearance
             incoming.spaceID = space.id
             incoming.planetIndex = neighbor
+            incoming.usesDefaultMark = key.usesDefaultMark
             incoming.iconSelection = key.icon
             incoming.accent = key.accent
             incoming.setCommandsEnabled(false)
@@ -2145,7 +2156,8 @@ extension BrowserSidebarView {
                 let incoming = prepared?.page ?? SidebarSpacePageView()
                 incoming.spaceID = space.id
                 let icon = resolveSpaceIcon(space.id)
-                let iconChanged = incoming.iconSelection != icon
+                let useMark = usesDefaultMark(space)
+                let iconChanged = incoming.iconSelection != icon || incoming.usesDefaultMark != useMark
                 let nextAccent = accent.contrastTheme == nil ? (destinationAccent ?? accent) : accent
                 let inkChanged = prepared?.pageRaster.map {
                     !previewRasterMatches($0, accent: nextAccent)
@@ -2153,6 +2165,7 @@ extension BrowserSidebarView {
                 if iconChanged || inkChanged { prepared?.pageRaster?.restore() }
                 incoming.appearance = nil
                 incoming.planetIndex = renderedCatalog?.spaces.firstIndex(where: { $0.id == space.id }) ?? 0
+                incoming.usesDefaultMark = useMark
                 incoming.iconSelection = icon
                 if incoming.accent != nextAccent { incoming.accent = nextAccent }
                 if prepared == nil {

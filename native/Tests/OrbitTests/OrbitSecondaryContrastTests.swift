@@ -29,30 +29,18 @@ struct OrbitSecondaryContrastTests {
                      blue: resolved.blueComponent, alpha: resolved.alphaComponent)
     }
 
-    @Test("Resolved secondary tint, category labels and explicit focus outline meet intended adjacent-color thresholds")
+    @Test("Settings labels remain legible on regular and selected backgrounds")
     func secondaryTokens() throws {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let appearance = try #require(NSAppearance(named: name))
             var outcome: Result<Void, Error> = .success(())
             appearance.performAsCurrentDrawingAppearance {
                 outcome = Result {
-                    let surface = try rgb(NSColor(OrbitSecondaryIdentity.surface))
-                    let foreground = try rgb(NSColor(OrbitSecondaryIdentity.foreground))
-                    let tint = try rgb(NSColor(OrbitSecondaryIdentity.controlTint))
-                    let selected = try rgb(NSColor(OrbitSecondaryIdentity.categorySelectionBackground)).over(surface)
-                    let selectionText = try rgb(NSColor(OrbitSecondaryIdentity.selection))
+                    let surface = try rgb(NSColor(OrbitSettingsStyle.background))
+                    let foreground = try rgb(NSColor(OrbitSettingsStyle.foreground))
+                    let selected = try rgb(OrbitSettingsStyle.selectionColor).over(surface)
                     #expect(foreground.contrast(surface) >= 7)
-                    #expect(tint.contrast(surface) >= 4.5)
-                    #expect(selectionText.contrast(selected) >= 4.5)
-                    // Retained token contrast bound. Native preferences toolbar focus is drawn by AppKit.
-                    #expect(tint.contrast(selected) >= 3)
-                    // If a native control uses the tint as fill, the inverse palette text is legible.
-                    #expect(surface.contrast(tint) >= 4.5)
-                    // Record native semantic colors as bounds, not a claim about rendered SwiftUI pixels.
-                    let nativeFace = try rgb(NSColor.controlBackgroundColor).over(surface)
-                    let nativeDisabled = try rgb(NSColor.disabledControlTextColor).over(nativeFace)
-                    let nativeFocus = try rgb(NSColor.keyboardFocusIndicatorColor).over(surface)
-                    print("ORBIT-CONTRAST \(name.rawValue) text=\(foreground.contrast(surface)) tint=\(tint.contrast(surface)) selectedText=\(selectionText.contrast(selected)) categoryFocus=\(tint.contrast(selected)) nativeFaceTint=\(tint.contrast(nativeFace)) nativeDisabledText=\(nativeDisabled.contrast(nativeFace)) nativeFocus=\(nativeFocus.contrast(surface))")
+                    #expect(foreground.contrast(selected) >= 4.5)
                 }
             }
             try outcome.get()

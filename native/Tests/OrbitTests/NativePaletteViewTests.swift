@@ -52,6 +52,58 @@ extension NativeWebKitTests {
 @Suite("Native palette reusable view", .serialized)
 @MainActor
 struct NativePaletteViewTests {
+    @Test("Only an empty, unscoped new tab displays the monochrome mark")
+    func newTabMark() throws {
+        let h = PaletteViewHarness()
+        defer { h.close() }
+        let result = paletteViewResult(0, section: .tabs)
+        let favicon = NSImage(size: NSSize(width: 16, height: 16))
+        h.view.favicons[result.id] = favicon
+        h.view.isNewTab = true
+        h.render([result])
+        let mark = try #require(OrbitInterfaceMark.template)
+        #expect(mark.isTemplate && h.view.searchIcon.image === mark)
+        #expect(h.view.searchIcon.frame.size == NSSize(width: 20, height: 20))
+        #expect(h.view.searchIcon.frame.midX == 31)
+        h.view.input.stringValue = "result"
+        h.render([result])
+        #expect(h.view.searchIcon.image === favicon && h.view.searchIcon.contentTintColor == nil)
+        #expect(h.view.searchIcon.frame.width == 16)
+        h.view.input.stringValue = ""
+        h.view.setSiteSearch(.init(name: "Catalog", shortcut: "cat", template: "https://catalog.test/?q=%s"), animated: false)
+        h.render([])
+        #expect(!h.view.showsInterfaceMark)
+        h.view.setSiteSearch(nil, animated: false)
+        h.view.isNewTab = false
+        h.render([])
+        #expect(!h.view.showsInterfaceMark && h.view.searchIcon.image !== mark)
+        h.view.isNewTab = true
+        h.render([])
+        #expect(h.view.searchIcon.image === mark)
+    }
+
+    @Test("New tabs use an opaque neutral panel and leave the address palette unchanged", arguments: [false, true])
+    func newTabAppearance(dark: Bool) throws {
+        let h = PaletteViewHarness()
+        defer { h.close() }
+        h.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        h.view.isNewTab = true
+        h.render([paletteViewResult(0)])
+        let cell = try #require(h.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? PaletteResultCell)
+        for reduceTransparency in [false, true] {
+            h.view.refreshMaterial(reduceTransparency: reduceTransparency)
+            #expect(h.view.material.isHidden)
+            #expect(cell.iconTile.layer?.backgroundColor == OrbitTokens.Color.State.newTabTile.resolvedCGColor(for: cell.effectiveAppearance))
+            #expect(cell.icon.contentTintColor == OrbitTokens.Color.Text.commandBarPrimary)
+            #expect(h.view.panel.layer?.backgroundColor == OrbitTokens.Color.Surface.commandBar.resolvedCGColor(for: h.view.effectiveAppearance))
+            #expect(cell.background.layer?.backgroundColor == OrbitTokens.Color.State.commandBarRowSelected.resolvedCGColor(for: cell.effectiveAppearance))
+        }
+        h.view.isNewTab = false
+        #expect(!h.view.material.isHidden)
+        #expect(h.view.panel.layer?.backgroundColor?.alpha == 0)
+        #expect(cell.background.layer?.backgroundColor == h.view.accent.withAlphaComponent(0.12).resolvedCGColor(for: cell.effectiveAppearance))
+    }
+
     @Test("Address placement follows the field and restores centered metrics on the next presentation")
     func addressPlacement() throws {
         let h = PaletteViewHarness()

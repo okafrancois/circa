@@ -33,7 +33,12 @@ final class BrowserPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     let scopeLabel = NSTextField(labelWithString: "")
     let siteHint = NSTextField(labelWithString: "")
     private let infoPopover = OrbitFrostPopover()
+    var isNewTab = false {
+        didSet { if isNewTab != oldValue { refreshMaterial(reduceTransparency: !usesMaterial) } }
+    }
+    private var showsNewTabPanel: Bool { isNewTab && anchor == nil }
     private(set) var inputSymbol = "magnifyingglass"
+    private(set) var showsInterfaceMark = false
     private let keycapBackground = NSView()
     private let tabKeycap = NSTextField(labelWithString: uiText("Tab"))
     weak var anchor: NSView? {
@@ -43,6 +48,7 @@ final class BrowserPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
             material.layer?.cornerRadius = radius
             input.font = anchor == nil ? OrbitTokens.Typography.commandBarInput : OrbitTokens.Typography.commandBarRowTitle
             divider.isHidden = anchor != nil
+            if (anchor == nil) != (oldValue == nil) { refreshMaterial(reduceTransparency: !usesMaterial) }
             updateSiteHint()
             needsLayout = true
         }
@@ -254,7 +260,9 @@ final class BrowserPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
             siteHint.frame = NSRect(x: keycapBackground.frame.minX - 6 - hintWidth, y: panel.bounds.height - 25 - siteHint.intrinsicContentSize.height / 2,
                                     width: hintWidth, height: siteHint.intrinsicContentSize.height)
         }
-        searchIcon.frame = NSRect(x: compact ? 24 : 23, y: panel.bounds.height - inputRowHeight / 2 - 8, width: 16, height: 16)
+        let iconSize: CGFloat = showsInterfaceMark ? 20 : 16
+        searchIcon.frame = NSRect(x: (compact ? 32 : 31) - iconSize / 2,
+                                  y: panel.bounds.height - (inputRowHeight + iconSize) / 2, width: iconSize, height: iconSize)
         divider.frame = NSRect(x: m.rowInsetX, y: panel.bounds.height - m.searchRowHeight,
                                width: max(0, panel.bounds.width - 2 * m.rowInsetX), height: 1 / (window?.backingScaleFactor ?? 2))
         scroll.frame = NSRect(x: m.rowInsetX, y: m.bottomPadding, width: max(0, panel.bounds.width - 2 * m.rowInsetX),
@@ -329,7 +337,8 @@ final class BrowserPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         selectedIndex = results.indices.contains(selected) ? selected : -1
         selectedResult = selectedIndex >= 0 ? results[selectedIndex] : nil
         announcedResultCount = results.count
-        // An empty draft keeps the search glyph; the selected destination only labels a typed query.
+        // The small mark identifies a blank new tab. Address editing, scoped searches and
+        // typed queries keep their own icons, including the selected site's favicon.
         let isEmpty = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let glyphResult = isEmpty ? nil : selectedResult
         let symbol = glyphResult?.inputSymbol ?? "magnifyingglass"
@@ -338,9 +347,14 @@ final class BrowserPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         let image = glyphResult.flatMap { result in
             anchor != nil || result.section == .tabs || result.section == .pinned ? favicons[result.id] : nil
         }
-        let inputImage = image ?? symbolImages[symbol]
+        let mark = isNewTab && isEmpty && anchor == nil && siteSearch == nil ? OrbitInterfaceMark.template : nil
+        if showsInterfaceMark != (mark != nil) {
+            showsInterfaceMark = mark != nil
+            needsLayout = true
+        }
+        let inputImage = mark ?? image ?? symbolImages[symbol]
         if searchIcon.image !== inputImage { searchIcon.image = inputImage }
-        searchIcon.contentTintColor = image == nil ? OrbitFloatingMaterial.body : nil
+        searchIcon.contentTintColor = showsInterfaceMark ? OrbitTokens.Color.Text.interfaceMark : (image == nil ? OrbitFloatingMaterial.body : nil)
         infoButton.isHidden = anchor != nil || siteSearch != nil
         let row = selectedIndex >= 0 ? resultRows[selectedIndex] : -1
         list.selectRowIndexes(row >= 0 ? IndexSet(integer: row) : [], byExtendingSelection: false)
@@ -376,7 +390,7 @@ final class BrowserPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
     private func refreshSelection(at index: Int) {
         guard resultRows.indices.contains(index),
               let cell = list.view(atColumn: 0, row: resultRows[index], makeIfNecessary: false) as? PaletteResultCell else { return }
-        cell.apply(selected: index == selectedIndex, accent: accent, usesMaterial: usesMaterial)
+        cell.apply(selected: index == selectedIndex, accent: accent, usesMaterial: usesMaterial, newTab: showsNewTabPanel)
     }
 
     private var visibleRows: Range<Int> {
@@ -472,7 +486,7 @@ final class BrowserPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         cell.compact = anchor != nil
         cell.configure(result: result, image: image, usesFavicon: usesFavicon,
                        showsDetails: anchor == nil && !input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        cell.apply(selected: index == selected, accent: accent, usesMaterial: usesMaterial)
+        cell.apply(selected: index == selected, accent: accent, usesMaterial: usesMaterial, newTab: showsNewTabPanel)
     }
 
     private func press(row: Int) {
@@ -502,16 +516,21 @@ final class BrowserPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
 
     private func refreshColors() {
         material.refresh(reduceTransparency: !usesMaterial)
-        panel.layer?.backgroundColor = NSColor.clear.cgColor
-        OrbitTokens.Shadow.commandBar.apply(to: panelShadow, isFlipped: true, appearance: effectiveAppearance)
+        material.isHidden = showsNewTabPanel
+        let fill = showsNewTabPanel ? OrbitTokens.Color.Surface.commandBar : NSColor.clear
+        panel.layer?.backgroundColor = fill.resolvedCGColor(for: effectiveAppearance)
+        let shadow = showsNewTabPanel ? OrbitTokens.Shadow.newTab : OrbitTokens.Shadow.commandBar
+        shadow.apply(to: panelShadow, isFlipped: true, appearance: effectiveAppearance)
         input.textColor = OrbitFloatingMaterial.body
-        searchIcon.contentTintColor = OrbitFloatingMaterial.body
+        if showsInterfaceMark { searchIcon.contentTintColor = OrbitTokens.Color.Text.interfaceMark }
+        else if searchIcon.image?.isTemplate == true { searchIcon.contentTintColor = OrbitFloatingMaterial.body }
         infoButton.contentTintColor = OrbitFloatingMaterial.secondary
         scopeLabel.textColor = OrbitFloatingMaterial.accentText
         scopeLabel.layer?.backgroundColor = accent.resolvedCGColor(for: effectiveAppearance)
         divider.layer?.backgroundColor = OrbitTokens.Color.Line.commandBarHairline.resolvedCGColor(for: effectiveAppearance)
         panel.layer?.borderWidth = 1 / (window?.backingScaleFactor ?? 2)
-        panel.layer?.borderColor = (usesMaterial ? OrbitTokens.Color.Line.commandBarMaterialOuterStroke : OrbitTokens.Color.Line.commandBarOuterStroke).resolvedCGColor(for: effectiveAppearance)
+        let stroke = usesMaterial ? OrbitTokens.Color.Line.commandBarMaterialOuterStroke : OrbitTokens.Color.Line.commandBarOuterStroke
+        panel.layer?.borderColor = (showsNewTabPanel ? OrbitTokens.Color.Line.commandBarHairline : stroke).resolvedCGColor(for: effectiveAppearance)
     }
     func completeURL(for result: BrowserPaletteResult, draft: String) {
         guard !suppressCompletion, (siteSearchHint == nil || anchor != nil),
@@ -533,7 +552,8 @@ final class BrowserPaletteView: NSView, NSTextFieldDelegate, NSTableViewDataSour
         let placeholder = site.map { uiFormat("Search %@", uiText($0.name)) } ?? uiText("Search or Enter URL…")
         input.placeholderString = placeholder
         input.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-            .font: input.font ?? OrbitTokens.Typography.commandBarInput, .foregroundColor: OrbitFloatingMaterial.secondary
+            .font: input.font ?? OrbitTokens.Typography.commandBarInput,
+            .foregroundColor: showsNewTabPanel ? OrbitTokens.Color.Text.newTabPlaceholder : OrbitFloatingMaterial.secondary
         ])
         input.setAccessibilityLabel(placeholder)
         // AppKit's active field editor caches its placeholder. Rebind it at a scope boundary;
@@ -686,6 +706,7 @@ final class PaletteResultCell: NSTableCellView {
         let selected: Bool
         let accent: NSColor
         let material: Bool
+        let newTab: Bool
         let appearance: NSAppearance.Name
     }
     private var paintKey: PaintKey?
@@ -793,14 +814,16 @@ final class PaletteResultCell: NSTableCellView {
         if icon.image !== leadingImage { icon.image = leadingImage }
         needsLayout = true
     }
-    func apply(selected: Bool, accent: NSColor, usesMaterial: Bool = true) {
-        let key = PaintKey(selected: selected, accent: accent, material: usesMaterial, appearance: effectiveAppearance.name)
+    func apply(selected: Bool, accent: NSColor, usesMaterial: Bool = true, newTab: Bool = false) {
+        let key = PaintKey(selected: selected, accent: accent, material: usesMaterial, newTab: newTab, appearance: effectiveAppearance.name)
         guard paintKey != key else { return }
         paintKey = key
         let oldActionHidden = actionLabel.isHidden
         self.usesMaterial = usesMaterial
         isSelectedResult = selected
-        selectionAccent = accent
+        selectionAccent = newTab ? OrbitTokens.Color.State.commandBarRowSelected : accent.withAlphaComponent(0.12)
+        let tileInk = newTab ? OrbitTokens.Color.Text.commandBarPrimary : accent
+        let tile = newTab ? OrbitTokens.Color.State.newTabTile : NSColor.white
         refreshBackground()
         extensionNameLabel.textColor = OrbitFloatingMaterial.body
         extensionChip.layer?.backgroundColor = OrbitFloatingMaterial.body.withAlphaComponent(0.08).resolvedCGColor(for: effectiveAppearance)
@@ -809,19 +832,19 @@ final class PaletteResultCell: NSTableCellView {
         actionLabel.textColor = selected ? OrbitFloatingMaterial.body : OrbitFloatingMaterial.secondary
         shortcutLabel.textColor = OrbitFloatingMaterial.secondary
         let showsAction = !compact && (showsTabAction || (showsRestoreAction && selected))
-        actionIcon.contentTintColor = selected ? accent : OrbitTokens.Color.State.commandBarAccessoryForeground
+        actionIcon.contentTintColor = selected ? tileInk : OrbitTokens.Color.State.commandBarAccessoryForeground
         actionIcon.isHidden = !showsAction
         accessory.isHidden = !showsAction
         actionLabel.isHidden = !showsAction
         shortcutLabel.isHidden = shortcutLabel.stringValue.isEmpty
-        accessory.layer?.backgroundColor = (selected ? NSColor.white : OrbitTokens.Color.State.commandBarAccessory).resolvedCGColor(for: effectiveAppearance)
-        let hasWhiteTile = selected && ((compact && usesFavicon) || showsTabAction || !shortcutLabel.stringValue.isEmpty || !extensionChip.isHidden)
-        icon.contentTintColor = usesFavicon ? nil : (selected ? (hasWhiteTile ? accent : OrbitFloatingMaterial.body) : OrbitFloatingMaterial.body)
-        iconTile.layer?.backgroundColor = (hasWhiteTile ? NSColor.white : .clear).resolvedCGColor(for: effectiveAppearance)
+        accessory.layer?.backgroundColor = (selected ? tile : OrbitTokens.Color.State.commandBarAccessory).resolvedCGColor(for: effectiveAppearance)
+        let hasTile = newTab || (selected && ((compact && usesFavicon) || showsTabAction || !shortcutLabel.stringValue.isEmpty || !extensionChip.isHidden))
+        icon.contentTintColor = usesFavicon ? nil : (hasTile ? tileInk : OrbitFloatingMaterial.body)
+        iconTile.layer?.backgroundColor = (hasTile ? tile : .clear).resolvedCGColor(for: effectiveAppearance)
         if oldActionHidden != actionLabel.isHidden { needsLayout = true }
     }
     private func refreshBackground() {
-        background.layer?.backgroundColor = (isSelectedResult ? (compact ? NSColor(white: 0.5, alpha: 1) : NSColor.controlAccentColor.withAlphaComponent(0.12)) :
+        background.layer?.backgroundColor = (isSelectedResult ? (compact ? NSColor(white: 0.5, alpha: 1) : selectionAccent) :
             (isHovered ? OrbitTokens.Color.State.commandBarRowHover : .clear)).resolvedCGColor(for: effectiveAppearance)
     }
     override func updateTrackingAreas() {

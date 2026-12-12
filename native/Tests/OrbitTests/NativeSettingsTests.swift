@@ -550,22 +550,22 @@ extension NativeWebKitTests.NativeSettingsTests {
         }
     }
 
-    @Test("Settings remains daylight for dark, light and inherited system input")
+    @Test("Settings follows macOS and accepts a local appearance override")
     func settingsAppearance() throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
         let model = settingsModel(BrowserEnvironment(engine: SettingsFixtureEngine()))
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             let controller = BrowserSettingsWindowController(model: model, appearanceOverride: appearance)
             let window = try #require(controller.window)
-            #expect(window.appearance?.name == .aqua)
-            #expect(window.contentView?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua)
+            #expect(window.appearance?.name == appearance)
+            #expect(window.contentView?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == appearance)
             #expect(!window.isVisible)
             window.close()
         }
         let system = BrowserSettingsWindowController(model: model, appearanceOverride: nil)
         defer { system.window?.close() }
-        #expect(system.window?.appearance?.name == .aqua)
-        #expect(system.window?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua)
+        #expect(system.window?.appearance == nil)
+        #expect(system.window?.effectiveAppearance.name == NSApp.effectiveAppearance.name)
         #expect(system.window?.isVisible == false)
     }
 
@@ -945,8 +945,8 @@ extension NativeWebKitTests.NativeSettingsTests {
         defer { window.close() }
         #expect(window.title == BrowserSettingsSection.general.title)
         #expect(window.identifier?.rawValue == "orbit-settings")
-        for name in ["wordmark", "sign-color"] {
-            let image = try #require(OrbitSecondaryIdentity.image(name))
+        for name in ["wordmark", "sign-color", "welcome-dark", "interface-mark"] {
+            let image = try #require(OrbitInterfaceMark.load(name))
             #expect(image.representations.contains { $0 is NSPDFImageRep })
         }
         for section in [BrowserSettingsSection.general, .appearance, .about, .profiles, .spaces, .shortcuts, .links, .privacy, .advanced] {

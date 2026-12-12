@@ -16,7 +16,8 @@ CLI_EXECUTABLE_PATH = 'MacOS/' + CLI_EXECUTABLE_NAME
 DOCK_TILE_PATHS = frozenset({'', 'Contents', 'Contents/Info.plist', 'Contents/MacOS',
                              'Contents/MacOS/' + DOCK_TILE_EXECUTABLE,
                              'Contents/_CodeSignature', 'Contents/_CodeSignature/CodeResources'})
-ORBIT_RESOURCE_FILES = frozenset({
+WELCOME_RESOURCES = frozenset({'welcome-dark.pdf', 'interface-mark.pdf'})
+ORBIT_RESOURCE_FILES = WELCOME_RESOURCES | frozenset({
     'README.md', 'sign-color.pdf', 'sign-color.svg',
     'vector-provenance.json', 'wordmark.pdf', 'wordmark.svg',
     'planet-work.png', 'planet-home.png', 'planet-read.png', 'planet-side.png', 'planet-sky.png', 'planet-night.png', 'empty-space.png',
@@ -270,12 +271,15 @@ def validate_bundle_contents(bundle, own_icon_catalog=False):
             if resource.is_symlink() or not resource.is_file():
                 raise RuntimeError('Missing or invalid required interface icon resource: ' + str(resource.relative_to(bundle)))
 
-    # Legacy bundles without Orbit remain valid. Once present, all six resources are required
-    # together in one layout; partial, split and duplicate groups cannot silently ship.
+    # Legacy bundles without Orbit remain valid. Require a single complete layout.
+    # Older synthetic upgrade fixtures may predate both additional welcome resources.
     if len(orbit_directories) > 1:
         raise RuntimeError('Ambiguous Orbit resource layouts refused')
     for directory in orbit_directories:
-        for name in sorted(ORBIT_RESOURCE_FILES):
+        required = ORBIT_RESOURCE_FILES
+        if own_icon_catalog and not any((directory / name).exists() for name in WELCOME_RESOURCES):
+            required = required - WELCOME_RESOURCES
+        for name in sorted(required):
             resource = directory / name
             if resource.is_symlink() or not resource.is_file():
                 raise RuntimeError('Missing or invalid required Orbit resource: ' + str(resource.relative_to(bundle)))

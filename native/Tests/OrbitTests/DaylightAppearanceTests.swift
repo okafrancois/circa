@@ -8,7 +8,7 @@ import WebKitEngine
 
 @Suite(.serialized) @MainActor
 struct DaylightAppearanceTests {
-    @Test("Settings and onboarding window classes remain Aqua while the application's website preference remains dark")
+    @Test("Legacy onboarding window classes remain Aqua while the application's website preference remains dark")
     func windowIsolation() throws {
         let app = NSApplication.shared
         let previous = app.appearance

@@ -83,6 +83,8 @@ extension OrbitTokens {
             public static let sidebarDarker = NSColor.orbitDynamic("Text.sidebarDarker", light: .orbitSRGB(0x000000, 0.45), dark: .orbitSRGB(0xFFFFFF, 0.45))
             ///  — "Search or Enter URL…".
             public static let placeholder = NSColor.orbitDynamic("Text.placeholder", light: .orbitSRGB(0x000000, 0.30), dark: .orbitSRGB(0xFFFFFF, 0.30))
+            public static let interfaceMark = NSColor.orbitDynamic("Text.interfaceMark", light: .orbitSRGB(0x242423), dark: .orbitSRGB(0xF0F0EF))
+            public static let newTabPlaceholder = NSColor.orbitDynamic("Text.newTabPlaceholder", light: .orbitSRGB(0x000000, 0.60), dark: .orbitSRGB(0xFFFFFF, 0.66))
             public static let commandBarPrimary = NSColor.orbitDynamic("Text.commandBarPrimary", light: .orbitSRGB(0x000000, 0.80), dark: .orbitSRGB(0xFFFFFF, 0.80))
             ///  — "Switch to Tab", URL suffix.
             public static let commandBarSecondary = NSColor.orbitDynamic("Text.commandBarSecondary", light: .orbitSRGB(0x000000, 0.33), dark: .orbitSRGB(0xFFFFFF, 0.33))
@@ -101,6 +103,7 @@ extension OrbitTokens {
             /// : mid-point of the default Space gradient (SpaceTheme.default).
             /// Flat fallback only — the default Space itself is a two-stop gradient.
             public static let windowDefault = NSColor.orbitDynamic("Surface.windowDefault", light: .orbitSRGB(0xE6E0ED), dark: .orbitSRGB(0x2D2438))
+            public static let newTabPage = NSColor.orbitDynamic("Surface.newTabPage", light: .orbitSRGB(0xFFFFFF), dark: .orbitSRGB(0x1E1E1E))
             public static let contentEmptyPage = NSColor.orbitDynamic("Surface.contentEmptyPage", light: .orbitSRGB(0xFFFFFF, 0.70), dark: .orbitSRGB(0xFFFFFF, 0.10))
             ///  — sidebar "+" menu, popovers.
             public static let popover = NSColor.orbitDynamic("Surface.popover", light: .orbitSRGB(0xFAFBFF), dark: .orbitSRGB(0x151C30))
@@ -137,7 +140,8 @@ extension OrbitTokens {
             public static let standaloneButton = NSColor.orbitDynamic("State.standaloneButton", light: .orbitSRGB(0x000000, 0.08), dark: .orbitSRGB(0xFFFFFF, 0.15))
             ///  — 24 × 24 hover square of the × close button in a tab row.
             public static let rowCloseButtonHover = NSColor.orbitDynamic("State.rowCloseButtonHover", light: .orbitSRGB(0x000000, 0.07), dark: .orbitSRGB(0xFFFFFF, 0.075))
-            public static let commandBarRowSelected = NSColor.orbitDynamic("State.commandBarRowSelected", light: .orbitSRGB(0x000000, 0.10), dark: .orbitSRGB(0xFFFFFF, 0.10))
+            public static let commandBarRowSelected = NSColor.orbitDynamic("State.commandBarRowSelected", light: .orbitSRGB(0x000000, 0.083), dark: .orbitSRGB(0xFFFFFF, 0.11))
+            public static let newTabTile = NSColor.orbitDynamic("State.newTabTile", light: .orbitSRGB(0xFFFFFF), dark: .orbitSRGB(0xFFFFFF, 0.08))
             public static let commandBarRowHover = NSColor.orbitDynamic("State.commandBarRowHover", light: .orbitSRGB(0x000000, 0.05), dark: .orbitSRGB(0xFFFFFF, 0.05))
             ///  — arrow chip.
             public static let commandBarAccessory = NSColor.orbitDynamic("State.commandBarAccessory", light: .orbitSRGB(0x000000, 0.05), dark: .orbitSRGB(0xFFFFFF, 0.05))
@@ -717,6 +721,7 @@ extension OrbitTokens {
         public static let contentCardEdge = ShadowSpec(color: .orbitSRGB(0x000000, 0.12), offsetY: 0, blur: 4)
         ///  black 50 %, σ 48, RMS 0.54/255; no scrim behind the command bar.
         public static let commandBar = ShadowSpec(color: Color.ShadowColor.commandBar, offsetY: 24, blur: 96)
+        public static let newTab = ShadowSpec(color: .orbitSRGB(0x000000, 0.24), offsetY: 8, blur: 28)
         ///  — sidebar "+" menu.
         public static let popover = ShadowSpec(color: .orbitSRGB(0x000000, 0.20), offsetY: 1, blur: 6)
         /// , RMS 0.18

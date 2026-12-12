@@ -6,6 +6,12 @@ import BrowserShell
 enum OrbitOnboardingFirstSpace {
     static var name: String { uiText("Personal") }
 
+    /// Keep the native appearance on fresh installs without recolouring existing Spaces.
+    static let neutral = BrowserSpaceTheme(
+        presetID: "circa.neutral", mode: .automatic, colors: [], intensity: BrowserSpaceTheme.defaultIntensity, noise: 0,
+        light: .init(stops: [.init(hex: 0xEAEAE9)]),
+        dark: .init(stops: [.init(hex: 0x282828)]))
+
     static func planet(for theme: BrowserSpaceTheme?) -> BrowserSpacePlanet? {
         guard let index = BrandPalette.spaceGradients.firstIndex(where: { "brand." + $0.id == theme?.presetID }) else { return nil }
         return BrowserSpacePlanet.selectable[index]

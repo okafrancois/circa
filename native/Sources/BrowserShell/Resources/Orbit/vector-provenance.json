@@ -1,6 +1,6 @@
 {
-  "identity": "Space to think",
+  "identity": "Circa · Baie",
   "markSource": "native/Sources/BrowserShell/Resources/Orbit/sign-color.svg",
-  "pdfRenderer": "Cairo SVG vector export",
-  "wordmark": "Outlined Bricolage Grotesque 800; -4.5% tracking"
+  "pdfRenderer": "CairoSVG vector export",
+  "wordmark": "Original Circa lettering, vector paths with round caps, graphite on light surfaces."
 }

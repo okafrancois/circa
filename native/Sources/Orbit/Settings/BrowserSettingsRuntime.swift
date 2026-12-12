@@ -222,6 +222,8 @@ final class BrowserWindowSettings {
 
     func renderIcons<Engine: BrowserEngine>(in owner: BrowserWindowController<Engine>) {
         if let id = owner.sidebar.page.spaceID {
+            let space = owner.session.catalog?.spaces.first { $0.id == id }
+            owner.sidebar.page.usesDefaultMark = space.map(owner.sidebar.usesDefaultMark) ?? false
             owner.sidebar.page.iconSelection = runtime.document.displayedSpaceIcon(id)
         }
         for button in owner.sidebar.footer.spaceButtons {

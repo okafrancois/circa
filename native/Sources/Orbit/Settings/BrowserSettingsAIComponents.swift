@@ -16,11 +16,11 @@ enum BrowserSettingsAIStyle {
     static let ready = Color(nsColor: BrandPalette.rgb(0x28C840))
     static let warning = Color(nsColor: BrandPalette.rgb(0xFF9F0A))
     static let full = Color(nsColor: BrandPalette.rgb(0xFF3B30))
-    static let tertiary = Color(nsColor: BrandPalette.rgb(0x777B9C))
-    static let switchOff = Color(nsColor: BrandPalette.rgb(0xCFDCFA))
-    static let track = Color(nsColor: BrandPalette.rgb(0xCFDCFA))
-    static let meterInk = Color(nsColor: BrandPalette.rgb(0x1B2057))
-    static let fill = Color(nsColor: BrandPalette.rgb(0xFFFDF7))
+    static let tertiary = Color(nsColor: .tertiaryLabelColor)
+    static let switchOff = Color(nsColor: .quaternaryLabelColor)
+    static let track = Color(nsColor: .quaternaryLabelColor)
+    static let meterInk = Color(nsColor: .labelColor)
+    static let fill = Color(nsColor: .controlBackgroundColor)
     static let tileBorder = Color.primary.opacity(0.09)
 
 
@@ -292,7 +292,7 @@ struct BrowserSettingsAISwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
             ZStack(alignment: .leading) {
-                Capsule().fill(configuration.isOn ? Color(nsColor: BrandPalette.rgb(0x2F4FE3)) : BrowserSettingsAIStyle.switchOff)
+                Capsule().fill(configuration.isOn ? Color(nsColor: .controlAccentColor) : BrowserSettingsAIStyle.switchOff)
                     .animation(OrbitMotionPreferences.prefersReducedMotion ? nil : .timingCurve(0.25, 0.1, 0.25, 1, duration: 0.2), value: configuration.isOn)
                 Circle().fill(.white).frame(width: 16, height: 16)
                     .shadow(color: .black.opacity(0.25), radius: 2, y: 1)

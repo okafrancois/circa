@@ -3,11 +3,20 @@ import QuartzCore
 import BrowserCore
 import BrowserShell
 
-/// Holds the first-run surface until its offline preparation can hand control to the engine.
+/// Resumes setup that requires exclusive access before the browser engine starts.
 @MainActor
 enum OrbitOnboardingStartup {
     private static let quitDelegate = OrbitOnboardingQuitDelegate()
     static var cover: OrbitOnboardingWindowController?
+
+    /// Going back to the welcome in an older setup could leave a draft with choices.
+    /// Both startup paths must agree so that the short welcome never replaces that draft.
+    static func usesDirectWelcome(step: BrowserOnboardingRecord.Step, record: BrowserOnboardingRecord?) -> Bool {
+        guard step == .welcome else { return false }
+        guard let record else { return true }
+        return record.importChoice == nil && record.syncChoice == nil && record.defaultBrowserChoice == nil
+            && record.selectedProfiles == nil && record.favourites == nil && record.importApplied != true
+    }
 
     static func shouldRun(configuration: OrbitProductConfiguration, engineRootHadData: Bool) -> Bool {
         guard OrbitApplication.onboardingAdmitted(bundleIdentifier: Bundle.main.bundleIdentifier, arguments: CommandLine.arguments,
@@ -15,7 +24,11 @@ enum OrbitOnboardingStartup {
         do {
             let record = try BrowserOnboardingFiles.load(dataDirectory: configuration.dataRoot)
             let fresh = BrowserOnboardingEligibility.isFresh(sessionFile: configuration.sessionFile, engineRootHadData: engineRootHadData)
-            if case let .show(step, _) = BrowserOnboardingDecision.decide(admitted: true, record: record, fresh: fresh) { return step != .finish || record?.importApplied == true }
+            if case let .show(step, _) = BrowserOnboardingDecision.decide(admitted: true, record: record, fresh: fresh) {
+                // A clean welcome can share the running browser's startup. Only interrupted
+                // configuration needs the offline importer and its separate run loop.
+                return !usesDirectWelcome(step: step, record: record) && (step != .finish || record?.importApplied == true)
+            }
         } catch { return false }
         return false
     }
@@ -26,7 +39,8 @@ enum OrbitOnboardingStartup {
         guard admitted else { return }
         let record = try BrowserOnboardingFiles.load(dataDirectory: configuration.dataRoot)
         let fresh = BrowserOnboardingEligibility.isFresh(sessionFile: configuration.sessionFile, engineRootHadData: engineRootHadData)
-        guard case let .show(step, _) = BrowserOnboardingDecision.decide(admitted: admitted, record: record, fresh: fresh), step != .finish else { return }
+        guard case let .show(step, _) = BrowserOnboardingDecision.decide(admitted: admitted, record: record, fresh: fresh),
+              !usesDirectWelcome(step: step, record: record), step != .finish else { return }
         _ = (NSClassFromString("ACRApplication") as? NSApplication.Type)?.shared
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.delegate = quitDelegate
@@ -123,7 +137,6 @@ enum OrbitOnboardingStartup {
                 let controller = OrbitOnboardingWindowController(flow: flow, services: services, themeTarget: themeTarget)
                 cover = controller
                 controller.present()
-                OrbitOnboardingProof.start(controller, configuration: configuration, icons: icons, profileID: space.profileID)
             } catch { failure = error; ready = true }
         }
         while !ready {

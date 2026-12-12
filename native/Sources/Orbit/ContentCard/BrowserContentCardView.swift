@@ -102,6 +102,14 @@ final class BrowserContentCardView: NSView {
     private let emptyTitle = NSTextField(labelWithString: OrbitShellText.emptySpaceTitle)
     private let emptyDetail = NSTextField(labelWithString: OrbitShellText.emptySpaceDetail)
     private let emptyState = NSStackView()
+    // The open search field already explains how to start a tab.
+    var presentingNewTab = false {
+        didSet {
+            guard presentingNewTab != oldValue else { return }
+            emptyState.isHidden = presentingNewTab
+            refreshCaptureShield()
+        }
+    }
     private let emptyStart = OrbitNativePrintButton(frame: .zero)
     var onPrivateStart: (() -> Void)?
     private let emptyArtwork = NSImageView()
@@ -513,9 +521,12 @@ final class BrowserContentCardView: NSView {
 
     private func refreshCaptureShield() {
         splitBackdrop.isHidden = !isPresentingSplit
-        captureShield.layer?.backgroundColor = presentedView === emptyState && emptyStateIsPrivate ? BrandPalette.ink.cgColor : isPresentingSplit ? NSColor.clear.cgColor
-            : (presentedView === emptyState ? OrbitTokens.Color.Surface.contentEmptyPage : OrbitTokens.Color.Surface.preview)
-                .resolvedCGColor(for: effectiveAppearance)
+        let surface: NSColor
+        if isPresentingSplit { surface = .clear }
+        else if presentedView !== emptyState { surface = OrbitTokens.Color.Surface.preview }
+        else if emptyStateIsPrivate { surface = BrandPalette.ink }
+        else { surface = presentingNewTab ? OrbitTokens.Color.Surface.newTabPage : OrbitTokens.Color.Surface.contentEmptyPage }
+        captureShield.layer?.backgroundColor = surface.resolvedCGColor(for: effectiveAppearance)
     }
 }
 

@@ -8,7 +8,7 @@ import SwiftUI
 /// CMD deliberately leaves standard shortcuts to auxiliary key windows. Handle native Close
 /// here, before the browser menu's Archive Tab equivalent, without a second event monitor.
 @MainActor
-final class BrowserSettingsWindow: OrbitDaylightWindow {
+final class BrowserSettingsWindow: NSWindow {
     weak var search: BrowserSettingsSearch?
     override func sendEvent(_ event: NSEvent) {
         if attachedSheet == nil, [.leftMouseDown, .keyDown].contains(event.type), search?.targetID != nil {
@@ -64,7 +64,7 @@ final class BrowserSettingsWindowController<Engine: BrowserEngine>: NSWindowCont
     private func chooseDownloadFolder() {
         guard let window, window.attachedSheet == nil else { return }
         let panel = NSOpenPanel()
-        panel.appearance = NSAppearance(named: .aqua)
+        panel.appearance = window.appearance
         panel.title = uiText("Save downloads to")
         panel.prompt = uiText("Choose")
         panel.canChooseFiles = false
@@ -93,7 +93,7 @@ final class BrowserSettingsWindowController<Engine: BrowserEngine>: NSWindowCont
         window.toolbarStyle = .preference
         window.titlebarSeparatorStyle = .none
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = OrbitSettingsStyle.toolbarColor
+        window.backgroundColor = OrbitSettingsStyle.windowColor
         window.isOpaque = true
         window.isMovableByWindowBackground = false
         window.contentViewController = NSHostingController(rootView: BrowserSettingsView(model: model, runtime: model.runtime).environment(\.settingsSearch, model.search))
@@ -127,11 +127,6 @@ final class BrowserSettingsWindowController<Engine: BrowserEngine>: NSWindowCont
             }
         }
         applySection(model.settingsSection ?? .general)
-        if let frame = window.contentView?.superview {
-            frame.wantsLayer = true
-            frame.layer?.borderWidth = 2; frame.layer?.borderColor = BrandPalette.ink.cgColor
-            frame.layer?.cornerRadius = 13
-        }
         window.center()
         model.presentThemeEditor = { [weak self] spaceID in self?.openThemeEditor(for: spaceID) }
     }
@@ -461,14 +456,12 @@ struct BrowserSettingsView<Engine: BrowserEngine>: View {
                         deletionProfileName = ""
                         deletingProfile = profile
                     }.disabled(!model.acceptsActions)
-                } else if model.settingsSection == .about {
-                    ScrollView { OrbitSecondaryAbout().padding(24) }
                 } else if let profile = model.selectedProfileID {
                     BrowserSettingsSearchScroll {
                       VStack(alignment: .leading, spacing: 16) {
                         if model.settingsSection != .spaces {
                           HStack {
-                            Text((model.settingsSection ?? .general).title).font(Font(BrandTextStyle.title.font(size: 25))).kerning(BrandTextStyle.title.tracking(size: 25))
+                            Text((model.settingsSection ?? .general).title).font(.system(size: 25, weight: .semibold))
                             Spacer()
                             SettingsPopupPicker(text("selectedProfile", "Profile"), selectedTitle: model.catalog.profiles.first(where: { $0.id == profile })?.name ?? "", selection: Binding(get: { profile }, set: { model.selectProfile($0) })) {
                                 ForEach(model.catalog.profiles, id: \.id) { Text($0.name).tag($0.id) }
@@ -496,9 +489,7 @@ struct BrowserSettingsView<Engine: BrowserEngine>: View {
         .foregroundStyle(OrbitSettingsStyle.foreground)
         .toggleStyle(SettingsSwitchStyle())
         .settingsPopupChrome()
-        .tint(Color(nsColor: BrandPalette.cobalt))
         .background(OrbitSettingsStyle.background)
-        .overlay(OrbitPaperGrainSurface().allowsHitTesting(false))
         .environment(\.settingsSearch, search)
         .task { await model.reload() }
         .sheet(isPresented: Binding(get: { deletingProfile != nil }, set: { if !$0 { deletingProfile = nil } })) {
@@ -577,7 +568,7 @@ struct BrowserSettingsView<Engine: BrowserEngine>: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 7).padding(.vertical, 6)
-                    .background(model.settingsSection == section ? Color(nsColor: BrandPalette.paper) : .clear,
+                    .background(model.settingsSection == section ? Color(nsColor: OrbitSettingsStyle.selectionColor) : .clear,
                                 in: RoundedRectangle(cornerRadius: 8))
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain)
@@ -588,7 +579,8 @@ struct BrowserSettingsView<Engine: BrowserEngine>: View {
         }
         .padding(.horizontal, 8).padding(.top, 11).padding(.bottom, 11)
         .frame(width: 186).frame(maxHeight: .infinity)
-        .background(Color(nsColor: BrandPalette.rgb(0xDCE3FB)))
+        .background(OrbitSettingsStyle.background)
+        .overlay(alignment: .trailing) { Divider() }
     }
 
     private func navigationIcon(_ section: BrowserSettingsSection) -> some View {
@@ -668,7 +660,7 @@ struct BrowserSettingsView<Engine: BrowserEngine>: View {
                     SettingsCard {
                         SettingsDetailRow(title: uiText("Delete this Space")) {
                             Button(uiText("Delete…")) { deletionSpaceName = ""; deletingSpace = space }
-                                .buttonStyle(OrbitPrintButtonStyle())
+                                .buttonStyle(.bordered)
                                 .disabled(model.catalog.spaces.count < 2 || runtime.isUnavailable)
                                 .accessibilityIdentifier("settings-delete-space").settingsSearchItem(uiText("Delete this Space"), section: .spaces, id: "settings-delete-space")
                         }

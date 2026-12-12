@@ -165,7 +165,7 @@ struct BrowserSettingsSpaceIconChoices: View {
             ForEach(BrowserSpacePlanet.selectable, id: \.self) { planet in
                 Button { save(.planet(planet)) } label: {
                     BrowserSettingsIconPreview(choice: .planet(planet)).frame(width: 24, height: 24).padding(4)
-                        .overlay(Circle().strokeBorder(choice == .planet(planet) ? Color(nsColor: BrandPalette.ink) : .clear, lineWidth: 1.5))
+                        .overlay(Circle().strokeBorder(choice == .planet(planet) ? OrbitSettingsStyle.foreground : .clear, lineWidth: 1.5))
                 }.buttonStyle(.plain).help(SpaceIconImages.planetName(planet))
                     .accessibilityLabel(SpaceIconImages.planetName(planet))
                     .accessibilityIdentifier("settings-space-planet-" + planet.rawValue)

@@ -1,7 +1,7 @@
 import AppKit
 
 /// Light/dark resolution for Orbit windows. A Space theme's sun/moon/automatic mode decides the
-/// window appearance (); automatic follows the system.
+/// window appearance. Automatic follows the system.
 @MainActor
 enum OrbitAppearance {
     /// `--appearance light|dark` forces Space windows, so visible validation can cover both
@@ -49,7 +49,7 @@ extension NSColor {
         NSColor(cgColor: resolvedCGColor(for: appearance))?.usingColorSpace(.sRGB) ?? self
     }
 }
-/// Daylight-only settings and onboarding windows cannot inherit a dark system appearance. Web content retains its engine's
+/// Daylight-only legacy onboarding windows cannot inherit a dark system appearance. Web content retains its engine's
 /// system preference; this deliberately does not set NSApplication.appearance.
 @MainActor
 class OrbitDaylightWindow: NSWindow {

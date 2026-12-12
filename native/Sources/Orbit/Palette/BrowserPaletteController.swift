@@ -159,6 +159,8 @@ final class BrowserPaletteController<Engine: BrowserEngine> {
         generation = UUID()
         let ticket = presentation
         siteSearch = nil
+        view.isNewTab = requestedMode == .newTab
+        owner.contentCard.presentingNewTab = view.isNewTab && !owner.isPrivateWindow
         view.anchor = anchor
         view.setSiteSearch(nil, animated: false)
         mode = requestedMode
@@ -415,6 +417,11 @@ final class BrowserPaletteController<Engine: BrowserEngine> {
         } else if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let help = availableActions.first { $0.action == .command(.essentialKeyboardShortcuts) }
             results = BrowserPaletteRanking.emptyResults(candidates: candidates, help: help)
+            if mode == .newTab, !owner.isPrivateWindow, owner.session.snapshot?.tabs.isEmpty == true, candidates.isEmpty {
+                // A new profile has no real tabs to suggest. Offer only registered actions.
+                let starters: [BrowserCommandID] = [.newWindow, .newIncognitoWindow, .manageExtensions]
+                results = starters.compactMap { id in availableActions.first { $0.action == .command(id) } } + results
+            }
         } else {
             results = BrowserPaletteRanking.results(query: draft, mode: mode, resolver: owner.addressResolver,
                 candidates: opensEmptyAddress ? candidates.filter { $0.url?.absoluteString != "about:blank" } : candidates,
@@ -744,6 +751,7 @@ final class BrowserPaletteController<Engine: BrowserEngine> {
         view.answerView = nil
         view.scroll.isHidden = false
         let wasPresented = isPresented
+        owner?.contentCard.presentingNewTab = false
         view.isHidden = true
         siteSearch = nil
         view.setSiteSearch(nil, animated: false)

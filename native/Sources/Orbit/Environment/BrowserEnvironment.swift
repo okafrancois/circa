@@ -512,6 +512,11 @@ final class BrowserEnvironment<Engine: BrowserEngine> {
         controller.sidebar.resolveSpaceIcon = { [weak settings] id in
             settings?.document.displayedSpaceIcon(id) ?? .none
         }
+        controller.sidebar.usesDefaultMark = { [weak settings] space in
+            guard let settings, !settings.document.usesDotsForSpaceIcons,
+                  settings.document.spaces[space.id] == nil else { return false }
+            return space.theme?.presetID == OrbitOnboardingFirstSpace.neutral.presetID
+        }
         controller.favorites.icons.store = favoriteIcons
         controller.favorites.icons.memoryCache = sidebarIconMemory
         controller.sidebarIcons.store = favoriteIcons

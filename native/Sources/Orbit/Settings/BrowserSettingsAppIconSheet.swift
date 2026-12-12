@@ -24,7 +24,7 @@ final class BrowserSettingsAppIconRow: NSView {
         artwork.image = icon.preview; artwork.imageScaling = .scaleProportionallyUpOrDown
         artwork.setAccessibilityElement(false)
         nameLabel.font = BrandFonts.ui(13, weight: .semibold)
-        currentLabel.font = BrandFonts.mono(10); currentLabel.textColor = .controlAccentColor
+        currentLabel.font = NSFont.systemFont(ofSize: 10, weight: .medium); currentLabel.textColor = .controlAccentColor
         currentLabel.isHidden = icon != current
         detailLabel.font = BrandFonts.ui(12); detailLabel.textColor = .secondaryLabelColor
         detailLabel.maximumNumberOfLines = 1; detailLabel.lineBreakMode = .byTruncatingTail
@@ -64,7 +64,7 @@ final class BrowserSettingsAppIconSheet: NSWindowController {
 
     init(icons: OrbitAppIconController) {
         self.icons = icons; selection = icons.current
-        let window = OrbitDaylightWindow(contentRect: NSRect(origin: .zero, size: Self.size),
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
                               styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
         window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true
         window.backgroundColor = OrbitSettingsStyle.windowColor
@@ -81,8 +81,9 @@ final class BrowserSettingsAppIconSheet: NSWindowController {
         root.addSubview(title); root.addSubview(subtitle)
         let scroll = NSScrollView(frame: NSRect(x: 22, y: 62, width: 516, height: 352))
         scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
-        let list = AppIconListView(frame: NSRect(x: 0, y: 0, width: 516, height: 490))
-        for (index, icon) in OrbitAppIcon.allCases.enumerated() {
+        let choices = OrbitAppIcon.choices(current: icons.current)
+        let list = AppIconListView(frame: NSRect(x: 0, y: 0, width: 516, height: CGFloat(choices.count) * 70))
+        for (index, icon) in choices.enumerated() {
             let row = BrowserSettingsAppIconRow(icon: icon, current: icons.current)
             row.frame.origin.y = CGFloat(index) * 70
             row.onSelect = { [weak self] in self?.select(icon) }

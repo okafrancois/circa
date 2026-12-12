@@ -115,7 +115,7 @@ struct BrowserSettingsGradientPicker<Engine: BrowserEngine>: View {
                 Button { select(gradient) } label: {
                     Circle().fill(Color(nsColor: [BrandPalette.coral, BrandPalette.cobalt, BrandPalette.sun, BrandPalette.violet][index]))
                         .frame(width: 20, height: 20).padding(3)
-                        .overlay(Circle().strokeBorder(space.theme?.presetID == "brand." + gradient.id ? Color(nsColor: BrandPalette.ink) : .clear, lineWidth: 2))
+                        .overlay(Circle().strokeBorder(space.theme?.presetID == "brand." + gradient.id ? OrbitSettingsStyle.foreground : .clear, lineWidth: 2))
                 }.buttonStyle(.plain).accessibilityLabel(uiText(gradient.name))
             }
             Button { model.presentThemeEditor?(space.id) } label: {
@@ -130,7 +130,7 @@ struct SettingsSwitchStyle: ToggleStyle {
         HStack(spacing: 12) {
             configuration.label
             Spacer(minLength: 12)
-            Toggle(isOn: configuration.$isOn) { EmptyView() }.labelsHidden().toggleStyle(SettingsSwitchControlStyle()).controlSize(.small)
+            Toggle(isOn: configuration.$isOn) { EmptyView() }.labelsHidden().toggleStyle(.switch).controlSize(.small)
         }.frame(maxWidth: .infinity)
     }
 }
@@ -175,14 +175,14 @@ struct BrowserSettingsIconGrid: View {
         VStack(alignment: .leading, spacing: 10) {
             SettingsGroupLabel(title: uiText("App Icon"))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
-                ForEach(OrbitAppIcon.allCases) { icon in
+                ForEach(OrbitAppIcon.choices(current: icons.current)) { icon in
                     Button { _ = icons.apply(icon) } label: {
                         VStack(spacing: 3) {
                             if let image = icon.preview {
                                 Image(nsImage: image).resizable().scaledToFit().aspectRatio(1, contentMode: .fit)
                                     .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(
-                                        icons.current == icon || (icons.current == .paper && icon == .stage)
-                                        ? Color(nsColor: BrandPalette.ink) : .clear, lineWidth: 2))
+                                        icons.current == icon
+                                        ? OrbitSettingsStyle.foreground : .clear, lineWidth: 2))
                             }
                             Text(icon.name).font(Font(BrandFonts.ui(8.5, weight: .medium))).opacity(0.8)
                         }.padding(3)
@@ -197,55 +197,18 @@ struct BrowserSettingsIconGrid: View {
     }
 }
 
-/// Coloured printed navigation marks share the pane's heading artwork.
 struct SettingsPaneIcon: View {
     let section: BrowserSettingsSection
     var body: some View {
-        if let url = BrowserText.secondaryBrandResource("settings-nav-" + section.rawValue, extension: "png"),
-           let image = NSImage(contentsOf: url) {
-            Image(nsImage: image).resizable().scaledToFit().accessibilityHidden(true)
-        }
-    }
-}
-
-struct OrbitPrintButtonStyle: ButtonStyle {
-    var primary = false
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(Font(BrandFonts.ui(12, weight: .semibold)))
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .foregroundStyle(Color(nsColor: primary ? BrandPalette.pageWhite : BrandPalette.ink))
-            .background(primary ? Color(nsColor: BrandPalette.coral) : Color(nsColor: BrandPalette.paper), in: RoundedRectangle(cornerRadius: 7))
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color(nsColor: BrandPalette.ink), lineWidth: 1.5))
-            .compositingGroup()
-            .shadow(color: Color(nsColor: BrandPalette.ink), radius: 0, x: 0, y: configuration.isPressed ? 0 : 2)
-            .offset(y: configuration.isPressed ? 2 : 0)
-    }
-}
-
-/// Painted track with native Toggle binding, focus, disabled state and accessibility semantics.
-struct SettingsSwitchControlStyle: ToggleStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn.toggle() } label: {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color(nsColor: configuration.isOn ? BrandPalette.cobalt : BrandPalette.ink.withAlphaComponent(0.18)))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(
-                    Color(nsColor: BrandPalette.ink.withAlphaComponent(configuration.isOn ? 1 : 0.13)), lineWidth: 1.5))
-                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle().fill(Color(nsColor: BrandPalette.paper)).frame(width: 15, height: 15).padding(2)
-                }.frame(width: 32, height: 19)
-        }.buttonStyle(.plain).opacity(isEnabled ? 1 : 0.45)
-            .accessibilityRepresentation {
-                Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
-            }
+        Image(systemName: section.symbol).resizable().scaledToFit().accessibilityHidden(true)
     }
 }
 
 struct SettingsGroupLabel: View {
     let title: String
     var body: some View {
-        Text(title.uppercased()).font(Font(BrandFonts.mono(9.5))).tracking(1.14)
-            .foregroundStyle(Color(nsColor: BrandPalette.cobalt.withAlphaComponent(0.6)))
+        Text(title).font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.secondary)
             .padding(.horizontal, 2).padding(.top, 4)
     }
 }

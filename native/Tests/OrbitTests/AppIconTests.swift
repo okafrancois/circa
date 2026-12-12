@@ -12,14 +12,18 @@ struct AppIconTests {
         return (UserDefaults(suiteName: name)!, name)
     }
 
-    @Test("Catalogue ships six selectable icons and a compatible legacy alias")
+    @Test("Day and Night are offered by default and classic icon preferences still resolve")
     func catalogue() throws {
         #expect(OrbitAppIcon.defaultIcon == .stage)
-        #expect(OrbitAppIcon.allCases.map(\.id) == ["stage", "frost", "sunset", "riso", "afterglow", "ink"])
+        #expect(OrbitAppIcon.choices(current: .stage) == [.stage, .ink])
+        #expect(OrbitAppIcon.choices(current: .ink) == [.stage, .ink])
+        for icon in [OrbitAppIcon.paper, .frost, .sunset, .riso, .afterglow] {
+            #expect(OrbitAppIcon.choices(current: icon) == [.stage, .ink, icon])
+        }
         #expect(OrbitAppIcon.stage.name == "Day")
         let directory = try #require(OrbitAppIcon.stage.iconURL).deletingLastPathComponent()
         let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        #expect(Set(files) == Set((OrbitAppIcon.allCases + [.paper]).flatMap { [$0.id + ".icns", $0.id + ".png"] }))
+        #expect(Set(files) == Set(OrbitAppIcon.allCases.flatMap { [$0.id + ".icns", $0.id + ".png"] }))
         for icon in OrbitAppIcon.allCases {
             let image = try #require(icon.image)
             let sizes = Set(image.representations.map(\.pixelsWide))
@@ -46,6 +50,10 @@ struct AppIconTests {
         })
         #expect(relaunched.current == .paper)
         relaunched.reapplyAtLaunch()
+        let sheet = BrowserSettingsAppIconSheet(icons: relaunched)
+        defer { sheet.window?.close() }
+        #expect(sheet.rows.map(\.icon) == [.stage, .ink, .paper])
+        #expect(sheet.rows.last?.radio.state == .on)
         #expect(dockCalls == 2 && finderCalls == 2 && relaunched.finderIconApplied == true)
     }
 
@@ -77,23 +85,23 @@ struct AppIconTests {
         let icons = OrbitAppIconController(defaults: defaults, setDockIcon: { _ in calls += 1 }, setBundleIcon: { _ in true })
         let sheet = BrowserSettingsAppIconSheet(icons: icons)
         defer { sheet.window?.close() }
-        #expect(sheet.rows.count == 6 && !sheet.useButton.isEnabled && !sheet.restoreButton.isEnabled)
+        #expect(sheet.rows.count == 2 && !sheet.useButton.isEnabled && !sheet.restoreButton.isEnabled)
         for row in sheet.rows {
             #expect(row.radio.accessibilityLabel() == row.icon.name)
             #expect(row.artwork.image != nil && row.nameLabel.stringValue == row.icon.name)
             #expect(row.detailLabel.stringValue == row.icon.description && row.detailLabel.maximumNumberOfLines == 1)
             #expect(row.currentLabel.isHidden == (row.icon != .stage))
         }
-        sheet.select(.riso)
+        sheet.select(.ink)
         #expect(sheet.useButton.isEnabled && sheet.restoreButton.isEnabled)
-        #expect(sheet.rows.filter { $0.radio.state == .on }.map(\.icon) == [.riso])
+        #expect(sheet.rows.filter { $0.radio.state == .on }.map(\.icon) == [.ink])
         sheet.cancelSheet()
         #expect(icons.current == .stage && calls == 0)
         sheet.useIcon()
-        #expect(icons.current == .riso && calls == 1)
+        #expect(icons.current == .ink && calls == 1)
         let reopened = BrowserSettingsAppIconSheet(icons: icons)
         defer { reopened.window?.close() }
-        #expect(reopened.rows.first { $0.icon == .riso }?.currentLabel.isHidden == false)
+        #expect(reopened.rows.first { $0.icon == .ink }?.currentLabel.isHidden == false)
         reopened.restoreDefault()
         #expect(icons.current == .stage && calls == 2)
     }
@@ -121,7 +129,7 @@ struct AppIconTests {
         #expect(resolver.contains("OrbitDockTilePreferenceKey = @\"\(OrbitAppIconController.preferenceKey)\";"))
         #expect(resolver.contains("OrbitDockTileChangeNotificationSuffix = @\"\(OrbitAppIconController.changeNotificationSuffix)\";"))
         // Every icon the app can store except the default, which the bundle's own icon shows.
-        let custom = Set(OrbitAppIcon.allCases + [.paper]).subtracting([.defaultIcon]).map(\.rawValue)
+        let custom = Set(OrbitAppIcon.allCases).subtracting([.defaultIcon]).map(\.rawValue)
         let line = try #require(resolver.split(separator: "\n").first { $0.contains("return @[") })
         let listed = line.split(separator: "\"").enumerated().filter { $0.offset % 2 == 1 }.map { String($0.element) }
         #expect(Set(listed) == Set(custom) && listed.count == custom.count)

@@ -531,7 +531,7 @@
 "Search Engine" = "Moteur de recherche";
 "Search History" = "Rechercher dans l’historique";
 "Search or Enter URL" = "Rechercher ou saisir une URL";
-"Search or Enter URL…" = "Rechercher ou saisir une URL…";
+"Search or Enter URL…" = "Rechercher ou saisir une adresse";
 "Search with %@" = "Rechercher avec %@";
 "Searching…" = "Recherche…";
 "Secure connection (HTTPS)" = "Connexion sécurisée (HTTPS)";
@@ -1465,6 +1465,7 @@
 "API key" = "Clé API";
 "5 hours" = "5 heures";
 "Week" = "Semaine";
+"Classic" = "Classique";
 "Day" = "Jour";
 "Month" = "Mois";
 "%ld hours" = "%ld heures";
@@ -1613,7 +1614,7 @@
 "Soleil" = "Soleil";
 "Aurore" = "Aurore";
 
-"Nothing in orbit yet." = "Rien en orbite pour le moment.";
+"No tabs in this Space." = "Aucun onglet dans cet espace.";
 
 "Planets & Emoji" = "Planètes et emoji";
 

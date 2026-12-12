@@ -273,6 +273,40 @@ struct NativeSpaceThemeWindowTests {
         #expect(rename < theme)
     }
 
+    @Test("The neutral first Space can be recolored and reopened without changing its icon or other Spaces")
+    func customizeFirstSpace() async throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let environment = PreviewEnvironment()
+        let (first, profile) = try await environment.initialContext.value
+        let neutral = OrbitOnboardingFirstSpace.neutral
+        try await environment.store.setSpaceTheme(neutral, for: first, profileID: profile)
+        let second = try await environment.store.createSpace(name: "Other", profileID: profile)
+        let original = try await environment.store.spaceTheme(second)
+        try await environment.settings.store.updateSpace(first) { $0.iconSelection = .grapheme("🌿") }
+        await environment.settings.refresh()
+        let window = try await environment.makeWindow(id: UUID(), spaceID: first, opensInitialTab: false)
+        defer { window.window?.close() }
+        await window.session.waitForPendingCommands()
+        window.openThemeEditor(for: first, animated: false)
+        let editor = try #require(window.themeEditor)
+        #expect(editor.draft == neutral)
+        editor.view.field.onPick?(CGPoint(x: 0.6, y: 0.25))
+        editor.view.grainDial.onChange?(0.4)
+        let picked = editor.draft
+        #expect(picked.colors.count == 1 && picked.noise == 0.4)
+        #expect(window.windowShell.theme == OrbitSpaceThemes.rendered(picked))
+        await editor.finishEditing()
+        #expect(try await environment.store.spaceTheme(first) == picked)
+        #expect(try await environment.store.spaceTheme(second) == original)
+        #expect(environment.settings.document.displayedSpaceIcon(first) == .grapheme("🌿"))
+        window.session.refreshCatalog()
+        await window.session.waitForPendingCommands()
+        window.openThemeEditor(for: first, animated: false)
+        let reopened = try #require(window.themeEditor)
+        #expect(reopened.draft == picked)
+        await reopened.finishEditing()
+    }
+
     @Test("Editor geometry, live preview on every window, throttled store writes and one undo step")
     func editorSession() async throws {
         NSApplication.shared.setActivationPolicy(.prohibited)

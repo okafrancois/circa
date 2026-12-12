@@ -6,14 +6,12 @@ import SwiftUI
 
 enum OrbitSettingsStyle {
     static let destructiveColor = NSColor.systemRed
-    static let foreground = Color(nsColor: BrandPalette.ink)
-    static let background = Color(nsColor: BrandPalette.paper)
-    static let panel = Color(nsColor: BrandPalette.pageWhite)
-    static let border = Color(nsColor: BrandPalette.ink.withAlphaComponent(0.13))
-    static let windowColor = BrandPalette.paper
-    static let toolbarColor = BrandPalette.paper
-    static let selectionColor = BrandPalette.ink.withAlphaComponent(0.07)
-
+    static let foreground = Color(nsColor: .labelColor)
+    static let background = Color(nsColor: .windowBackgroundColor)
+    static let panel = Color(nsColor: .controlBackgroundColor)
+    static let border = Color(nsColor: .separatorColor)
+    static let windowColor = NSColor.windowBackgroundColor
+    static let selectionColor = NSColor.labelColor.withAlphaComponent(0.07)
 }
 
 @MainActor
@@ -38,7 +36,7 @@ struct BrowserOrbitSettingsPanes<Engine: BrowserEngine>: View {
                         if let section = model.settingsSection, section != .general {
                             SettingsPaneIcon(section: section).frame(width: 22, height: 22)
                         }
-                        Text((model.settingsSection ?? .general).title).font(Font(BrandTextStyle.title.font(size: model.settingsSection == .general ? 25 : 21))).kerning(BrandTextStyle.title.tracking(size: model.settingsSection == .general ? 25 : 21))
+                        Text((model.settingsSection ?? .general).title).font(.system(size: model.settingsSection == .general ? 25 : 21, weight: .semibold))
                     }.padding(.bottom, 6)
                 }
                 switch model.settingsSection ?? .general {
@@ -268,7 +266,7 @@ struct BrowserOrbitSettingsPanes<Engine: BrowserEngine>: View {
                    let entry = model.catalog.profiles.first(where: { $0.id == profile }) {
                     HStack(spacing: 10) {
                         BrowserSettingsThemeSwatch(theme: profileTheme(profile)).scaleEffect(1.65).frame(width: 30, height: 30)
-                        Text(entry.name).font(Font(BrandTextStyle.title.font(size: 25))).kerning(BrandTextStyle.title.tracking(size: 25))
+                        Text(entry.name).font(.system(size: 25, weight: .semibold))
                         Spacer()
                         Button(uiText("Rename")) { renamingProfile = entry }.accessibilityIdentifier("settings-rename-profile").settingsSearchItem(uiText("Rename"), section: .profiles, id: "settings-rename-profile")
                     }
@@ -361,7 +359,7 @@ struct BrowserOrbitSettingsPanes<Engine: BrowserEngine>: View {
             HStack(spacing: 15) {
                 OrbitIcon.view(sfName: "macwindow.on.rectangle", pointSize: 38, weight: .ultraLight).font(.system(size: 38, weight: .ultraLight)).foregroundStyle(OrbitSettingsStyle.foreground)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(uiText("Little Circa")).font(Font(BrandTextStyle.title.font(size: 25))).kerning(BrandTextStyle.title.tracking(size: 25))
+                    Text(uiText("Little Circa")).font(.system(size: 25, weight: .semibold))
                     Text(uiText("A smaller, simpler window for quick lookups and links from other apps."))
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -612,7 +610,7 @@ struct BrowserOrbitSettingsPanes<Engine: BrowserEngine>: View {
         settingRow(title, icon: icon, subtitle: subtitle) {
             Toggle(uiText(title), isOn: Binding(get: { value }, set: { next in
                 model.perform { try await save(next) }
-            })).labelsHidden().toggleStyle(SettingsSwitchControlStyle()).controlSize(.small).accessibilityIdentifier(identifier)
+            })).labelsHidden().toggleStyle(.switch).controlSize(.small).accessibilityIdentifier(identifier)
         }
     }
     private func open(_ page: BrowserSettingsPage, profile: ProfileID) {
@@ -626,7 +624,7 @@ private struct BrowserNightlyUpdateToggle: View {
     var body: some View {
         Toggle(uiText("Receive nightly builds"), isOn: Binding(get: { updater.receivesNightlyBuilds },
             set: { updater.setReceivesNightlyBuilds($0) }))
-            .labelsHidden().toggleStyle(SettingsSwitchControlStyle()).controlSize(.small)
+            .labelsHidden().toggleStyle(.switch).controlSize(.small)
             .accessibilityIdentifier("settings-nightly-updates")
     }
 }
@@ -637,7 +635,7 @@ private struct BrowserAutomaticUpdateToggle: View {
     var body: some View {
         Toggle(uiText("Automatically update"), isOn: Binding(get: { updater.automaticallyUpdates },
             set: { updater.setAutomaticallyUpdates($0) }))
-            .labelsHidden().toggleStyle(SettingsSwitchControlStyle()).controlSize(.small)
+            .labelsHidden().toggleStyle(.switch).controlSize(.small)
             .accessibilityIdentifier("settings-automatic-updates")
     }
 }
@@ -658,7 +656,7 @@ private struct BrowserSyncSettingsRow: View {
             }
                 Spacer()
                 Toggle(uiText("Sync with iCloud"), isOn: Binding(get: { runtime.enabled }, set: save))
-                    .labelsHidden().toggleStyle(SettingsSwitchControlStyle()).controlSize(.small)
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
                     .disabled(!runtime.canChangeSettings).accessibilityIdentifier("settings-icloud-sync").settingsSearchItem(uiText("Sync with iCloud"), section: .general, id: "settings-sync")
         }
         .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 50).frame(maxWidth: .infinity, alignment: .leading)
@@ -669,7 +667,7 @@ private struct BrowserSyncSettingsRow: View {
                 subtitle: uiText("Saved passwords are end-to-end encrypted in your iCloud account. Turning this off stops password sync on this Mac; passwords already in iCloud stay available to your other devices."))
             Spacer(minLength: 8)
             Toggle(uiText("Sync passwords"), isOn: Binding(get: { runtime.passwordsEnabled }, set: savePasswords))
-                .labelsHidden().toggleStyle(SettingsSwitchControlStyle()).controlSize(.small)
+                .labelsHidden().toggleStyle(.switch).controlSize(.small)
                 .disabled(!runtime.canChangeSettings || !runtime.enabled).accessibilityIdentifier("settings-icloud-sync-passwords")
                 .settingsSearchItem(uiText("Sync passwords"), section: .general, id: "settings-sync-passwords")
         }

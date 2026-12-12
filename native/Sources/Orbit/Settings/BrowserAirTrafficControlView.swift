@@ -21,14 +21,14 @@ struct BrowserAirTrafficControlView<Engine: BrowserEngine>: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 SettingsPaneIcon(section: .links).frame(width: 22, height: 22)
-                Text(uiText("Air Traffic Control")).font(Font(BrandTextStyle.title.font(size: 25))).kerning(-1.125)
+                Text(uiText("Air Traffic Control")).font(.system(size: 25, weight: .semibold))
                 Spacer()
                 if let url = BrowserText.secondaryBrandResource("air-traffic-control", extension: "png"), let image = NSImage(contentsOf: url) {
                     Image(nsImage: image).resizable().scaledToFit().frame(width: 120, height: 60)
                 }
             }
             Text(uiText("Create a route to send links to a Space automatically."))
-                .font(Font(BrandFonts.onboardingBody(13))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
             ScrollView {
                 VStack(spacing: 10) {
@@ -48,7 +48,7 @@ struct BrowserAirTrafficControlView<Engine: BrowserEngine>: View {
                 Button(uiText("New Route"), systemImage: "plus") {
                     editor.add()
                 }.disabled(model.catalog.spaces.isEmpty || editor.routes.contains { !$0.isValid })
-                    .buttonStyle(OrbitPrintButtonStyle(primary: true)).accessibilityIdentifier("routing-new-route")
+                    .buttonStyle(.borderedProminent).accessibilityIdentifier("routing-new-route")
                 Spacer()
                 Text(uiText("Default")).fontWeight(.medium)
                 SettingsPopupPicker(uiText("Default destination"), selectedTitle: defaultDestinationTitle, selection: Binding(get: { runtime.document.linkRouting.defaultDestination }, set: { destination in

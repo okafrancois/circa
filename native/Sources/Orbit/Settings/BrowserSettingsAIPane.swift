@@ -23,7 +23,7 @@ struct BrowserSettingsAIPane<Engine: BrowserEngine>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(uiText("Bring your own AI. Off until you ask.")).font(Font(BrandFonts.onboardingBody(11.5))).foregroundStyle(.secondary).padding(.bottom, 10)
+            Text(uiText("Bring your own AI. Off until you ask.")).font(.system(size: 11.5)).foregroundStyle(.secondary).padding(.bottom, 10)
             card { masterRow }
             if enabled {
                 VStack(alignment: .leading, spacing: 0) {

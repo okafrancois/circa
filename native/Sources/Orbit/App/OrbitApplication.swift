@@ -58,7 +58,7 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
     private var startupTask: Task<Void, Never>?
     private(set) var isStartingUp = false
     private var externalURLStartupComplete = false
-    private var pendingExternalURLs: [URL] = []
+    private(set) var pendingExternalURLs: [URL] = []
     private(set) var isPreparingToQuit = false
     private var didPresentSaveError = false
     private(set) var backgroundPersistenceDiagnostic: String?
@@ -67,7 +67,7 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
     var wantsSiteSessionRelaunch = false
     var pendingBrowserImport: BrowserImportOfflineJob?
     /// First-run onboarding of this launch; main windows are held until it hands off.
-    var onboarding: OrbitOnboardingWindowController?
+    var onboarding: (any OrbitFirstRunController)?
     private var launchRestoredWindowIDs: Set<UUID> = []
     var heldOnboardingWindows: [OrbitWindowController] = []
     var onOnboardingFinished: ((BrowserOnboardingRecord) -> Void)?
@@ -142,7 +142,8 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
             defer { self.inheritedWindowProfiles[id] = nil }
             let spaceID: SpaceID?
             let tearOff = self.tearOffRequests.removeValue(forKey: id)
-            let opensInitialTab = tearOff == nil && self.quickWindowDestinationSpaces[id] == nil && !environment.isPrivate
+            let welcoming = self.onboarding is OrbitWelcomeWindowController
+            let opensInitialTab = !welcoming && tearOff == nil && self.quickWindowDestinationSpaces[id] == nil && !environment.isPrivate
             if let tearOff {
                 spaceID = tearOff.payload.spaceID
             } else if let contextTask = self.inheritedContexts.removeValue(forKey: id) {
@@ -181,9 +182,9 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
             }
             controller.favorites.bind(to: self.commands.registry)
             controller.palette.registry = self.commands.registry
-            if restoringAtLaunch {
+            if restoringAtLaunch || welcoming {
                 await controller.session.waitForPendingCommands()
-                controller.prepareLaunchNewTab()
+                if restoringAtLaunch { controller.prepareLaunchNewTab() }
             }
             controller.sidebar.spaceShortcutLabel = { [weak registry = self.commands.registry] index in
                 guard let registry else { return nil }
@@ -286,7 +287,7 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
                     launchRestoredWindowIDs = Set(ids.map(\.rawValue))
                 }
                 for id in ids { windows.newWindow(id: id.rawValue) }
-            } else if pendingExternalURLs.isEmpty || environment?.settings.document.opensExternalLinksInQuickWindow != true {
+            } else if onboarding != nil || pendingExternalURLs.isEmpty || environment?.settings.document.opensExternalLinksInQuickWindow != true {
                 windows.newWindow()
             }
             do { try await environment?.restoreQuickWindowsAfterUpdate(present: quickWindowPresenter) }
@@ -571,6 +572,10 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if let window = onboarding?.window {
+            window.makeKeyAndOrderFront(nil)
+            return false
+        }
         if !hasVisibleWindows {
             Task { [weak self] in
                 guard let self else { return }

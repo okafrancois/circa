@@ -222,6 +222,22 @@ class SyntheticDefaultTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, 'Invalid shared localization resource type'):
                     validate_bundle_contents(bundle)
 
+    def test_welcome_artwork_is_complete_in_new_packages_and_optional_as_a_pair_in_older_fixtures(self):
+        source = Path(__file__).resolve().parents[1] / 'native/Sources/BrowserShell'
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle = Path(temporary) / 'Orbit.app'
+            resources = bundle / 'Contents/Resources/OrbitLabNative_BrowserShell.bundle'
+            shutil.copytree(source / 'Icons', resources / 'Icons')
+            shutil.copytree(source / 'Resources/Orbit', resources / 'Orbit')
+            validate_bundle_contents(bundle)
+            (resources / 'Orbit/welcome-dark.pdf').unlink()
+            with self.assertRaisesRegex(RuntimeError, 'required Orbit resource'):
+                validate_bundle_contents(bundle, own_icon_catalog=True)
+            (resources / 'Orbit/interface-mark.pdf').unlink()
+            with self.assertRaisesRegex(RuntimeError, 'required Orbit resource'):
+                validate_bundle_contents(bundle)
+            validate_bundle_contents(bundle, own_icon_catalog=True)
+
     def test_interface_icons_are_complete_and_bounded_in_both_resource_layouts(self):
         source = Path(__file__).resolve().parents[1] / 'native/Sources/BrowserShell/Icons'
         for nested in (True, False):

@@ -109,6 +109,23 @@ extension OrbitApplication {
                                                         fresh: environment.launchedOnFreshDataDirectory)
         guard case let .show(step, _) = decision, let context = try? await environment.initialContext.value else { return }
         let (spaceID, profileID) = context
+        if OrbitOnboardingStartup.usesDirectWelcome(step: step, record: record) {
+            // Write the resumable marker before saving the first Space. A quit here must
+            // reopen the welcome even once the session directory is no longer empty.
+            do {
+                try BrowserOnboardingFiles.save(.init(state: .started, step: .welcome), dataDirectory: dataDirectory)
+                if await environment.store.catalogSnapshot().spaces.first(where: { $0.id == spaceID })?.theme == nil {
+                    try await environment.store.setSpaceTheme(OrbitOnboardingFirstSpace.neutral, for: spaceID, profileID: profileID)
+                    environment.scheduleSave()
+                }
+            } catch { reportBackgroundPersistenceError(error) }
+            let welcome = OrbitWelcomeWindowController { [weak self] welcome in
+                self?.completeOnboarding(.init(state: .completed, step: .finish), controller: welcome, dataDirectory: dataDirectory)
+            }
+            onboarding = welcome
+            if synthetic { OrbitOnboardingProof.start(welcome, application: self) }
+            return
+        }
         let stored = await environment.store.catalogSnapshot().spaces.first { $0.id == spaceID }?.theme
         let target = OrbitOnboardingThemeTarget(spaceID: spaceID, profileID: profileID, stored: stored, commit: { [weak environment] theme in
             guard let environment else { return }
@@ -173,15 +190,13 @@ extension OrbitApplication {
 
     /// The main window takes the onboarding window's frame and first draws below it; the swap is
     /// then one transaction (measured hand-off: within one frame). The chosen import starts after.
-    func completeOnboarding(_ record: BrowserOnboardingRecord, controller: OrbitOnboardingWindowController, dataDirectory: URL) {
-        try? BrowserOnboardingFiles.save(record, dataDirectory: dataDirectory)
+    func completeOnboarding(_ record: BrowserOnboardingRecord, controller: any OrbitFirstRunController, dataDirectory: URL) {
+        do { try BrowserOnboardingFiles.save(record, dataDirectory: dataDirectory) }
+        catch { reportBackgroundPersistenceError(error) }
         controller.releaseBrowserPreview()
         let frame = controller.window?.frame
-        onboarding = nil
-        let held = heldOnboardingWindows
-        heldOnboardingWindows = []
         var staged = false
-        if let first = held.first, let frame, let window = first.window {
+        if let first = heldOnboardingWindows.first, let frame, let window = first.window {
             window.setFrame(frame, display: false)
             first.windowedFrame = frame
             if let cover = controller.window, cover.isVisible {
@@ -192,6 +207,12 @@ extension OrbitApplication {
         }
         let swap = { [weak self] in
             guard let self else { return }
+            let held = heldOnboardingWindows
+            heldOnboardingWindows = []
+            onboarding = nil
+            if controller is OrbitWelcomeWindowController, pendingExternalURLs.isEmpty {
+                held.first?.prepareLaunchNewTab()
+            }
             CATransaction.begin()
             for (index, window) in held.enumerated() {
                 presentAndScheduleUpdates { windowPresenter(window, index == 0) }

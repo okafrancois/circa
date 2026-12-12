@@ -1781,6 +1781,7 @@
 "API key" = "API key";
 "5 hours" = "5 hours";
 "Week" = "Week";
+"Classic" = "Classic";
 "Day" = "Day";
 "Month" = "Month";
 "%ld hours" = "%ld hours";
@@ -2026,7 +2027,7 @@
 "Soleil" = "Soleil";
 "Aurore" = "Aurore";
 
-"Nothing in orbit yet." = "Nothing in orbit yet.";
+"No tabs in this Space." = "No tabs in this Space.";
 
 "Planets & Emoji" = "Planets & Emoji";
 

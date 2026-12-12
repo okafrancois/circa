@@ -7,11 +7,16 @@ enum OrbitAppIcon: String, CaseIterable, Identifiable {
     case stage, paper, sunset, afterglow, frost, riso, ink
     static let defaultIcon = Self.stage
     var id: String { rawValue }
-    // Keep persisted identifiers compatible with earlier icon selections.
-    static let allCases: [Self] = [.stage, .frost, .sunset, .riso, .afterglow, .ink]
+    /// Keep a previously selected classic icon visible until its owner chooses a new one.
+    static func choices(current: Self) -> [Self] {
+        let options: [Self] = [.stage, .ink]
+        return options.contains(current) ? options : options + [current]
+    }
+
     var name: String {
         switch self {
-        case .stage, .paper: uiText("Day")
+        case .stage: uiText("Day")
+        case .paper: uiText("Classic")
         case .frost: uiText("Cobalt")
         case .sunset: uiText("Mandarine")
         case .riso: uiText("Soleil")
