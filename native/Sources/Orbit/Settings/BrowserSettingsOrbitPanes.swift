@@ -496,6 +496,14 @@ struct BrowserOrbitSettingsPanes<Engine: BrowserEngine>: View {
                            value: runtime.document.allowJavaScriptFromAppleEvents,
                            identifier: "settings-apple-events-javascript", save: runtime.setAllowJavaScriptFromAppleEvents)
                 rule
+                liveToggle("Allow control from the command line",
+                           subtitle: "Any program running under your macOS account can use the circa command to read and control your open tabs, including sites where you are signed in. Private windows are never exposed.",
+                           value: runtime.document.allowCommandLineControl,
+                           identifier: "settings-command-line-control", save: runtime.setAllowCommandLineControl)
+                rule
+                BrowserCLICommandSettingsRow()
+                    .settingsSearchItem(uiText("circa command in Terminal"), section: .advanced, id: "settings-circa-command")
+                rule
                 liveToggle("Enable Picture in Picture when you leave a video tab",
                            value: runtime.document.automaticPictureInPicture,
                            identifier: "settings-automatic-pip", icon: "rectangle.on.rectangle", save: model.setAutomaticPictureInPicture)
@@ -599,9 +607,9 @@ struct BrowserOrbitSettingsPanes<Engine: BrowserEngine>: View {
             .padding(.horizontal, 13).padding(.vertical, 9).frame(minHeight: 38)
             .settingsSearchTarget(BrowserSettingsSearchEntry.rowID(uiText(title)))
     }
-    private func liveToggle(_ title: String, value: Bool, identifier: String, icon: String? = nil,
+    private func liveToggle(_ title: String, subtitle: String? = nil, value: Bool, identifier: String, icon: String? = nil,
                             save: @escaping (Bool) async throws -> Void) -> some View {
-        settingRow(title, icon: icon) {
+        settingRow(title, icon: icon, subtitle: subtitle) {
             Toggle(uiText(title), isOn: Binding(get: { value }, set: { next in
                 model.perform { try await save(next) }
             })).labelsHidden().toggleStyle(SettingsSwitchControlStyle()).controlSize(.small).accessibilityIdentifier(identifier)

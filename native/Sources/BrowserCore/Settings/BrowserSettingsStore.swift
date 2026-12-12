@@ -227,6 +227,9 @@ public struct BrowserSettingsDocument: Codable, Equatable, Sendable {
     /// at launch, because the engine fixes its scrollbar mode at startup.
     public var overlayScrollbars = false
     public var allowJavaScriptFromAppleEvents = false
+    /// Off by default: local tools using the `circa` command can control open non-private tabs only
+    /// after the user opts in. Device-local, like the Apple Events JavaScript switch.
+    public var allowCommandLineControl = false
     public var automaticPictureInPicture = true
     /// Device-local opt-in for cached sidebar tab hover cards.
     public var showsTabHoverPreviews = false
@@ -260,7 +263,7 @@ public struct BrowserSettingsDocument: Codable, Equatable, Sendable {
     public init() {}
     private enum CodingKeys: String, CodingKey {
         case ai, allowJavaScriptFromAppleEvents, siteSearches, safeBrowsingEnabled, overlayScrollbars, quickWindowArchiveThreshold, quickWindowProfilesByDomain, downloads, automaticPictureInPicture, showsSpaceAroundPages, hasSeenBoostsIntroduction, enablesBoostsOnWebsites, interaction, memorySaver, linkRouting, version, reducedMotion, profiles, spaces, opensExternalLinksInQuickWindow, lastActiveWindowID, lastActiveSpaceID
-        case usesDotsForSpaceIcons, showsTabHoverPreviews
+        case usesDotsForSpaceIcons, showsTabHoverPreviews, allowCommandLineControl
     }
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -282,6 +285,7 @@ public struct BrowserSettingsDocument: Codable, Equatable, Sendable {
         safeBrowsingEnabled = try values.decodeIfPresent(Bool.self, forKey: .safeBrowsingEnabled) ?? false
         overlayScrollbars = try values.decodeIfPresent(Bool.self, forKey: .overlayScrollbars) ?? false
         allowJavaScriptFromAppleEvents = try values.decodeIfPresent(Bool.self, forKey: .allowJavaScriptFromAppleEvents) ?? false
+        allowCommandLineControl = try values.decodeIfPresent(Bool.self, forKey: .allowCommandLineControl) ?? false
         automaticPictureInPicture = try values.decodeIfPresent(Bool.self, forKey: .automaticPictureInPicture) ?? true
         showsTabHoverPreviews = (try? values.decodeIfPresent(Bool.self, forKey: .showsTabHoverPreviews)) ?? false
         showsSpaceAroundPages = (try? values.decodeIfPresent(Bool.self, forKey: .showsSpaceAroundPages)) ?? false
@@ -506,6 +510,12 @@ public actor BrowserSettingsStore {
     public func setAllowJavaScriptFromAppleEvents(_ enabled: Bool) throws {
         var next = document
         next.allowJavaScriptFromAppleEvents = enabled
+        try publish(next)
+    }
+
+    public func setAllowCommandLineControl(_ enabled: Bool) throws {
+        var next = document
+        next.allowCommandLineControl = enabled
         try publish(next)
     }
 

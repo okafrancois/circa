@@ -523,6 +523,9 @@ class ScopedEntitlementTests(unittest.TestCase):
         framework = bundle / 'Contents/Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework'
         framework.parent.mkdir(parents=True)
         framework.write_bytes(b'\xcf\xfa\xed\xfe')
+        cli = bundle / 'Contents/MacOS/circa'
+        cli.parent.mkdir(parents=True)
+        cli.write_bytes(b'\xcf\xfa\xed\xfe')
         return bundle
 
     def sign(self, bundle, identity, main_entitlements=None):
@@ -584,6 +587,60 @@ class ScopedEntitlementTests(unittest.TestCase):
             self.assertEqual(observed[plug_in], {})
             self.assertEqual(observed[plug_in / 'Contents/MacOS/OrbitDockTile'], {})
 
+    def test_bundled_cli_is_signed_with_the_app_identity_before_the_host(self):
+        from contextlib import nullcontext
+        import plistlib
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle = self.synthetic_bundle(temporary)
+            (bundle / 'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': 'io.github.okatech.orbit'}))
+            cli = bundle / 'Contents/MacOS/circa'
+            calls = []
+            def run(arguments, **kwargs):
+                calls.append(list(arguments))
+                return b''
+            for identity in ('local', 'Developer ID Application: Synthetic (TEAM123456)'):
+                calls.clear()
+                with self.subTest(identity=identity), \
+                        patch.object(local_signing, 'configured_identity', return_value=nullcontext(['--sign', 'synthetic'])), \
+                        patch.object(local_signing, 'run', side_effect=run):
+                    local_signing.sign_chromium_bundle(bundle, identity)
+                    signed = [Path(arguments[-1]) for arguments in calls if arguments[1] == '--force']
+                    self.assertEqual(signed[-2:], [cli, bundle])
+                    arguments = next(arguments for arguments in calls if Path(arguments[-1]) == cli)
+                    self.assertIn('--sign', arguments)
+                    self.assertEqual(arguments[arguments.index('--options') + 1], 'runtime')
+                    self.assertEqual(arguments[arguments.index('--identifier') + 1], 'io.github.okatech.orbit.circa')
+                    self.assertFalse(any(flag.startswith('--entitlements') or flag.startswith('--preserve') for flag in arguments))
+            cli.unlink()
+            cli.symlink_to('/usr/bin/true')
+            with patch.object(local_signing, 'configured_identity', return_value=nullcontext(['--sign', 'synthetic'])), \
+                    patch.object(local_signing, 'run', side_effect=run):
+                with self.assertRaisesRegex(RuntimeError, 'command-line client'):
+                    local_signing.sign_chromium_bundle(bundle)
+
+    def test_release_assertion_refuses_entitlements_on_the_bundled_cli(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle = self.synthetic_bundle(temporary)
+            cli = bundle / 'Contents/MacOS/circa'
+            table = self.signed_table(bundle)
+            table[cli] = {}
+            release.verify_scoped_entitlements(bundle, read=table.__getitem__)
+            table[cli] = {self.JIT: True}
+            with self.assertRaisesRegex(RuntimeError, 'MacOS/circa carries entitlements'):
+                release.verify_scoped_entitlements(bundle, read=table.__getitem__)
+
+    def test_release_assertion_requires_the_bundled_cli(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle = self.synthetic_bundle(temporary)
+            cli = bundle / 'Contents/MacOS/circa'
+            table = self.signed_table(bundle)
+            cli.unlink()
+            with self.assertRaisesRegex(RuntimeError, 'command-line client is missing'):
+                release.verify_scoped_entitlements(bundle, read=table.__getitem__)
+            cli.symlink_to('/usr/bin/true')
+            with self.assertRaisesRegex(RuntimeError, 'command-line client is missing'):
+                release.verify_scoped_entitlements(bundle, read=table.__getitem__)
+
     def test_unclassified_helpers_and_host_exceptions_are_refused(self):
         with tempfile.TemporaryDirectory() as temporary:
             bundle = self.synthetic_bundle(temporary)
@@ -602,6 +659,7 @@ class ScopedEntitlementTests(unittest.TestCase):
         for suffix in self.HELPERS:
             values[bundle / 'Contents/Frameworks' / ('Orbit Helper' + suffix + '.app')] = dict.fromkeys(allowed[suffix], True)
         values[bundle / 'Contents/PlugIns/OrbitDockTile.docktileplugin'] = {}
+        values[bundle / 'Contents/MacOS/circa'] = {}
         for name, entitlements in overrides.items():
             parent = 'Contents/PlugIns' if name.endswith('.docktileplugin') else 'Contents/Frameworks'
             values[bundle if name == 'host' else bundle / parent / name] = entitlements

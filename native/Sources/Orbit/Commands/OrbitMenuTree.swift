@@ -188,6 +188,7 @@ enum OrbitMenuTree {
                 .item(.init(command: .javascriptConsole, title: "JavaScript Console", key: "j", modifierMask: 1572864)),
                 .item(.init(command: .networkInspector, title: "Network Inspector")),
                 .item(.init(command: .allowJavaScriptFromAppleEvents, title: "Allow JavaScript from Apple Events")),
+                .item(.init(command: .allowCommandLineControl, title: "Allow Control from the Command Line")),
                 .item(.init(command: .toggleDeveloperMode, title: "Toggle Developer Mode", key: "d", modifierMask: 262144)),
             ])),
             .separator,

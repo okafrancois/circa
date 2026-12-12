@@ -84,6 +84,8 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
     var inheritedWindowProfiles: [UUID: ProfileID] = [:]
     var privateWindowFactory: BrowserPrivateDomainFactory<ActiveEngine>?
     var privateWindows: [UUID: OrbitPrivateWindow] = [:]
+    /// Command-line control; serves a socket only while the user allows it.
+    var cliControl: CLIControlController?
     var privateWindowCommands: Task<Void, Never>?
     var privateWindowClosures: [UUID: Task<Void, Never>] = [:]
     /// Windows opened for a rescued document, in a Space of its profile.
@@ -272,6 +274,7 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
                 environment.onReopenClosedWindow = { [weak self] id in self?.windows.newWindow(id: id.rawValue) }
             }
             configurePersistenceReporting()
+            configureCLIControl()
             environment?.onRescueNeedsWindow = { [weak self] profileID in self?.openRescueWindow(for: profileID) }
             environment?.onRescueSplitNeedsWindow = { [weak self] profileID, spaceID in
                 self?.openRescueWindow(for: profileID, preferredSpaceID: spaceID)
@@ -557,6 +560,7 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
 
     /// Normally a no-op: termination already detached everything after saving.
     func applicationWillTerminate(_ notification: Notification) {
+        stopCLIControl()
         commands.keyboard.uninstall()
         commands.globalQuickWindowShortcut.uninstall()
         environment?.retireQuickWindows()

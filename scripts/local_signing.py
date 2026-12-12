@@ -47,6 +47,8 @@ def signing_directory(home=None):
 SIGNING_DIRECTORY = signing_directory()
 SECURITY = '/usr/bin/security'
 CODESIGN = '/usr/bin/codesign'
+# Bundled command-line client in Contents/MacOS (orbit_bundle_policy.CLI_EXECUTABLE_NAME).
+CLI_EXECUTABLE_NAME = 'circa'
 
 
 def run(arguments, *, secret_input=None, label='signature locale', include_stderr=False, timeout=90):
@@ -350,6 +352,14 @@ def host_entitlements(identity_name='local', main_entitlements=None):
     return values
 
 
+def cli_signing_identifier(bundle):
+    """`<app bundle identifier>.circa`: the bundled client's code signing identifier."""
+    import plistlib
+    info = Path(bundle) / 'Contents/Info.plist'
+    bundle_id = plistlib.loads(info.read_bytes()).get('CFBundleIdentifier') if info.is_file() else None
+    return (bundle_id + '.' if bundle_id else '') + CLI_EXECUTABLE_NAME
+
+
 def sign_chromium_bundle(bundle, identity_name='local', main_entitlements=None):
     """Sign nested Mach-O code, Sparkle services, helpers, frameworks, plug-ins, then the host."""
     import plistlib
@@ -369,8 +379,10 @@ def sign_chromium_bundle(bundle, identity_name='local', main_entitlements=None):
                 helper_files[variant] = filename
             return helper_files[variant]
 
-        def sign_one(path, preserve=False):
+        def sign_one(path, preserve=False, identifier=None):
             arguments = [CODESIGN, '--force', *signing, '--options', 'runtime']
+            if identifier:
+                arguments += ['--identifier', identifier]
             variant = None if path == bundle else helper_variant(path.relative_to(bundle))
             if path == bundle:
                 arguments += ['--entitlements', str(host_file)]
@@ -400,5 +412,12 @@ def sign_chromium_bundle(bundle, identity_name='local', main_entitlements=None):
             for executable in sorted((plug_in / 'Contents/MacOS').iterdir()):
                 sign_one(executable)
             sign_one(plug_in)
+        # The bundled `circa` client: hardened runtime, no entitlement, the app's identity and a
+        # bundle-scoped identifier, signed before the host seals Contents/MacOS.
+        cli = bundle / 'Contents/MacOS' / CLI_EXECUTABLE_NAME
+        if cli.exists() or cli.is_symlink():
+            if cli.is_symlink() or not cli.is_file():
+                raise RuntimeError('Invalid command-line client')
+            sign_one(cli, identifier=cli_signing_identifier(bundle))
         sign_one(bundle)
     run([CODESIGN, '--verify', '--deep', '--strict', str(bundle)], label='bundle signature verification')

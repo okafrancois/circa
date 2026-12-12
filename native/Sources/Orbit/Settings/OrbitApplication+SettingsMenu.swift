@@ -15,6 +15,14 @@ extension OrbitApplication {
             guard let self else { return }
             showSettings(section: .spaces, profileID: activeBrowserWindow?.session.activeProfileID)
         }
+        try! registry.registerApplication(.allowCommandLineControl) { [weak self] in
+            guard let self, let settings = environment?.settings, !isPreparingToQuit else { return }
+            let enabled = !settings.document.allowCommandLineControl
+            Task { @MainActor in try? await settings.setAllowCommandLineControl(enabled) }
+        }
+        registry.menuItemStates[.allowCommandLineControl] = { [weak self] in
+            self?.environment?.settings.document.allowCommandLineControl == true
+        }
         try! registry.registerApplication(.setAsDefaultBrowser) { [weak self] in
             guard let self, let environment, !isPreparingToQuit else { return }
             let service = BrowserDefaultBrowserService()

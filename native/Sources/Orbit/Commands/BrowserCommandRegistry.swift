@@ -94,6 +94,8 @@ final class BrowserCommandRegistry<Window: AnyObject> {
     private var validators: [BrowserCommandID: (Window) -> Bool] = [:]
     /// Explicitly serialized responder handlers may opt in for their exact resolved target.
     private var pendingResponderPermissions: [BrowserCommandID: (Window) -> Bool] = [:]
+    /// Checkmark providers for menu items that mirror an on/off preference.
+    var menuItemStates: [BrowserCommandID: () -> Bool] = [:]
 
     init(definitions: [BrowserCommandDefinition] = OrbitCommandCatalog.definitions,
          router: BrowserWindowRouter<Window>, state: @escaping (Window?) -> BrowserCommandState,

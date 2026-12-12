@@ -404,7 +404,8 @@ void DevToolsMethodsAreAllowListed() {
   using orbit_bridge::AllowsDevToolsMethod;
   for (bool laboratory : {false, true}) {
     for (const char* method : {"Runtime.evaluate", "Page.getFrameTree", "Page.createIsolatedWorld",
-                               "Page.captureScreenshot", "DOM.getNodeForLocation", "Storage.clearDataForOrigin"})
+                               "Page.captureScreenshot", "DOM.getNodeForLocation", "Storage.clearDataForOrigin",
+                               "Input.dispatchMouseEvent", "Input.dispatchKeyEvent", "Input.insertText"})
       Check(AllowsDevToolsMethod(method, laboratory), "a product method is allowed in every run");
     for (const char* method : {"", "Browser.close", "Browser.crash", "Target.createTarget", "Target.attachToTarget",
                                "Network.setCookies", "Fetch.enable", "Network.setRequestInterception",
@@ -412,7 +413,7 @@ void DevToolsMethodsAreAllowListed() {
                                "Runtime.evaluateX", "Storage.clearCookies", "Browser.grantPermissions"})
       Check(!AllowsDevToolsMethod(method, laboratory), "an unlisted method is refused in every run");
   }
-  for (const char* method : {"Network.setCookie", "Input.dispatchMouseEvent", "Security.setIgnoreCertificateErrors",
+  for (const char* method : {"Network.setCookie", "Emulation.setGeolocationOverride", "Security.setIgnoreCertificateErrors",
                              "Page.crash", "Target.getTargets", "WebAuthn.addVirtualAuthenticator", "Tracing.start"}) {
     Check(!AllowsDevToolsMethod(method, false), "a laboratory method is refused in a product run");
     Check(AllowsDevToolsMethod(method, true), "a laboratory method is allowed in a synthetic run");
