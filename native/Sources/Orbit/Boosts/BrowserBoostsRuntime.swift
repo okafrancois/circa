@@ -10,6 +10,7 @@ final class BrowserBoostsRuntime {
     let hostOverride: (any BrowserBoostHost)?
     /// Includes in-flight registrations so a settings change can supersede them.
     private(set) var requestedProfileIDs = Set<ProfileID>()
+    private var removed: Set<ProfileID> = []
     private var stores: [ProfileID: BrowserBoostStore] = [:]
     private var generations: [ProfileID: UInt64] = [:]
     var loadedProfileIDs: Set<ProfileID> { Set(stores.keys) }
@@ -21,6 +22,7 @@ final class BrowserBoostsRuntime {
     }
 
     func store(for profileID: ProfileID) throws -> BrowserBoostStore {
+        guard !removed.contains(profileID) else { throw BrowserBoostError.wrongProfile }
         if let store = stores[profileID] { return store }
         let store = try BrowserBoostStore(profileID: profileID,
                                          persistence: directory.map { .profileDirectory($0) } ?? .memoryOnly)
@@ -47,7 +49,10 @@ final class BrowserBoostsRuntime {
     }
 
     func removeProfile<Engine: BrowserEngine>(_ profileID: ProfileID, engine: Engine) async throws {
-        try await store(for: profileID).removeAll()
+        if removed.contains(profileID), stores[profileID] == nil { return }
+        let store = try stores[profileID] ?? self.store(for: profileID)
+        removed.insert(profileID)
+        try await store.retireProfile()
         if let host = hostOverride ?? (engine.capabilities.contains(.boosts) ? engine.boosts : nil) {
             let generation = try nextGeneration(for: profileID)
             let acknowledgement = try await host.removeBoosts(profileID: profileID, revision: generation)

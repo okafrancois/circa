@@ -86,6 +86,18 @@ enum BrowserPermissionFile {
         try barrier(.directorySynced)
     }
 
+    /// Remove only a regular store file from an existing, symlink-free path.
+    /// Profile removal may be replayed after a crash or a later step failing.
+    static func remove(_ url: URL) throws {
+        let (parent, name, _) = try openParent(url, create: false, access: .standard)
+        guard parent >= 0 else { return }
+        defer { close(parent) }
+        if try identity(parent: parent, name: name) != nil {
+            guard unlinkat(parent, name, 0) == 0 || errno == ENOENT else { throw Failure.io }
+        }
+        if fsync(parent) != 0, ![EINVAL, ENOTSUP, ENOTTY].contains(errno) { throw Failure.committedButNotDurable }
+    }
+
     private struct Identity: Equatable { let device: dev_t; let inode: ino_t }
     private static func identity(parent: Int32, name: String) throws -> Identity? {
         var info = stat()

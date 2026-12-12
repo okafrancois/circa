@@ -25,9 +25,10 @@ import Observation
         return store
     }
     func removeProfile(_ profile: ProfileID) async throws {
-        let store = try store(for: profile)
+        if removed.contains(profile), stores[profile] == nil { return }
+        let store = try stores[profile] ?? self.store(for: profile)
         removed.insert(profile)
-        try await store.removeAll()
+        try await store.retireProfile()
         stores[profile] = nil
         documents[profile] = nil
     }

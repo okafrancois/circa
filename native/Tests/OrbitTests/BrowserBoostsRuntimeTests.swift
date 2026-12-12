@@ -26,6 +26,25 @@ private final class BoostTestEngine: BrowserEngine {
 @Suite("Boost shell ownership without visible surfaces")
 @MainActor
 struct BrowserBoostsRuntimeTests {
+    @Test func deletedProfilesLeaveNoStoreFilesAndRejectLateEdits() async throws {
+        let root = URL(fileURLWithPath: "/private/tmp").appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let skills = BrowserSkillsRuntime(directory: root), boosts = BrowserBoostsRuntime(directory: root)
+        let profile = ProfileID(), engine = BoostTestEngine()
+        let skill = try skills.store(for: profile), boost = try boosts.store(for: profile)
+        try await skill.removeAll()
+        try await boost.removeAll()
+        let directory = root.appendingPathComponent(profile.rawValue.uuidString)
+        #expect(try Set(FileManager.default.contentsOfDirectory(atPath: directory.path)) == ["skills.json", "boosts.json"])
+        for _ in 0..<2 {
+            try await skills.removeProfile(profile)
+            try await boosts.removeProfile(profile, engine: engine)
+        }
+        await #expect(throws: BrowserAISkillError.staleRevision) { try await skill.removeAll() }
+        await #expect(throws: BrowserBoostError.staleRevision) { try await boost.removeAll() }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+    }
+
     @Test func profileStoresRegistryDisableAndRemoval() async throws {
         let runtime = BrowserBoostsRuntime(), engine = BoostTestEngine(), profile = ProfileID()
         let first = try runtime.store(for: profile)

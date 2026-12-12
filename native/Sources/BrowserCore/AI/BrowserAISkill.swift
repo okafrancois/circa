@@ -91,6 +91,18 @@ public actor BrowserAISkillStore {
         var next = document; next.skills.removeAll { $0.id == id }; try publish(next)
     }
 
+    private var retired = false
+
+    /// A deleted profile must not be recreated by an outstanding editor or sync operation.
+    public func retireProfile() throws {
+        retired = true
+        document.skills = []
+        if let destination {
+            try BrowserPermissionFile.remove(destination)
+            BrowserSyncLocalChanges.post()
+        }
+    }
+
     public func removeAll() throws {
         var next = document; next.skills = []; try publish(next)
     }
@@ -104,6 +116,7 @@ public actor BrowserAISkillStore {
     }
 
     private func publish(_ value: BrowserAISkillDocument) throws {
+        guard !retired else { throw BrowserAISkillError.staleRevision }
         guard document.revision < UInt64.max else { throw BrowserAISkillError.staleRevision }
         var next = value; next.revision = document.revision + 1
         try next.validate()

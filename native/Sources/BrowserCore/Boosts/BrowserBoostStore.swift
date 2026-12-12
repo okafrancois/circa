@@ -148,6 +148,19 @@ public actor BrowserBoostStore {
         try publish(next)
     }
 
+    private var retired = false
+
+    /// A deleted profile must not be recreated by an outstanding editor or sync operation.
+    public func retireProfile() throws {
+        retired = true
+        document.boosts = []
+        table = try BrowserBoostMatchTable(profileID: profileID, boosts: [])
+        if let destination {
+            try BrowserPermissionFile.remove(destination)
+            BrowserSyncLocalChanges.post()
+        }
+    }
+
     public func removeAll() throws {
         var next = document
         next.boosts = []
@@ -155,6 +168,7 @@ public actor BrowserBoostStore {
     }
 
     private func publish(_ candidate: BrowserBoostDocument) throws {
+        guard !retired else { throw BrowserBoostError.staleRevision }
         guard document.revision < UInt64.max else { throw BrowserBoostError.revisionExhausted }
         var next = candidate
         next.revision = document.revision + 1
