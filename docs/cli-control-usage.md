@@ -6,7 +6,7 @@ The `circa` CLI lets you and local coding agents use the Circa window you alread
 
 1. In Circa, open **Settings › Advanced** and turn on **Allow control from the command line** (also in the Developer menu).
 2. The setting is off by default. Turning it off stops control immediately.
-3. Install the CLI: in **Settings › Advanced**, click **Install circa Command**. It links `~/.local/bin/circa` to the binary inside the app and tells you if `~/.local/bin` is not on your `PATH`.
+3. Install the CLI: in **Settings › Advanced**, click **Install circa Command**. It links `~/.local/bin/circa` to the binary inside the app and checks that your login shell looks in `~/.local/bin`; if it does not, **Copy Fix** gives you the line to run in Terminal.
    - The binary itself is `/Applications/Circa.app/Contents/MacOS/circa`; you can also link it by hand.
 4. Check the connection:
 
