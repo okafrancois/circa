@@ -24,8 +24,8 @@
 #spaces {
   padding-top: clamp(20px, 4svh, 54px);
 }
-#spaces .intro {
-  margin: calc(var(--section) * 0.6) 0 0;
+.shore.voyage.passed .imprint {
+  visibility: hidden;
 }
 .shore.voyage {
   background: transparent;
@@ -353,15 +353,7 @@ main:has(.voyage) {
     inset: 0;
     pointer-events: none;
     background: linear-gradient(to top, #031936ed, #061d3bb5 22%, transparent 42%);
-  }
-  .shore.voyage .bay::after,
-  .shore.voyage .imprint p,
-  .shore.voyage .hero-actions {
     opacity: var(--caption, 1);
-  }
-  .shore.voyage.passed .imprint p,
-  .shore.voyage.passed .hero-actions {
-    visibility: hidden;
   }
 }
 .demo .switcher,

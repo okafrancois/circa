@@ -25,20 +25,74 @@
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
   <script src="assets/clock.js?v=2"></script>
   <link rel="preload" href="assets/fonts/dm-sans-400-700.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="assets/landing.css?v=3">
+  <link rel="stylesheet" href="assets/landing.css?v=4">
+  <link rel="stylesheet" href="assets/opening.css?v=2">
   <link rel="stylesheet" href="assets/preview.css?v=2">
   <link rel="stylesheet" href="assets/showcase.css">
-  <link rel="stylesheet" href="assets/motion.css?v=2">
+  <link rel="stylesheet" href="assets/motion.css?v=3">
   <script src="assets/motion.js" defer></script>
   <script src="assets/showcase.js?v=2" defer></script>
   <script src="assets/preview-model.js" defer></script>
   <script src="assets/landing.js?v=3" defer></script>
-  <script src="assets/reflections.js?v=4" defer></script>
+  <script src="assets/reflections.js?v=6" defer></script>
 </head>
 <body>
   <a class="skip" href="#spaces" data-fr="Découvrir Circa">Skip to the browser</a>
   <main>
-    <section class="shore" id="top" aria-label="Circa for Mac" data-fr-label="Circa pour Mac">
+    <div class="horizon">
+      <header class="masthead wide" id="top">
+        <a class="brand" href="#top"><img src="assets/bay/circa.svg" alt="Circa" width="370" height="100"></a>
+        <nav aria-label="Main" data-fr-label="Navigation principale">
+          <a href="#tour" data-fr="Découvrir">Explore</a>
+          <a href="#agents">Agents</a>
+          <a href="#ai" data-fr="Assistant IA">AI assistant</a>
+          <a href="changelog.html" data-fr="Nouveautés">Changelog</a>
+        </nav>
+        <a href="https://github.com/okafrancois/circa" class="external">GitHub</a>
+      </header>
+      <section class="opening wide" aria-labelledby="headline">
+        <div>
+          <h1 id="headline"><span data-fr="Un navigateur">A browser</span> <span data-fr="pour vous">for you</span> <span data-fr="et vos agents.">and your agents.</span></h1>
+          <p data-fr="Organisez vos onglets par projet. Laissez vos agents travailler en arrière-plan, sans quitter votre page.">Group tabs by project. Let your agents work in the background while you stay on your page.</p>
+          <div class="hero-actions">
+            <a class="get" href="https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg" data-download data-fr="Télécharger pour Mac">Download for Mac</a>
+            <a class="discover" href="#spaces" data-fr="Essayer ici">Try it here</a>
+          </div>
+          <small data-fr="Gratuit et open source · macOS 15+ · Puce Apple">Free and open source · macOS 15+ · Apple silicon</small>
+        </div>
+        <div class="lake" aria-hidden="true">
+          <canvas width="1440" height="810"></canvas>
+        </div>
+      </section>
+    </div>
+
+    <nav class="tour wide" id="tour" aria-label="Interactive demos" data-fr-label="Démonstrations interactives">
+      <a class="tour-space" href="#spaces">
+        <strong data-fr="Espaces">Spaces</strong>
+        <span data-fr="Passez d’un projet à l’autre">Switch between projects</span>
+        <img src="assets/bay/studio.png" width="2048" height="1280" alt="">
+      </a>
+      <a class="tour-cli" href="#agents">
+        <strong data-fr="Agents et CLI">Agents and CLI</strong>
+        <span data-fr="Pilotez un onglet depuis le terminal">Control a tab from the terminal</span>
+        <div class="terminal" aria-hidden="true">
+          <div class="window-head"><i></i>Terminal — circa</div>
+          <code>$ circa read --tab 42</code>
+          <code>#18  Respect reduced motion</code>
+        </div>
+      </a>
+      <a class="tour-ai" href="#ai">
+        <strong data-fr="Assistant IA">AI assistant</strong>
+        <span data-fr="Interrogez la page en cours">Ask about the page you’re on</span>
+        <div class="excerpt" aria-hidden="true">
+          <span data-fr="Quoi de neuf dans cette version ?">What changed in this release?</span>
+          <b><i class="codex"></i>Codex</b>
+          <span data-fr="La version 0.76 ajoute un CLI pour vous et vos agents.">Circa 0.76 adds a CLI for you and your agents.</span>
+        </div>
+      </a>
+    </nav>
+
+    <section class="shore" aria-labelledby="spaces-title">
       <div class="bay-track" aria-hidden="true">
         <div class="camera">
           <div class="bay">
@@ -49,24 +103,10 @@
           </div>
         </div>
       </div>
-      <nav class="links" aria-label="Main" data-fr-label="Navigation principale">
-        <a href="#spaces" data-fr="Espaces">Spaces</a>
-        <a href="#agents">Agents</a>
-        <a href="#ai" data-fr="IA">AI</a>
-        <a href="changelog.html" data-fr="Nouveautés">Changelog</a>
-        <a href="https://github.com/okafrancois/circa" class="external">GitHub</a>
-      </nav>
-      <div class="word">
-        <img class="sun" src="assets/bay/circa.svg" alt="Circa" width="370" height="100">
-        <img class="moon" src="assets/bay/circa-night.svg" alt="" width="370" height="100">
-      </div>
       <div class="imprint">
-        <h1><span data-fr="Un navigateur pour vous.">A browser for you.</span> <span data-fr="Et vos agents.">And your agents.</span></h1>
-        <p data-fr="Un navigateur natif pour Mac avec des espaces personnalisables, un CLI intégré et les abonnements IA que vous avez déjà.">A native Mac browser with customizable Spaces, a built-in CLI and the AI subscriptions you already have.</p>
-        <div class="hero-actions">
-          <a class="get" href="https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg" data-download data-fr="Télécharger pour Mac">Download for Mac</a>
-          <a href="#agents" class="discover" data-fr="Découvrir le CLI ↓">Explore the CLI ↓</a>
-        </div>
+        <h2 id="spaces-title"><span data-fr="Changez de sujet.">Switch tasks.</span><span data-fr="Gardez le fil.">Keep your place.</span></h2>
+        <p data-fr="Passez de Studio à Maison. Chaque espace garde ses onglets et ses épingles.">Switch from Studio to Home. Each Space keeps its own tabs and pins.</p>
+        <a class="discover" href="#spaces" data-fr="Essayer les espaces">Try Spaces</a>
       </div>
     </section>
 
@@ -183,16 +223,9 @@
             <button type="button" id="remove-space" data-fr="Supprimer" hidden>Remove</button>
             <button type="button" id="reset-space" data-fr="Réinitialiser">Reset</button>
           </div>
-          <p data-fr="Personnalisez le nom, l’icône et la couleur de chaque espace. Certaines pages demandent à être ouvertes dans un autre onglet.">Give each Space a name, an icon and a color. Some sites need to open in a separate tab.</p>
+          <p data-fr="Saisissez une adresse, ouvrez un onglet ou personnalisez cet espace. Certaines pages demandent à être ouvertes dans un autre onglet.">Type an address, open a tab or customize this Space. Some sites need to open in a separate tab.</p>
         </figcaption>
       </figure>
-      <div class="intro">
-        <div>
-          <p class="eyebrow" data-fr="Le navigateur natif pour Mac">A native Mac browser</p>
-          <h2 id="spaces-title"><span data-fr="Changez de sujet.">Switch tasks.</span><br><span data-fr="Gardez le fil.">Keep your place.</span></h2>
-        </div>
-        <p data-fr="Essayez Circa ici. Saisissez une adresse, ouvrez un onglet ou passez de Studio à Maison. Chaque espace garde ses onglets et ses épingles.">Try Circa right here. Type an address, open a tab or switch from Studio to Home. Each Space keeps its own tabs and pins.</p>
-      </div>
     </section>
 
     <section class="wrap block showcase" id="agents" aria-labelledby="cli-title">

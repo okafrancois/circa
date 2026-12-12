@@ -226,58 +226,8 @@ select:focus-visible,
 [data-sky='night'] .shore .night {
   opacity: 1;
 }
-.shore .links {
-  position: absolute;
-  top: 7.5cqh;
-  transform: translateY(-50%);
-  right: 5.1cqw;
-  display: flex;
-  align-items: center;
-  gap: 2.7cqw;
-  font-size: clamp(13px, 1.34cqw, 19px);
-  font-weight: 500;
-  letter-spacing: -0.025em;
-}
-.shore a:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 5px;
-  border-radius: 4px;
-}
-.shore .links a {
-  color: var(--text);
-  line-height: 1.35;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.22em;
-  padding: 0.35em 0;
-}
-.shore .links a:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
-}
-
-.shore .word {
-  display: block;
-  width: min(12cqw, 23cqh);
-  aspect-ratio: 3.7;
-  position: absolute;
-  top: 7.5cqh;
-  left: 7cqw;
-  transform: translateY(-50%);
-}
-.shore .word img {
-  display: block;
-  width: 100%;
-  height: auto;
-  position: absolute;
-  inset: 0;
-}
-.shore .word .moon,
-[data-sky='night'] .shore .word .sun {
-  opacity: 0;
-}
-[data-sky='night'] .shore .word .moon {
-  opacity: 1;
+.shore.voyage .imprint {
+  opacity: var(--caption, 1);
 }
 .shore .imprint {
   position: absolute;
@@ -288,34 +238,26 @@ select:focus-visible,
   color: var(--text);
   font-family: 'DM Sans', system-ui, sans-serif;
 }
-.shore h1 {
+.shore h2 {
   font-size: min(5.65cqw, 9cqh);
   font-weight: 550;
   line-height: 1;
   letter-spacing: -0.035em;
 }
-.shore h1 span {
+.shore h2 span {
   display: block;
 }
-:lang(fr) .shore h1 {
+:lang(fr) .shore h2 {
   font-size: min(4.62cqw, 8.2cqh);
 }
 .shore .imprint p {
+  color: inherit;
   margin-block: min(1.7cqw, 2.7cqh) min(2.2cqw, 3.8cqh);
   max-width: 39ch;
   font-size: clamp(16px, min(1.58cqw, 2.7cqh), 27px);
   letter-spacing: -0.027em;
   line-height: 1.4;
 }
-.hero-actions,
-.discover {
-  display: flex;
-  align-items: center;
-  gap: clamp(18px, 2.2vw, 40px);
-  font-weight: 550;
-  font-size: clamp(14px, min(1.3cqw, 2.4cqh), 21px);
-}
-
 .get {
   line-height: 1.35;
   font-weight: 530;
@@ -339,35 +281,12 @@ select:focus-visible,
     width: 57cqw;
     top: 34cqh;
   }
-  .shore .word {
-    width: 16cqw;
-  }
-  .shore .links {
-    font-size: clamp(13px, 1.9cqw, 18px);
-  }
-  .shore .get {
-    font-size: clamp(14px, 1.9cqw, 19px);
-  }
   .shore .imprint p {
     max-width: 32ch;
     font-size: clamp(15px, 2.05cqw, 23px);
   }
 }
 @container (max-aspect-ratio: 4/5) or (max-width: 660px) {
-  .shore .word {
-    top: 6cqh;
-    left: 50%;
-    width: min(32cqw, 18cqh);
-    transform: translate(-50%, -50%);
-  }
-  .shore .links {
-    top: 12cqh;
-    right: 0;
-    width: 100%;
-    justify-content: center;
-    gap: 4.5cqw;
-    font-size: clamp(12px, 3.5cqw, 18px);
-  }
   .shore .imprint {
     inset: 0;
     width: 100%;
@@ -382,32 +301,22 @@ select:focus-visible,
     background: linear-gradient(to top, #031936ed, #061d3bb5 22%, transparent 42%);
     color: var(--circa-paper);
   }
-  .shore .imprint h1 {
+  .shore .imprint h2 {
     position: absolute;
     top: 26cqh;
     transform: translateY(-50%);
     font-size: min(9.8cqw, 6.1cqh);
     color: var(--text);
   }
-  :lang(fr) .shore .imprint h1 {
+  :lang(fr) .shore .imprint h2 {
     font-size: min(7.53cqw, 5.6cqh);
   }
   .shore .imprint p {
     margin: 0 auto 3.5cqh;
     font-size: clamp(15px, min(4.45cqw, 2.7cqh), 23px);
   }
-  .hero-actions {
-    flex-direction: column;
-    gap: 1.75cqh;
+  .shore .discover {
     pointer-events: auto;
-    font-size: clamp(14px, 3.75cqw, 19px);
-  }
-  .shore .imprint .get {
-    font-size: clamp(15px, 4cqw, 21px);
-    background: var(--circa-paper);
-    color: var(--circa-ink);
-  }
-  .discover {
     font-size: inherit;
     min-height: 36px;
   }
@@ -432,37 +341,6 @@ select:focus-visible,
     transition-duration: 0s;
     transition-delay: 1.82s;
   }
-  .shore .word .moon,
-  [data-sky='night'] .shore .word .sun {
-    opacity: 1;
-  }
-  .shore .word .moon {
-    clip-path: circle(0px at var(--x, 100%) var(--y, 50%));
-  }
-  [data-sky='night'] .shore .word .moon {
-    clip-path: circle(var(--radius, 160%) at var(--x, 100%) var(--y, 50%));
-  }
-  .shore.running .word .moon {
-    transition: clip-path 1.8s cubic-bezier(0.36, 0, 0.64, 1);
-  }
-  .shore.running .imprint,
-  .shore.running h1,
-  .shore.running .links a {
-    transition: color 0s 1.05s;
-  }
-  [data-sky='night'] .shore.running .imprint,
-  [data-sky='night'] .shore.running h1,
-  [data-sky='night'] .shore.running .links a {
-    transition-delay: 0.75s;
-  }
-  .shore.running .get {
-    transition:
-      background-color 0s 0.62s,
-      color 0s 0.62s;
-  }
-  [data-sky='night'] .shore.running .get {
-    transition-delay: 1.18s;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .shore .water {
@@ -473,9 +351,6 @@ select:focus-visible,
 @media (min-aspect-ratio: 2/1) {
   .shore .imprint {
     top: 33cqh;
-  }
-  .shore .get {
-    font-size: clamp(13px, 2.5cqh, 20px);
   }
 }
 @media (max-width: 660px) {

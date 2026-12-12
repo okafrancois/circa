@@ -1,23 +1,4 @@
 (() => {
-  // Both wordmarks follow the same circle as the sky, including on portrait screens.
-  function alignSun(root) {
-    const logo = root.querySelector('.word');
-    function measure() {
-      const frame = root.getBoundingClientRect();
-      const mark = logo.getBoundingClientRect();
-      const x = frame.width * 0.728;
-      const y = Math.min(frame.height * 0.443, frame.height * 0.5 - frame.width * 0.032);
-      const radius = (Math.hypot(frame.width, frame.height) * 1.07) / Math.SQRT2;
-      logo.style.setProperty('--x', frame.left + x - mark.left + 'px');
-      logo.style.setProperty('--y', frame.top + y - mark.top + 'px');
-      logo.style.setProperty('--radius', radius + 'px');
-    }
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(root);
-    observer.observe(logo);
-  }
-
   // The camera releases before the final dissolve so the bay and the live
   // pane scroll together, even when the compositor runs ahead of JavaScript.
   function passage(shore, motion) {
@@ -52,7 +33,8 @@
     }
     function paint() {
       queued = false;
-      const top = Math.max(0, scrollY);
+      // Anchor jumps round to a CSS pixel even when the opening has a fractional height.
+      const top = Math.max(0, Math.round(-shore.getBoundingClientRect().top));
       const enabled = !motion.matches && !demo.hidden && !browser.matches('.expanded,.minimized');
       const p = enabled ? Math.min(1, top / height) : 1;
       if (p === previous) return;
@@ -99,13 +81,20 @@
     return state;
   }
 
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const shore = document.querySelector('.shore');
+  const skies = ['day', 'dusk', 'night'].map((s) => shore.querySelector('.' + s));
+  const riseDuration = 4;
+
   // Original ripple paths, masks and birds from the coastal motion study.
-  function reflect(root) {
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function reflect(root, journey) {
     const canvas = root.querySelector('canvas'),
       C = canvas.getContext('2d');
-    if (!C) return;
-    const journey = passage(root, motion);
+    if (!C) {
+      canvas.classList.add('painted');
+      return;
+    }
+    const opening = !journey;
     const { abs, sin, cos, min, max, pow, PI } = Math,
       TAU = 2 * PI,
       navy = '#0C2B52';
@@ -307,7 +296,6 @@
     }
     // The solar disc and grain come from the selected print. Cover its original
     // position with a feathered strip of adjacent sky sampled at the same altitude.
-    const skies = ['day', 'dusk', 'night'].map((s) => root.querySelector('.' + s));
     let cachedSky,
       patch,
       changingUntil = 0;
@@ -380,7 +368,7 @@
       });
       if (j === 2) specks(t, 0.84);
       else seabirds((t + 4 * p) % 43, j === 0 ? 0.77 : 0.5, -65, 156);
-      if (travel < 0.001) return;
+      if (opening || travel < 0.001) return;
       // Keep the printed shoreline intact throughout the crossing.
       const right = j === 2;
       const distance = 1 - 0.28 * travel;
@@ -400,19 +388,31 @@
         job = 0;
         return;
       }
-      if (!tick || now - tick >= 39 || lastPosition !== journey.progress) {
+      if (!tick || now - tick >= 39 || (journey && lastPosition !== journey.progress)) {
+        const sky = { day: 0, dusk: 1, night: 2 }[document.documentElement.dataset.sky];
+        const print = skies[sky];
+        if (opening && !print.complete) {
+          job = requestAnimationFrame(frame);
+          return;
+        }
         if (tick) elapsed += Math.min(0.1, (now - tick) / 1000);
         tick = now;
         C.clearRect(0, 0, 1440, 810);
-        lastPosition = journey.progress;
-        coast({ day: 0, dusk: 1, night: 2 }[document.documentElement.dataset.sky], elapsed, lastPosition);
+        // Only the opening runs on time. The second half of the coastal path
+        // lifts the disc from behind the hills to its position in the print.
+        lastPosition = opening ? 0.5 + 0.5 * min(elapsed / riseDuration, 1) : journey.progress;
+        coast(sky, elapsed, lastPosition);
+        if (opening && !canvas.classList.contains('painted')) canvas.classList.add('painted');
       }
       job = requestAnimationFrame(frame);
     }
     function update() {
       cancelAnimationFrame(job);
       tick = 0;
-      if (motion.matches) C.clearRect(0, 0, 1440, 810);
+      if (motion.matches) {
+        C.clearRect(0, 0, 1440, 810);
+        if (opening) elapsed = riseDuration;
+      }
       if (visible && !motion.matches && !document.hidden) job = requestAnimationFrame(frame);
     }
     if ('IntersectionObserver' in window) {
@@ -429,8 +429,7 @@
     motion.addEventListener('change', update);
   }
 
-  const shore = document.querySelector('.shore');
-  alignSun(shore);
-  reflect(shore);
+  reflect(document.querySelector('.lake'));
+  reflect(shore, passage(shore, motion));
   requestAnimationFrame(() => requestAnimationFrame(() => shore.classList.add('running')));
 })();
