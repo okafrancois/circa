@@ -163,6 +163,9 @@ ALLOWED_HEX = {
     "native/Tests/BrowserEngineTests/BrowserExtensionActionStateTests.swift": ("FFFF0000",),
     "native/Tests/OrbitTests/NativeExtensionControlsTests.swift": ("FFFF0000", "FF0000FF"),
     "native/OrbitChromium/Smoke/OrbitRuntimeStateScenarios.swift": ("FF123456", "FF654321", "FFABCDEF", "FFFEDCBA"),
+    # Public DRM format modifier in an upstream CEF patch's video frame test.
+    "native/OrbitChromium/cef-patches/engine-r33/chromium.patch": ("020000001046BB04",),
+    "native/OrbitChromium/cef-patches/engine-r34/chromium.patch": ("020000001046BB04",),
 }
 ADDRESS = re.compile(r"(?i)\b0x[0-9a-f]{8,}\b")
 LOWER_NAME = re.escape(SOURCE_NAME.lower())

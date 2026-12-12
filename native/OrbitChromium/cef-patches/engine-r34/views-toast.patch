@@ -1,0 +1,30 @@
+diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+index 92aca04d3a737ecc715708872ab8b89f9bd42f91..2b341e2270c55fe90d3c9d11f1cf6bc9a1cbaaca 100644
+--- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
++++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+@@ -4,6 +4,11 @@
+ 
+ #include "chrome/browser/renderer_context_menu/render_view_context_menu.h"
+ 
++#include "cef/libcef/features/features.h"
++#if BUILDFLAG(ENABLE_CEF)
++#include "chrome/browser/ui/views/frame/browser_view.h"
++#endif
++
+ #include <stddef.h>
+ 
+ #include <algorithm>
+@@ -6304,6 +6309,13 @@ ToastController* RenderViewContextMenu::GetToastController() const {
+   }
+ #endif
+ 
++#if BUILDFLAG(ENABLE_CEF)
++  // Native hosted windows have no Views anchor for a browser toast.
++  if (browser && !BrowserView::GetBrowserViewForBrowser(browser)) {
++    return nullptr;
++  }
++#endif
++
+   return browser ? ToastController::From(browser) : nullptr;
+ }
+ 

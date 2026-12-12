@@ -73,9 +73,11 @@ class EngineR26Tests(unittest.TestCase):
                                         'orbit-engine-extensions-r%s.tar.gz' % (number, number))
         if number != '26':
             pins = json.loads((PATCHES / ('engine-r%s/source.json' % number)).read_text())
-            self.assertEqual(pins['previous_deltas']['r26'],
-                             {'patch': 'engine-r26/' + self.pins['chromium_delta_patch'],
-                              'sha256': self.pins['chromium_delta_patch_sha256']})
+            # A milestone port (r33 and later) records one complete union instead; test_engine_r33 checks its content.
+            if 'previous_deltas' in pins:
+                self.assertEqual(pins['previous_deltas']['r26'],
+                                 {'patch': 'engine-r26/' + self.pins['chromium_delta_patch'],
+                                  'sha256': self.pins['chromium_delta_patch_sha256']})
         for key in ('archive_sha256', 'framework_sha256', 'wrapper_sha256'):
             self.assertRegex(engine[key], r'^[0-9a-f]{64}$')
 

@@ -111,8 +111,10 @@ class EngineR27Tests(unittest.TestCase):
         number = int(engine['flavor'].rsplit('-r', 1)[1])
         self.assertGreaterEqual(number, 27)
         current = json.loads((PATCHES / ('engine-r%d/source.json' % number)).read_text())
-        for key in ('chromium_delta_patch_sha256', 'cef_delta_patch_sha256'):
-            self.assertEqual(current[key], self.pins[key])
+        # A milestone port (r33 and later) records one complete union instead; test_engine_r33 checks its content.
+        if 'cef_delta_patch_sha256' in current:
+            for key in ('chromium_delta_patch_sha256', 'cef_delta_patch_sha256'):
+                self.assertEqual(current[key], self.pins[key])
         self.assertEqual(engine['url'], 'https://github.com/okafrancois/circa/releases/download/engine-r%d/'
                                         'orbit-engine-extensions-r%d.tar.gz' % (number, number))
         for key in ('archive_sha256', 'framework_sha256', 'wrapper_sha256'):

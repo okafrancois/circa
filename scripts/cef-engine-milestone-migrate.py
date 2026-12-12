@@ -13,7 +13,9 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import pprint
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -28,6 +30,15 @@ DEPOT_ORIGIN = 'https://chromium.googlesource.com/chromium/tools/depot_tools.git
 CODEC_DEFINES = ('is_official_build=true is_component_build=false use_remoteexec=false use_siso=false '
                  'target_cpu="arm64" symbol_level=0 chrome_pgo_phase=0 proprietary_codecs=true '
                  'ffmpeg_branding="Chrome"')
+CODEC_CONFIG_SCRIPT = '''from pathlib import Path
+import sys
+sys.path.insert(0, 'tools')
+from gn_args import GetAllPlatformConfigs, GetConfigFileContents
+config = GetAllPlatformConfigs({})['Release_GN_arm64']
+path = Path(sys.argv[1]) / 'args.gn'
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text(GetConfigFileContents(config) + '\\n')
+'''
 
 
 def output(root, *command, env=None):
@@ -39,7 +50,7 @@ def entries():
     return ast.literal_eval(ast.parse(source).body[0].value)
 
 
-def backup(logs):
+def backup(logs, env=None):
     """Record every modified repository; nothing is changed here."""
     base = x2.FORK / 'chromium'
     (logs / 'gclient_entries').write_text((base / '.gclient_entries').read_text())
@@ -48,14 +59,14 @@ def backup(logs):
         root = base / name
         if not (root / '.git').exists():
             continue
-        status = output(root, 'git', 'status', '--porcelain').splitlines()
+        status = output(root, 'git', 'status', '--porcelain', env=env).splitlines()
         tracked = [line for line in status if not line.startswith('??')]
         untracked = [line[3:] for line in status if line.startswith('??') and line[3:] != 'cef/']
         if not tracked and not untracked:
             continue
         key = name.replace('/', '_')
         (logs / (key + '.diff')).write_bytes(subprocess.check_output(
-            ['git', 'diff', '--binary', '--full-index', 'HEAD'], cwd=root))
+            ['git', 'diff', '--binary', '--full-index', 'HEAD'], cwd=root, env=env))
         if untracked:
             with tarfile.open(logs / (key + '-untracked.tar'), 'w') as archive:
                 for path in untracked:
@@ -64,6 +75,39 @@ def backup(logs):
                        'tracked': len(tracked), 'untracked': untracked})
     (logs / 'ledger.json').write_text(json.dumps(ledger, indent=2) + '\n')
     return ledger
+
+
+def clear_untracked(root, paths):
+    """Remove only entries already preserved in the migration archive."""
+    for path in paths:
+        target = root / path
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+
+
+def configure_source_checkout(logs):
+    """Use CEF's documented Git-checkout variable while preserving other settings."""
+    path = x2.FORK / 'chromium/.gclient'
+    original = path.read_text()
+    for node in ast.parse(original).body:
+        if isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == 'solutions' for target in node.targets):
+            solutions = ast.literal_eval(node.value)
+            source = next(solution for solution in solutions if solution['name'] == 'src')
+            variables = source.setdefault('custom_vars', {})
+            if variables.get('source_tarball') is False:
+                return
+            variables['source_tarball'] = False
+            backup = logs / 'gclient-before.txt'
+            if not backup.exists():
+                backup.write_text(original)
+            lines = original.splitlines(keepends=True)
+            lines[node.lineno - 1:node.end_lineno] = ['solutions = ' + pprint.pformat(solutions) + '\n']
+            path.write_text(''.join(lines))
+            return
+    raise SystemExit('Missing src solution in the source checkout configuration')
 
 
 def main():
@@ -85,6 +129,7 @@ def main():
         x2.guard()
         if build.chromium_build_active():
             raise SystemExit('Another Chromium build is active')
+        configure_source_checkout(args.logs)
         with (args.logs / 'migrate.log').open('a') as log:
             def run(root, *command, extra=None):
                 print(root, ' '.join(map(str, command)), flush=True)
@@ -94,7 +139,7 @@ def main():
                 raise SystemExit('Unexpected Chromium source origin')
             tag = 'refs/tags/' + args.version
             if not args.skip_sync:
-                ledger = backup(args.logs)
+                ledger = backup(args.logs, env)
                 run(x2.SRC, 'git', 'fetch', '--depth=1', '--no-tags', 'origin', tag + ':' + tag)
                 revision = output(x2.SRC, 'git', 'rev-parse', tag + '^{commit}')
                 version = output(x2.SRC, 'git', 'show', revision + ':chrome/VERSION')
@@ -104,8 +149,7 @@ def main():
                 for entry in ledger:
                     root = x2.FORK / 'chromium' / entry['path']
                     run(root, 'git', 'checkout', '--', '.')
-                    for path in entry['untracked']:
-                        (root / path).unlink()
+                    clear_untracked(root, entry['untracked'])
                 compatibility = ast.literal_eval(
                     output(args.cef_source, 'git', 'show', args.cef_commit + ':CHROMIUM_BUILD_COMPATIBILITY.txt'))
                 depot = compatibility['depot_tools_checkout']
@@ -124,17 +168,24 @@ def main():
                     subprocess.check_output(['git', 'diff', '--binary', 'HEAD'], cwd=cef))
                 run(cef, 'git', 'checkout', '--', '.')
             ref = 'refs/heads/' + args.cef_ref
-            run(cef, 'git', 'fetch', str(Path(args.cef_source).resolve()), '+' + ref + ':' + ref)
+            run(cef, 'git', 'fetch', '--update-shallow', str(Path(args.cef_source).resolve()), '+' + ref + ':' + ref)
             if output(cef, 'git', 'rev-parse', ref) != args.cef_commit:
                 raise SystemExit('Ported CEF branch does not hold the expected commit')
             run(cef, 'git', 'checkout', '--detach', args.cef_commit)
             run(cef, sys.executable, 'tools/patcher.py', '--patch-file', 'runhooks')
             run(x2.FORK / 'chromium', x2.FORK / 'depot_tools/gclient', 'runhooks', extra={'DEPOT_TOOLS_UPDATE': '0'})
-            result = subprocess.run(['/bin/sh', 'cef_create_projects.sh'], cwd=cef, stdout=log,
-                                    stderr=subprocess.STDOUT,
-                                    env=dict(env, GN_DEFINES=CODEC_DEFINES, CEF_ENABLE_ARM64='1',
-                                             GN_OUT_CONFIGS=build.CODEC_OUT.split('/', 1)[1],
-                                             ORBIT_CEF_PATCHES='1'))
+            run(cef, sys.executable, 'tools/version_manager.py', '-u', '--fast-check')
+            run(cef, sys.executable, 'tools/patcher.py', extra={'ORBIT_CEF_PATCHES': '1'})
+            # Use CEF's ARM64 release arguments with the existing codec output
+            # directory instead of renaming or discarding that incremental cache.
+            previous_args = x2.SRC / build.CODEC_OUT / 'args.gn'
+            if previous_args.exists():
+                (args.logs / 'codec-args-before.gn').write_bytes(previous_args.read_bytes())
+            run(cef, sys.executable, '-c', CODEC_CONFIG_SCRIPT, x2.SRC / build.CODEC_OUT,
+                extra={'GN_DEFINES': CODEC_DEFINES, 'CEF_ENABLE_ARM64': '1',
+                       'GN_OUT_CONFIGS': 'Release_GN_arm64'})
+            result = subprocess.run(['gn', 'gen', build.CODEC_OUT], cwd=x2.SRC,
+                                    stdout=log, stderr=subprocess.STDOUT, env=env)
             (args.logs / 'create-projects.json').write_text(json.dumps({'returncode': result.returncode}) + '\n')
             if result.returncode:
                 raise SystemExit('CEF project generation or patching failed; see migrate.log')

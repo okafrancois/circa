@@ -6,6 +6,9 @@ import BrowserShell
 import ChromiumEngine
 import Foundation
 
+@_silgen_name("OrbitSmokeInstallCrashDiagnostics")
+private func OrbitSmokeInstallCrashDiagnostics()
+
 // Hidden smoke of the real Orbit composition on Chromium (CHROMIUM-APP). Compiled only into
 // <build>/smoke/Orbit.app with the laboratory's HiddenGuard (never into the product). Launched by
 // scripts/orbit-chromium-app.py with a synthetic data root inside its run root, the mock Keychain,
@@ -343,6 +346,7 @@ final class OrbitSmokeDriver: OrbitLaunchHooks {
     // MARK: Run
 
     private func run() async {
+        OrbitSmokeInstallCrashDiagnostics()
         if arguments.contains("--orbit-smoke-conformance-only") {
             await conformance()
             finish(aborted: false)

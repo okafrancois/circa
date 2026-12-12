@@ -45,9 +45,13 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p 'test_ci_engine.py'
           python3 -m unittest discover -s scripts -p 'test_owned_process_drain.py'
+          python3 -m unittest discover -s scripts -p 'test_owned_crash_reports.py'
           python3 -m unittest discover -s scripts -p 'test_engine_r30.py'
           python3 -m unittest discover -s scripts -p 'test_engine_r31.py'
           python3 -m unittest discover -s scripts -p 'test_engine_r32.py'
+          python3 -m unittest discover -s scripts -p 'test_engine_r33.py'
+          python3 -m unittest discover -s scripts -p 'test_engine_r34.py'
+          python3 -m unittest discover -s scripts -p 'test_engine_milestone_migrate.py'
           python3 -m unittest discover -s scripts -p 'test_orbit_app.py'
           python3 -m unittest discover -s scripts -p 'test_orbit_chromium_cli.py'
           python3 -m unittest discover -s scripts -p 'test_release.py'
@@ -71,6 +75,21 @@ jobs:
             ${{ runner.temp }}/chromium-startup/**/*.json
             ${{ runner.temp }}/chromium-startup/**/*.jsonl
             ${{ runner.temp }}/chromium-startup/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Qualify extensions and private profile isolation in Chromium
+        run: |
+          python3 scripts/orbit-chromium-app.py smoke --gui-lock-per-launch --extension-only --timeout 50 --quit-timeout 5 --evidence-root "$RUNNER_TEMP/chromium-isolation/extensions"
+          python3 scripts/orbit-chromium-app.py smoke --gui-lock-per-launch --private-domain-only --timeout 50 --quit-timeout 5 --evidence-root "$RUNNER_TEMP/chromium-isolation/private"
+      - name: Retain extension and private isolation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Circa-isolation-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/chromium-isolation/**/*.json
+            ${{ runner.temp }}/chromium-isolation/**/*.jsonl
+            ${{ runner.temp }}/chromium-isolation/**/*.log
           if-no-files-found: ignore
           retention-days: 7
       - name: Check File System Access pickers in Chromium
@@ -133,6 +152,20 @@ jobs:
           name: Circa-smoke-unsigned-${{ github.sha }}
           path: ${{ runner.temp }}/Circa-smoke-unsigned.zip
           retention-days: 3
+      - name: Collect exact owned host crash frames
+        if: always()
+        run: |
+          python3 scripts/owned_crash_reports.py --evidence-root "$RUNNER_TEMP/chromium-startup"
+          python3 scripts/owned_crash_reports.py --evidence-root "$RUNNER_TEMP/chromium-isolation"
+          python3 scripts/owned_crash_reports.py --evidence-root "$RUNNER_TEMP/file-system-access"
+      - name: Retain owned crash frames
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Circa-owned-crashes-${{ github.sha }}
+          path: ${{ runner.temp }}/**/owned-crash.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Remove the ephemeral signing keychain
         if: always()
         run: |

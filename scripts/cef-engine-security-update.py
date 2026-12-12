@@ -88,7 +88,8 @@ def main():
                 run(root, 'git', 'checkout', '--detach', entry['after'])
                 if patch.stat().st_size:
                     run(root, 'git', 'apply', '--3way', str(patch))
-                run(root, 'git', 'reset', '--mixed', 'HEAD')
+                # Keep the fork's new files visible to `git diff HEAD`, which every builder records.
+                run(root, 'git', 'reset', '--mixed', '--intent-to-add', 'HEAD')
             entries_path = x2.FORK / 'chromium/.gclient_entries'
             if entries_path.exists():
                 entries_source = entries_path.read_text()

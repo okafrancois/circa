@@ -16,7 +16,7 @@ SPEC.loader.exec_module(app)
 class ChromiumCLIPrivateProbeTests(unittest.TestCase):
     def test_published_and_new_product_engines_reach_the_confined_private_probe(self):
         for flavor in ('orbit-engine-extensions', 'orbit-engine-extensions-r16',
-                       'orbit-engine-extensions-r31', 'orbit-engine-extensions-r32'):
+                       'orbit-engine-extensions-r32', 'orbit-engine-extensions-r33'):
             with self.subTest(flavor=flavor), patch.object(sys, 'argv', [
                     'orbit-chromium-app.py', 'smoke', '--flavor', flavor, '--private-domain-only']), \
                     patch.object(app, 'smoke', side_effect=lambda args: args) as runner:
@@ -27,7 +27,7 @@ class ChromiumCLIPrivateProbeTests(unittest.TestCase):
 
     def test_engines_without_private_support_and_conflicting_probe_are_rejected(self):
         for extra in (['--flavor', 'stock'], ['--flavor', 'orbit-engine-extensions-r1'],
-                      ['--flavor', 'orbit-engine-extensions-r32', '--extension-only']):
+                      ['--flavor', 'orbit-engine-extensions-r33', '--extension-only']):
             with self.subTest(extra=extra), patch.object(sys, 'argv', [
                     'orbit-chromium-app.py', 'smoke', '--private-domain-only', *extra]), \
                     patch.object(app, 'smoke') as runner, redirect_stderr(io.StringIO()):
