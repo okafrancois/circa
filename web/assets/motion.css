@@ -1,4 +1,20 @@
-/* The landscape travels into the actual preview window. The headline scrolls with the page. */
+/* Only the painting sticks. All text and controls stay in normal scroll coordinates. */
+.bay-track {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.camera {
+  position: relative;
+  height: 100cqh;
+}
+.voyage .bay-track {
+  bottom: calc(-1 * var(--travel));
+}
+.voyage .camera {
+  position: sticky;
+  top: 0;
+}
 .shore .bay {
   position: absolute;
   inset: 0;
@@ -326,45 +342,32 @@ main:has(.voyage) {
     display: none;
   }
 }
-.shore.voyage .imprint {
-  translate: 0 calc(var(--drift) * -0.23);
-}
 @container (max-aspect-ratio: 4/5) or (max-width: 660px) {
+  /* Let the lower caption clear the sun without moving it against the scroll. */
   .shore.voyage .imprint {
     background: none;
-    translate: none;
   }
-  .shore.voyage .imprint::before {
+  .shore.voyage .bay::after {
     content: '';
     position: absolute;
     inset: 0;
     pointer-events: none;
     background: linear-gradient(to top, #031936ed, #061d3bb5 22%, transparent 42%);
-    transform: translateY(calc(var(--drift) * 2.45));
   }
+  .shore.voyage .bay::after,
   .shore.voyage .imprint p,
   .shore.voyage .hero-actions {
-    transform: translateY(calc(var(--drift) * 2.45));
+    opacity: var(--caption, 1);
+  }
+  .shore.voyage.passed .imprint p,
+  .shore.voyage.passed .hero-actions {
+    visibility: hidden;
   }
 }
-
-.shore.voyage.passed .imprint {
-  visibility: hidden;
-}
-.demo.crossing .switcher,
-.demo.crossing .try,
-.demo.crossing figcaption p {
-  visibility: hidden;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .demo:not(.crossing) .switcher,
-  .demo:not(.crossing) figcaption {
-    transition: opacity 0.15s ease-out;
-  }
-  .demo.crossing .switcher,
-  .demo.crossing figcaption {
-    opacity: 0;
-  }
+.demo .switcher,
+.demo .try,
+.demo figcaption p {
+  opacity: var(--controls, 1);
 }
 .command {
   display: block;

@@ -18,13 +18,14 @@
     observer.observe(logo);
   }
 
-  // The page moves normally. Keep the painting on screen while the live
-  // browser settles below it, then register its edges with the content pane.
+  // The camera releases before the final dissolve so the bay and the live
+  // pane scroll together, even when the compositor runs ahead of JavaScript.
   function passage(shore, motion) {
     const bay = shore.querySelector('.bay'),
       demo = document.querySelector('.demo'),
       browser = demo.querySelector('.browser'),
       pane = demo.querySelector('.sheet');
+    const release = 0.89;
     const range = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
     const smooth = (x) => x * x * (3 - 2 * x);
     let height = 0,
@@ -37,11 +38,8 @@
       const rect = shore.getBoundingClientRect();
       height = rect.height;
       width = rect.width;
-      // Measure the destination at its resting size, independent of any camera transform.
-      demo.style.transform = '';
       const dest = pane.getBoundingClientRect();
-      const bounds = demo.getBoundingClientRect();
-      demo.style.transformOrigin = dest.left - bounds.left + 'px ' + (dest.top - bounds.top) + 'px';
+      shore.style.setProperty('--travel', height * release + 'px');
       box = {
         x: dest.left,
         y: dest.top - rect.bottom,
@@ -59,54 +57,29 @@
       const p = enabled ? Math.min(1, top / height) : 1;
       if (p === previous) return;
       previous = state.progress = p;
-      shore.style.setProperty('--drift', Math.min(p, 0.44) * height + 'px');
+      shore.style.setProperty('--caption', 1 - smooth(range(p, 0, 0.21)));
       shore.classList.toggle('voyage', enabled);
-      shore.classList.toggle('passed', p > 0.47);
-      const crossing = enabled && p < 1;
-      demo.classList.toggle('crossing', crossing && p < 0.89);
+      shore.classList.toggle('passed', p >= 0.21);
+      demo.classList.toggle('crossing', enabled && p < release);
+      demo.style.setProperty('--controls', smooth(range(p, 0.79, release)));
 
-      if (!crossing) {
+      if (!enabled || p >= 1) {
         bay.removeAttribute('style');
         bay.hidden = enabled;
-        demo.style.transform = '';
         return;
       }
       bay.hidden = false;
-      const dock = smooth(range(p, 0.44, 1));
-      // The lens and the pane share the same origin and perspective matrix.
-      // Keep the landscape's own aspect ratio while revealing the frame around it.
+      const dock = smooth(range(p, 0.49, release));
       const x = box.x * dock;
-      const y = top + box.y * dock;
+      const y = (height * (1 - Math.min(p, release)) + box.y) * dock;
       const w = width + (box.w - width) * dock;
       const h = height + (box.h - height) * dock;
-      const camera = ' perspective(2200px) rotateX(' + -3 * Math.sin(Math.PI * dock) + 'deg)';
-      bay.style.cssText =
-        'width:' +
-        w +
-        'px;height:' +
-        h +
-        'px;transform:translate3d(' +
-        x +
-        'px,' +
-        y +
-        'px,0)' +
-        camera +
-        ';border-radius:' +
-        box.r * dock +
-        'px;opacity:' +
-        (1 - smooth(range(p, 0.905, 1)));
-      demo.style.transform =
-        'translate3d(' +
-        (x - box.x) +
-        'px,' +
-        (y - height - box.y) +
-        'px,0)' +
-        camera +
-        ' scale(' +
-        w / box.w +
-        ',' +
-        h / box.h +
-        ')';
+      const angle = -3 * Math.sin(Math.PI * dock);
+      bay.style.width = w + 'px';
+      bay.style.height = h + 'px';
+      bay.style.transform = `translate3d(${x}px, ${y}px, 0) perspective(2200px) rotateX(${angle}deg)`;
+      bay.style.borderRadius = box.r * dock + 'px';
+      bay.style.opacity = 1 - smooth(range(p, 0.905, 1));
     }
     function queue() {
       if (!queued) {

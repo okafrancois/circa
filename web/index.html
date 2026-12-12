@@ -28,22 +28,26 @@
   <link rel="stylesheet" href="assets/landing.css?v=3">
   <link rel="stylesheet" href="assets/preview.css?v=2">
   <link rel="stylesheet" href="assets/showcase.css">
-  <link rel="stylesheet" href="assets/motion.css">
+  <link rel="stylesheet" href="assets/motion.css?v=2">
   <script src="assets/motion.js" defer></script>
   <script src="assets/showcase.js?v=2" defer></script>
   <script src="assets/preview-model.js" defer></script>
   <script src="assets/landing.js?v=3" defer></script>
-  <script src="assets/reflections.js?v=3" defer></script>
+  <script src="assets/reflections.js?v=4" defer></script>
 </head>
 <body>
   <a class="skip" href="#spaces" data-fr="Découvrir Circa">Skip to the browser</a>
   <main>
     <section class="shore" id="top" aria-label="Circa for Mac" data-fr-label="Circa pour Mac">
-      <div class="bay" aria-hidden="true">
-        <img class="view day" src="assets/bay/day.webp" width="1672" height="941" alt="" draggable="false">
-        <img class="view dusk" src="assets/bay/dusk.webp" width="1672" height="941" alt="" draggable="false">
-        <img class="view night" src="assets/bay/night.webp" width="1672" height="941" alt="" draggable="false">
-        <canvas class="water" width="1440" height="810" aria-hidden="true"></canvas>
+      <div class="bay-track" aria-hidden="true">
+        <div class="camera">
+          <div class="bay">
+            <img class="view day" src="assets/bay/day.webp" width="1672" height="941" alt="" draggable="false">
+            <img class="view dusk" src="assets/bay/dusk.webp" width="1672" height="941" alt="" draggable="false">
+            <img class="view night" src="assets/bay/night.webp" width="1672" height="941" alt="" draggable="false">
+            <canvas class="water" width="1440" height="810"></canvas>
+          </div>
+        </div>
       </div>
       <nav class="links" aria-label="Main" data-fr-label="Navigation principale">
         <a href="#spaces" data-fr="Espaces">Spaces</a>
