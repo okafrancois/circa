@@ -73,8 +73,13 @@
     for (const entry of spaces) {
       const select = () => {
         if (model.active === entry) return;
-        model.select(entry);
-        render();
+        const direction = Math.sign(spaces.indexOf(entry) - spaces.indexOf(model.active));
+        circaMotion.slide($('.tab-scroll'), direction, () => {
+          model.select(entry);
+          render();
+        });
+        if (document.activeElement === document.body)
+          $('.switcher [aria-pressed=true]').focus({ preventScroll: true });
       };
       const tab = element('button', entry.name);
       tab.type = 'button';
@@ -479,7 +484,7 @@
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (browser.classList.contains('minimized')) minimize();
-    browser.scrollIntoView({ block: 'center' });
+    document.querySelector('#spaces').scrollIntoView();
     openPalette();
   };
   $('#dismiss').onclick = () => dismiss();
@@ -572,6 +577,7 @@
   });
   narrow.addEventListener('change', () => sidebar(!narrow.matches));
   sidebar(!narrow.matches);
+  if (!location.hash || location.hash === '#top') model.select(spaces.find((entry) => entry.id === 'home'));
   demo.hidden = false;
   render();
 })();

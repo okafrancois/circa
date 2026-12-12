@@ -18,12 +18,121 @@
     observer.observe(logo);
   }
 
+  // The page moves normally. Keep the painting on screen while the live
+  // browser settles below it, then register its edges with the content pane.
+  function passage(shore, motion) {
+    const bay = shore.querySelector('.bay'),
+      demo = document.querySelector('.demo'),
+      browser = demo.querySelector('.browser'),
+      pane = demo.querySelector('.sheet');
+    const range = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
+    const smooth = (x) => x * x * (3 - 2 * x);
+    let height = 0,
+      width = 0,
+      box,
+      previous = -1,
+      queued = false;
+    const state = { progress: 0 };
+    function layout() {
+      const rect = shore.getBoundingClientRect();
+      height = rect.height;
+      width = rect.width;
+      // Measure the destination at its resting size, independent of any camera transform.
+      demo.style.transform = '';
+      const dest = pane.getBoundingClientRect();
+      const bounds = demo.getBoundingClientRect();
+      demo.style.transformOrigin = dest.left - bounds.left + 'px ' + (dest.top - bounds.top) + 'px';
+      box = {
+        x: dest.left,
+        y: dest.top - rect.bottom,
+        w: dest.width,
+        h: dest.height,
+        r: parseFloat(getComputedStyle(pane).borderRadius),
+      };
+      previous = -1;
+      paint();
+    }
+    function paint() {
+      queued = false;
+      const top = Math.max(0, scrollY);
+      const enabled = !motion.matches && !demo.hidden && !browser.matches('.expanded,.minimized');
+      const p = enabled ? Math.min(1, top / height) : 1;
+      if (p === previous) return;
+      previous = state.progress = p;
+      shore.style.setProperty('--drift', Math.min(p, 0.44) * height + 'px');
+      shore.classList.toggle('voyage', enabled);
+      shore.classList.toggle('passed', p > 0.47);
+      const crossing = enabled && p < 1;
+      demo.classList.toggle('crossing', crossing && p < 0.89);
+
+      if (!crossing) {
+        bay.removeAttribute('style');
+        bay.hidden = enabled;
+        demo.style.transform = '';
+        return;
+      }
+      bay.hidden = false;
+      const dock = smooth(range(p, 0.44, 1));
+      // The lens and the pane share the same origin and perspective matrix.
+      // Keep the landscape's own aspect ratio while revealing the frame around it.
+      const x = box.x * dock;
+      const y = top + box.y * dock;
+      const w = width + (box.w - width) * dock;
+      const h = height + (box.h - height) * dock;
+      const camera = ' perspective(2200px) rotateX(' + -3 * Math.sin(Math.PI * dock) + 'deg)';
+      bay.style.cssText =
+        'width:' +
+        w +
+        'px;height:' +
+        h +
+        'px;transform:translate3d(' +
+        x +
+        'px,' +
+        y +
+        'px,0)' +
+        camera +
+        ';border-radius:' +
+        box.r * dock +
+        'px;opacity:' +
+        (1 - smooth(range(p, 0.905, 1)));
+      demo.style.transform =
+        'translate3d(' +
+        (x - box.x) +
+        'px,' +
+        (y - height - box.y) +
+        'px,0)' +
+        camera +
+        ' scale(' +
+        w / box.w +
+        ',' +
+        h / box.h +
+        ')';
+    }
+    function queue() {
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(paint);
+      }
+    }
+    demo.addEventListener('focusin', () => {
+      if (demo.classList.contains('crossing')) document.querySelector('#spaces').scrollIntoView();
+    });
+    const resize = new ResizeObserver(layout);
+    for (const el of [shore, pane, demo]) resize.observe(el);
+    addEventListener('scroll', queue, { passive: true });
+    addEventListener('pageshow', layout);
+    motion.addEventListener('change', layout);
+    layout();
+    return state;
+  }
+
   // Original ripple paths, masks and birds from the coastal motion study.
   function reflect(root) {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const canvas = root.querySelector('canvas'),
       C = canvas.getContext('2d');
     if (!C) return;
+    const journey = passage(root, motion);
     const { abs, sin, cos, min, max, pow, PI } = Math,
       TAU = 2 * PI,
       navy = '#0C2B52';
@@ -101,7 +210,7 @@
             C.quadraticCurveTo(-8, -height + 0.5, -14, -height);
             C.fillStyle = '#153756';
             C.fill();
-          }),
+          })
         );
       }
     }
@@ -151,45 +260,179 @@
       'M 605 652 L 628 588 L 1120 574 L 1440 573 L 1440 810 L 1080 810 Q 680 751 321 675 L 605 652Z',
       'M 0 572 L 763 577 L 1135 585 L 1160 596 L 1320 609 L 1402 628 L 1280 670 L 1120 705 L 677 771 L 327 810 L 0 810 Z',
     ];
-    function highlight(j, t) {
+    const tri = (a, b, c, h) => [a, b, c][h];
+    const fill = (d, col) => {
+      C.fillStyle = col;
+      C.fill(path(d));
+    };
+    const line = (d, col, w) => {
+      C.strokeStyle = col;
+      C.lineWidth = w;
+      C.stroke(path(d));
+    };
+    function lensWave(x, y, w, stroke, col, amp = 1) {
+      C.beginPath();
+      C.moveTo(x - w, y);
+      C.bezierCurveTo(x - w * 0.4, y - amp, x + w * 0.25, y + amp * 0.8, x + w, y);
+      C.lineWidth = stroke;
+      C.strokeStyle = col;
+      C.stroke();
+    }
+    function sail(t, x, base, z, light = 0) {
+      if (x < -100 || x > 1550 || z < 0.01) return;
+      const lift = sin(t * 2.13) * 1.65 + sin(3.92 * t) * 0.46,
+        angle = 0.043 * sin(t * 1.56) + 0.009 * cos(t * 4.11);
+      const cloth = tri('#FFF6DF', '#FFE8BB', '#A7BDD5', light);
+      const sec = tri('#EFE0BA', '#EFB390', '#7190B4', light);
+      const hull = tri('#102C50', '#25344C', '#071B39', light);
+      const wind = sin(t * 2.3) * 1.02;
+      group(x, base + lift * z, z, () => {
+        for (let i = 0; i < 8; i++) {
+          let ph = (t * 0.5 + i / 8) % 1;
+          alpha((1 - ph) * 0.64, () =>
+            lensWave(-17 - 124 * ph, 1 + ph * ph * (i % 2 ? 7 : -5), 16 + 22 * ph, 1.25, cloth, 1)
+          );
+        }
+        // Broken reflection of the mast and the sail receding across the water.
+        for (let i = 0; i < 22; i++) {
+          const q = i / 22;
+          let sh = sin(t * 2.9 + q * 27) + 0.56 * sin(q * 63 + t * 2);
+          let span = max(0.4, (1 - q) * 23 * (0.66 + 0.23 * sh));
+          alpha((1 - q) * 0.44, () =>
+            lensWave(sh * (2 + 10 * q) - q * 3, 6 + q * 69, span, 1.1 + q * 0.44, i < 2 ? hull : cloth, 1)
+          );
+        }
+        local(() => {
+          C.rotate(angle);
+          line('M-3 -86V-4', hull, 1.55);
+          C.beginPath();
+          C.moveTo(-6, -80);
+          C.bezierCurveTo(-10, -50, -38 - wind * 1.4, -23, -29, -10);
+          C.quadraticCurveTo(-17, -8, -6, -12);
+          C.closePath();
+          C.fillStyle = cloth;
+          C.fill();
+          C.beginPath();
+          C.moveTo(0, -71);
+          C.bezierCurveTo(12 + wind, -47, 27, -23, 27, -13);
+          C.lineTo(1, -11);
+          C.closePath();
+          C.fillStyle = sec;
+          C.fill();
+          C.beginPath();
+          C.moveTo(-3, -86);
+          C.quadraticCurveTo(-12, -88 + wind * 1.4, -20, -83 + wind * 2);
+          C.lineTo(-3, -81);
+          C.closePath();
+          C.fillStyle = '#FB5B24';
+          C.fill();
+          fill('M-35-7 Q-5-3 36-8 Q30 3 19 3 L-21 3Q-29 3-35-7Z', hull);
+          line('M-30-6Q-2-3 31-7', cloth, 1.1);
+        });
+        alpha(0.86, () => lensWave(28, 2, 17, 0.95, '#FFEACE', 1.2));
+      });
+    }
+    // The solar disc and grain come from the selected print. Cover its original
+    // position with a feathered strip of adjacent sky sampled at the same altitude.
+    const skies = ['day', 'dusk', 'night'].map((s) => root.querySelector('.' + s));
+    let cachedSky,
+      patch,
+      changingUntil = 0;
+    // Do not cover the circular sky transition with a disc from the next print.
+    new MutationObserver(() => {
+      changingUntil = performance.now() + 1850;
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-sky'] });
+    function skyPatch(img) {
+      if (img === cachedSky) return patch;
+      cachedSky = img;
+      patch = document.createElement('canvas');
+      patch.width = patch.height = 192;
+      const c = patch.getContext('2d');
+      c.drawImage(img, -790, -263, 1440, 810);
+      const edge = c.createRadialGradient(96, 96, 68, 96, 96, 94);
+      edge.addColorStop(0, 'black');
+      edge.addColorStop(1, 'transparent');
+      c.globalCompositeOperation = 'destination-in';
+      c.fillStyle = edge;
+      c.fillRect(0, 0, 192, 192);
+      return patch;
+    }
+    function coast(j, t, p) {
+      const img = skies[j];
+      const travel = performance.now() < changingUntil ? 0 : sin(PI * p) ** 2;
+      const x = 1048 - 66 * travel,
+        y = 359 + [127, 169, 132][j] * travel;
+      if (img.complete && img.naturalWidth && travel > 0.0001) {
+        C.drawImage(skyPatch(img), 952, 263);
+        // Tuck the moving disc behind the distant headland.
+        local(() => {
+          C.clip(
+            path(
+              [
+                'M750 0H1200V485L1115 494L1075 497L1055 499L1035 502L1015 499L995 501L975 499L955 502L915 497L895 499L875 501L750 507Z',
+                'M750 0H1200V565L900 565L750 564Z',
+                'M750 0H1200V512L1075 508L1055 504L1035 502L1015 501L995 498L975 499L955 501L935 500L915 499L895 496L875 496L750 524Z',
+              ][j]
+            )
+          );
+          C.beginPath();
+          C.ellipse(x, y, 63.4, 63.4, 0, 0, TAU);
+          C.clip();
+          C.drawImage(img, x - 1048, y - 359, 1440, 810);
+        });
+      }
+      // Depth is measured from the camera along the water plane. Nearby
+      // crests travel farther and their reflections widen towards the viewer.
+      const horizon = [525, 566, 576][j];
       local(() => {
         C.clip(path(seaMasks[j]));
-        let h = [525, 566, 576][j];
         const a = C.globalAlpha;
         for (let i = 0; i < 320; i++) {
-          let [u, v, w, q, s] = drops[i],
+          const [u, v, w, q, s] = drops[i],
             z = v * v;
-          const arg = t * (0.96 + w * 0.81) + v * 78 + u * 5;
-          C.globalAlpha = a * (0.065 + 0.075 * s) * (0.5 + 0.5 * sin(arg));
+          const near = 1 / (1 - travel * 0.28 * z);
+          const arg = t * (0.96 + w * 0.81) + v * 78 + u * 5 - 7 * travel * z;
+          C.globalAlpha = a * (0.065 + 0.075 * s + 0.07 * travel) * (0.5 + 0.5 * sin(arg));
           ellipse(
-            1440 * u + cos(arg * 0.83) * z * 22,
-            h + 4 + z * 261 + sin(arg) * 1.6,
-            (0.43 + z) * (20 + q * 61) * (0.91 + 0.08 * sin(arg)),
-            0.25 + w * 0.81 + 0.56 * z,
-            i % 3 === 0 ? navy : '#FFF6DF',
+            720 + (1440 * u - 720) * near + cos(arg * 0.83) * z * 22,
+            horizon + 4 + z * 261 * near + sin(arg) * (1.6 + travel * z * 3),
+            near * (0.43 + z) * (20 + q * 61) * (0.91 + 0.08 * sin(arg)),
+            (0.25 + w * 0.81 + 0.56 * z) * near,
+            i % 3 === 0 ? navy : '#FFF6DF'
           );
         }
         C.globalAlpha = a;
-        sparkle(t, h + 15, 1048, j, j === 2 ? 0.99 : 1.04, j === 2 ? 0.96 : 1.18);
+        sparkle(t + travel, horizon + 15, x, j, 1 + travel * 0.65, 1 + travel * 0.2);
+        if (travel > 0.01) alpha(travel, () => sparkle(t + 4, horizon + 4, x, j, 1.3, 0.52));
       });
       if (j === 2) specks(t, 0.84);
-      else seabirds(t % 43, j === 0 ? 0.77 : 0.5, -65, 156);
+      else seabirds((t + 4 * p) % 43, j === 0 ? 0.77 : 0.5, -65, 156);
+      if (travel < 0.001) return;
+      // Keep the printed shoreline intact throughout the crossing.
+      const right = j === 2;
+      const distance = 1 - 0.28 * travel;
+      const portrait = root.clientWidth < root.clientHeight;
+      const bx = portrait ? 797 + 300 * p : (right ? 674 : 560) + 520 * p;
+      const by = horizon + (67 + 13 * sin(PI * p)) / distance;
+      alpha(Math.min(1, travel * 2.7), () => sail(t + 2.7 * p, bx, by, 0.72 / distance, j));
     }
 
     let visible = false,
       job = 0,
       tick = 0,
-      elapsed = 0;
+      elapsed = 0,
+      lastPosition = -1;
     function frame(now) {
       if (!visible || motion.matches || document.hidden) {
         job = 0;
         return;
       }
-      if (!tick || now - tick >= 39) {
+      if (!tick || now - tick >= 39 || lastPosition !== journey.progress) {
         if (tick) elapsed += Math.min(0.1, (now - tick) / 1000);
         tick = now;
         C.clearRect(0, 0, 1440, 810);
-        highlight({ day: 0, dusk: 1, night: 2 }[document.documentElement.dataset.sky], elapsed);
+        lastPosition = journey.progress;
+        coast({ day: 0, dusk: 1, night: 2 }[document.documentElement.dataset.sky], elapsed, lastPosition);
       }
       job = requestAnimationFrame(frame);
     }
@@ -204,7 +447,7 @@
         visible = entry.isIntersecting;
         update();
       });
-      observer.observe(root);
+      observer.observe(canvas);
     } else {
       visible = true;
       update();

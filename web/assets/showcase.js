@@ -123,6 +123,7 @@
       row.setAttribute('aria-current', i === index ? 'step' : 'false');
       row.lastElementChild.setAttribute('aria-hidden', i > index);
     });
+    circaMotion.command(surface,$('#steps [aria-current=step]'),playing);
     $('#counter').textContent = index + 1 + ' / ' + sequence.length;
     step.disabled = index === sequence.length - 1;
     if (step.disabled) playing = false;
@@ -133,6 +134,10 @@
   function schedule() {
     clearTimeout(timer);
     play.textContent = playing ? 'Pause' : step.disabled ? t('Replay', 'Rejouer') : t('Play', 'Lire');
+    for(const animation of $('#sample-page').getAnimations({subtree:true})){
+      if (playing && visible && !document.hidden) animation.play();
+      else if(animation.playState==='running')animation.pause();
+    }
     if (playing && visible && !document.hidden) {
       timer = setTimeout(() => {
         index++;
@@ -249,6 +254,7 @@
     const provider = $('#ai-demo .choices').children[i];
     $('#provider').replaceChildren(provider.firstElementChild.cloneNode(), provider.textContent);
     $('#setup').textContent = providers[i];
+    circaMotion.answer();
   });
   choices('#prompts', (i) => {
     const entry = examples[i];
@@ -261,6 +267,7 @@
     source.append(link);
     $('#question').textContent = entry.question;
     $('#answer').textContent = entry.answer;
+    circaMotion.answer();
   });
   $('#ai-demo').hidden = false;
 })();
