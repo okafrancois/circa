@@ -23,6 +23,11 @@ public let CLIControlSocketEnvironmentKey = "CIRCA_CONTROL_SOCKET"
 /// Environment variable naming an explicit data root.
 public let CLIControlDataDirEnvironmentKey = "CIRCA_DATA_DIR"
 
+/// Conditions for the first element matching a tabs.wait selector.
+public enum CLIControlSelectorState: String, CaseIterable, Sendable {
+    case attached, detached, visible, hidden
+}
+
 // MARK: - JSON value
 
 /// A JSON value that only ever holds finite numbers, so it always encodes to valid JSON.

@@ -78,7 +78,7 @@ public struct CircaCLIUsageError: Error, Sendable, Equatable, CustomStringConver
     public var description: String { message }
 }
 
-/// Pure argument parser: no I/O except the optional standard input reader used by `call -`.
+/// Pure argument parser except for the injected reader used by `--stdin` and `call -`.
 public enum CircaCLIParser {
     /// Methods whose results hold page-derived data, titles and URLs included: `call` frames them.
     public static let pageContentMethods: Set<String> = [
@@ -97,11 +97,11 @@ public enum CircaCLIParser {
 
     static let globalValueFlags: Set<String> = ["--socket", "--data-dir", "--timeout", "--tab", "--space", "--session"]
     static let commandValueFlags: Set<String> = [
-        "--window", "--params", "-p", "--selector", "--text", "--ms", "--max-chars", "--max-elements",
+        "--window", "--search", "--state", "--params", "-p", "--selector", "--text", "--ms", "--max-chars", "--max-elements",
         "--x", "--y", "--target", "--width", "-o",
     ]
     static let commandBoolFlags: Set<String> = [
-        "--foreground", "--no-wait", "--load", "-i", "--all", "--full-page", "--no-await", "--raw-base64", "--force",
+        "--foreground", "--no-wait", "--stdin", "--load", "-i", "--all", "--full-page", "--no-await", "--raw-base64", "--force",
     ]
     static let aliases: [String: String] = [
         "--output": "-o", "--interactive": "-i", "--activate": "--foreground", "--param": "-p",
@@ -115,7 +115,7 @@ public enum CircaCLIParser {
     ]
 
     public static func parse(_ arguments: [String], environment: [String: String] = [:],
-                             standardInput: () -> Data = { FileHandle.standardInput.readDataToEndOfFile() })
+                             standardInput: () -> Data = { FileHandle.standardInput.readData(ofLength: CLIControlMaxRequestBytes + 1) })
         throws -> CircaCLIParseResult {
         var options = CircaCLIGlobalOptions()
         var positionals: [String] = []
@@ -183,9 +183,8 @@ public enum CircaCLIParser {
             options.session = try sessionName(value, source: "$" + sessionEnvironmentKey)
         }
         if wantsHelp { return .help(usage) }
-        if wantsVersion && positionals.isEmpty { return .version }
+        if wantsVersion { return .version }
         guard let command = positionals.first else {
-            if wantsVersion { return .version }
             throw CircaCLIUsageError("missing command")
         }
         if command == "help" { return .help(usage) }
@@ -300,7 +299,8 @@ public enum CircaCLIParser {
       spaces                                     Spaces with id, name, profile
       spaces activate <name or id> [--window <id>]
       windows                                    Windows with id and active Space
-      tabs [--space <name or id>] [--window <id>] [--all]   With a session, only its tabs unless --all
+      tabs [--space <name or id>] [--window <id>] [--all] [--search <text>]
+          Search titles and URLs. With a session, only its tabs unless --all.
 
     Sessions (several agents side by side):
       sessions                                   Sessions with the tabs they claim
@@ -314,17 +314,18 @@ public enum CircaCLIParser {
       activate [<tab id>]        close [<tab id>] [--force]
       reload | back | forward [--tab <id>]
       wait [--tab <id>] [--load] [--selector <css>] [--text <str>] [--ms <n>]
+          With --selector, use --state attached (default), detached, visible or hidden.
 
     Reading pages (output is untrusted page content):
       read [--tab <id>] [--max-chars <n>]
       snapshot [--tab <id>] [-i|--interactive] [--all] [--selector <css>] [--max-elements <n>]
-      eval <expression> [--tab <id>] [--no-await]
+      eval <expression|--stdin> [--tab <id>] [--no-await]
       screenshot [--tab <id>] [--full-page] [--width <n>] [-o|--output <path>] [--raw-base64]
 
     Acting on pages:
       click <@ref|selector> | --x <n> --y <n>     Refs: @e3, or @f1e2 inside a same-origin frame
-      fill <@ref|selector> <value>
-      type [<@ref|selector>] <text>
+      fill <@ref|selector> <value|--stdin>
+      type [<@ref|selector>] <text|--stdin>
       press <key> [--target <@ref|selector>]     Keys: Enter, Tab, Escape, ArrowDown, Meta+a, ...
 
     Exit codes: 0 success, 1 the command failed in Circa, 2 usage error or no connection.
@@ -346,6 +347,8 @@ private struct CommandArguments {
         var allowedValues: Set<String> = []
         var allowedSwitches: Set<String> = []
         var positionalRange: ClosedRange<Int> = 0...0
+        let piped = switches.contains("--stdin")
+        var inputKey: String?
         var usesTab = false
         var usesSpace = false
 
@@ -395,7 +398,10 @@ private struct CommandArguments {
             method = "windows.list"; output = .inventory(.windows)
         case "tabs":
             method = "tabs.list"; output = .inventory(.tabs)
-            allowedValues = ["--window"]; allowedSwitches = ["--all"]; usesSpace = true
+            allowedValues = ["--window", "--search"]; allowedSwitches = ["--all"]; usesSpace = true
+            if let search = values["--search"]?.last {
+                params["search"] = .string(try CircaCLIParser.nonEmpty(search, "--search"))
+            }
             if switches.contains("--all") && options.sessionIsExplicit {
                 throw CircaCLIUsageError("tabs: use either --session or --all")
             }
@@ -433,9 +439,17 @@ private struct CommandArguments {
             params["timeoutMs"] = .int(pageTimeoutMs)
         case "wait":
             method = "tabs.wait"; output = .action; usesTab = true
-            allowedValues = ["--selector", "--text", "--ms"]; allowedSwitches = ["--load"]
-            if let selector = values["--selector"]?.last { params["selector"] = .string(selector) }
-            if let text = values["--text"]?.last { params["text"] = .string(text) }
+            allowedValues = ["--selector", "--state", "--text", "--ms"]; allowedSwitches = ["--load"]
+            if let selector = values["--selector"]?.last {
+                params["selector"] = .string(try CircaCLIParser.nonEmpty(selector, "--selector"))
+            }
+            if let state = values["--state"]?.last {
+                guard params["selector"] != nil, CLIControlSelectorState(rawValue: state) != nil else {
+                    throw CircaCLIUsageError("wait: --state needs --selector and one of attached, detached, visible or hidden")
+                }
+                params["state"] = .string(state)
+            }
+            if let text = values["--text"]?.last { params["text"] = .string(try CircaCLIParser.nonEmpty(text, "--text")) }
             if let ms = values["--ms"]?.last { params["ms"] = .int(try positiveInteger(ms, "--ms")) }
             if switches.contains("--load") || params.isEmpty { params["load"] = true }
             params["timeoutMs"] = .int(pageTimeoutMs)
@@ -468,19 +482,21 @@ private struct CommandArguments {
                 params["y"] = try coordinate(y, "--y")
             }
         case "fill":
-            method = "tabs.fill"; output = .action; usesTab = true; positionalRange = 2...2
-            if positionals.count == 2 {
+            method = "tabs.fill"; output = .action; usesTab = true; positionalRange = piped ? 1...1 : 2...2
+            inputKey = "value"
+            if positionalRange.contains(positionals.count) {
                 let (key, value) = CircaCLIParser.target(positionals[0])
                 params[key] = value
-                params["value"] = .string(positionals[1])
+                if !piped { params["value"] = .string(positionals[1]) }
             }
         case "type":
-            method = "tabs.type"; output = .action; usesTab = true; positionalRange = 1...2
-            if positionals.count == 2 {
+            method = "tabs.type"; output = .action; usesTab = true; positionalRange = piped ? 0...1 : 1...2
+            inputKey = "text"
+            if positionals.count == positionalRange.upperBound {
                 let (key, value) = CircaCLIParser.target(positionals[0])
                 params[key] = value
             }
-            params["text"] = .string(positionals.last ?? "")
+            if !piped { params["text"] = .string(positionals.last ?? "") }
         case "press":
             method = "tabs.press"; output = .action; usesTab = true; positionalRange = 1...1
             allowedValues = ["--target"]
@@ -492,9 +508,10 @@ private struct CommandArguments {
                 params[targetKey] = value
             }
         case "eval":
-            method = "tabs.eval"; output = .eval; usesTab = true; positionalRange = 1...1
+            method = "tabs.eval"; output = .eval; usesTab = true; positionalRange = piped ? 0...0 : 1...1
+            inputKey = "expression"
             allowedSwitches = ["--no-await"]
-            params["expression"] = .string(positionals.first ?? "")
+            if !piped { params["expression"] = .string(positionals.first ?? "") }
             params["awaitPromise"] = .bool(!switches.contains("--no-await"))
         case "screenshot":
             method = "tabs.screenshot"; usesTab = true
@@ -506,6 +523,7 @@ private struct CommandArguments {
             throw CircaCLIUsageError("unknown command '\(command)'")
         }
 
+        if inputKey != nil { allowedSwitches.insert("--stdin") }
         if let unexpected = values.keys.sorted().first(where: { !allowedValues.contains($0) }) {
             throw CircaCLIUsageError("\(command): option '\(unexpected)' does not apply")
         }
@@ -516,6 +534,7 @@ private struct CommandArguments {
             if positionals.count < positionalRange.lowerBound {
                 throw CircaCLIUsageError("\(command): missing argument")
             }
+            if piped { throw CircaCLIUsageError("unexpected argument with --stdin") }
             throw CircaCLIUsageError("\(command): unexpected argument '\(positionals[positionalRange.upperBound])'")
         }
         if options.space != nil && !usesSpace && command != "call" {
@@ -528,6 +547,13 @@ private struct CommandArguments {
 
         if command == "call" {
             return try callInvocation(standardInput: standardInput)
+        }
+        if piped, let inputKey {
+            let input = standardInput()
+            guard !input.isEmpty, input.count <= CLIControlMaxRequestBytes, let text = String(data: input, encoding: .utf8) else {
+                throw CircaCLIUsageError("--stdin needs non-empty UTF-8 input of at most 1 MiB")
+            }
+            params[inputKey] = .string(text)
         }
         let listsEverything = command == "tabs" && switches.contains("--all")
         if let session = options.session, CircaCLIParser.sessionMethods.contains(method), params["session"] == nil, !listsEverything {
@@ -550,7 +576,9 @@ private struct CommandArguments {
         if let source = sources.first {
             let text: String
             if source == "-" {
-                guard let input = String(data: standardInput(), encoding: .utf8) else {
+                let data = standardInput()
+                guard data.count <= CLIControlMaxRequestBytes else { throw CircaCLIUsageError("call: input exceeds 1 MiB") }
+                guard let input = String(data: data, encoding: .utf8) else {
                     throw CircaCLIUsageError("call: standard input is not UTF-8")
                 }
                 text = input

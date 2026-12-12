@@ -50,6 +50,23 @@ struct CircaCLIParserTests {
         #expect(try CircaCLIParser.parse(["--help"]) == .help(CircaCLIParser.usage))
         #expect(try CircaCLIParser.parse(["help"]) == .help(CircaCLIParser.usage))
         #expect(try CircaCLIParser.parse(["--version"]) == .version)
+        #expect(try CircaCLIParser.parse(["close", "--version"]) == .version)
+        #expect(try CircaCLIParser.parse(["--version", "sessions", "close", "agent"]) == .version)
+    }
+
+    @Test("Piped text stays literal, including newlines, and requires a valid command")
+    func pipedInput() throws {
+        let input = "--help\n漢字\n"
+        #expect(try invocation(["fill", "@e3", "--stdin"], stdin: input).params == ["ref": "@e3", "value": .string(input)])
+        #expect(try invocation(["type", "--stdin"], stdin: input).params == ["text": .string(input)])
+        #expect(try invocation(["type", "#draft", "--stdin"], stdin: input).params["selector"] == "#draft")
+        #expect(try invocation(["eval", "--stdin", "--no-await"], stdin: input).params == ["expression": .string(input), "awaitPromise": false])
+        #expect(usageError(["eval", "--stdin", "unprinted"])?.contains("unprinted") == false)
+        #expect(usageError(["fill", "@e1", "--stdin"]) != nil)
+        #expect(usageError(["read", "--stdin"]) != nil)
+        for data in [Data([0xff]), Data(repeating: 65, count: CLIControlMaxRequestBytes + 1)] {
+            #expect(throws: CircaCLIUsageError.self) { try CircaCLIParser.parse(["eval", "--stdin"], standardInput: { data }) }
+        }
     }
 
     @Test("call merges positional JSON, --params, stdin and -p key=value / key:=json")
@@ -124,6 +141,20 @@ struct CircaCLIParserTests {
         #expect(plus.key == "+" && plus.modifiers == ["ctrl"])
         #expect(usageError(["press", "Hyper+k"])?.contains("unknown modifier") == true)
         #expect(usageError(["press", "Meta+"]) != nil)
+    }
+
+    @Test("Tab searches retain scope and selector waits reject ambiguous conditions")
+    func searchAndWait() throws {
+        let search = try invocation(["tabs", "--search", "Build", "--space", "Work", "--session", "runner"])
+        #expect(search.params == ["search": "Build", "space": "Work", "session": "runner"])
+        for state in CLIControlSelectorState.allCases {
+            let wait = try invocation(["wait", "--selector", "#status", "--state", state.rawValue, "--text", "Saved"])
+            #expect(wait.params["state"] == .string(state.rawValue) && wait.params["text"] == "Saved")
+        }
+        for args in [["tabs", "--search="], ["wait", "--state", "hidden"], ["wait", "--selector", ""],
+                     ["wait", "--text="], ["wait", "--selector", "div", "--state", "ready"]] {
+            #expect(usageError(args) != nil)
+        }
     }
 
     @Test("screenshot options and wait defaults")
@@ -248,8 +279,10 @@ struct CircaCLIClientTests {
             case "status": return .success(id: request.id, result: ["appVersion": "1.2.3", "pid": 99])
             case "methods":
                 if request.params?["name"] == "tabs.read" {
-                    return .success(id: request.id, result: ["name": "tabs.read", "mutates": false, "description": "Readable text",
-                                                             "params": ["tab": "integer"], "result": "{text}"])
+                    return .success(id: request.id, result: ["methods": [
+                        ["name": "tabs.read", "mutates": false, "description": "Readable text",
+                         "params": ["tab": "string"], "result": "{text}"],
+                    ]])
                 }
                 return .success(id: request.id, result: ["methods": [
                     ["name": "tabs.list", "mutates": false, "description": "List tabs"],
@@ -279,6 +312,20 @@ struct CircaCLIClientTests {
         #expect(json.runner().run(["--json", "methods", "--socket", server.path]) == 0)
         let decoded = try JSONDecoder().decode(CLIControlJSONValue.self, from: Data(json.output.utf8))
         #expect(decoded["methods"]?.arrayValue?.count == 2)
+    }
+
+    @Test("New conditions fail closed when an older server lacks the parameter")
+    func unsupportedConditions() throws {
+        let server = try MockControlServer { request in
+            .success(id: request.id, result: ["methods": [["params": ["properties": [:]]]]])
+        }
+        defer { server.stop() }
+        for args in [["tabs", "--search", "Build"], ["wait", "--selector", "#save", "--state", "visible"]] {
+            let output = CapturedOutput()
+            #expect(output.runner().run(args + ["--socket", server.path]) == 1)
+            #expect(output.output.isEmpty && output.error.contains("Update Circa"))
+        }
+        #expect(server.requests.map(\.method) == ["hello", "methods", "hello", "methods"])
     }
 
     @Test("read frames page text and neutralizes spoofed markers and template tokens")

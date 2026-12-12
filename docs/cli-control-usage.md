@@ -23,31 +23,37 @@ While a command changes something or looks into a page (opens a tab, clicks, rea
 ## 2. Quick start: work in a signed-in console
 
 ```sh
-circa spaces                                   # find the Space that holds your work sessions
-circa open https://play.google.com/console --space Work   # opens in the background, prints the tab id
-circa wait --tab 42 --load
-circa snapshot --tab 42 -i                     # interactive elements with @e refs
-circa fill --tab 42 @e7 "release notes text"
-circa click --tab 42 @e12
-circa read --tab 42                            # readable text of the page
-circa screenshot --tab 42 -o /tmp/console.png
-circa close --tab 42
+circa spaces
+export CIRCA_SESSION=release-bot
+tab=$(circa open https://play.google.com/console --space Work) || exit 1
+circa snapshot --tab "$tab" -i
 ```
 
-Refs (`@e7`) are valid until the page navigates. After a navigation, take a new snapshot.
+Use the Space name from `circa spaces` and the refs printed by your snapshot. Tab IDs are UUIDs. A unique prefix of at least six characters also works. Always pass the ID returned by a background open. Without `--tab`, commands target the active tab of the frontmost window, even with a session set.
+
+```sh
+circa fill --tab "$tab" @e7 "release notes text"
+circa click --tab "$tab" @e12
+circa wait --tab "$tab" --text "Saved"
+circa read --tab "$tab"
+circa screenshot --tab "$tab" -o ./console.png
+circa close --tab "$tab"
+```
+
+Take a fresh snapshot after navigation or a browser restart. Ref numbers can skip ahead. Treat each ref as an opaque value.
 
 ## 3. Sessions: several agents side by side
 
-Give each agent its own session name. Tabs it opens are claimed for it, other sessions cannot change or close them, and it never closes your tabs by mistake.
+Give each cooperating agent its own session name. A session claims the tabs it opens. Set `other_tab` to an existing tab ID from `circa tabs --all` before using the claim example.
 
 ```sh
 export CIRCA_SESSION=release-bot          # or pass --session release-bot on each command
-circa open https://example.com/console    # the new tab is claimed by release-bot
+tab=$(circa open https://example.com/console) || exit 1
 circa tabs                                # only release-bot's tabs (add --all for every tab)
-circa click @e12                          # refused if another session claimed the tab
-circa close --tab 42                      # closes only a tab release-bot claimed (--force overrides)
-circa claim --tab 57                      # claim an existing tab (--force takes it from another session)
-circa release --tab 57                    # give it back
+circa snapshot --tab "$tab" -i            # inspect the claimed background tab
+circa close --tab "$tab"                  # close a tab release-bot claimed
+circa claim --tab "$other_tab"            # --force takes it from another session
+circa release --tab "$other_tab"          # give it back
 circa sessions                            # every session and its tabs
 circa sessions close                      # close all of release-bot's tabs, nothing else
 ```
@@ -63,7 +69,7 @@ circa sessions close                      # close all of release-bot's tabs, not
 | --- | --- |
 | `--socket <path>` | Connect to this socket instead of discovering it. |
 | `--data-dir <path>` | Use this Circa data root to find `CircaControl.json` (for test or synthetic builds). |
-| `--json` | Print the raw JSON result instead of human-readable text. |
+| `--json` | Print sanitized JSON on success. Errors remain text on stderr. |
 | `--timeout <seconds>` | Fail if Circa does not answer in time (default 30). |
 | `--tab <id>` | Target tab. Defaults to the active tab of the frontmost window; required while that window is private. |
 | `--space <name or id>` | Target Space for `open` and `tabs`. |
@@ -87,24 +93,32 @@ circa spaces                        # Spaces with id, name, profile
 circa windows                       # windows with id and active Space (private windows never appear)
 circa tabs                          # tabs of all Spaces
 circa tabs --space Work             # tabs of one Space
+circa tabs --search "report"        # case-insensitive substring in the title or URL
 circa tabs --all                    # every tab, even when $CIRCA_SESSION is set
 circa sessions                      # sessions and the tabs they claim
 ```
+
+Search applies after Space, window and session filters. Restricted pages cannot match. A search returns every match without activating any tab.
 
 ### Tabs and navigation
 
 ```sh
 circa open <url> [--space Work] [--foreground]   # background by default; prints the new tab id
-circa navigate --tab 42 <url>
-circa activate --tab 42                          # bring the tab to the front
-circa close --tab 42 [--force]
-circa reload --tab 42
-circa back --tab 42
-circa forward --tab 42
-circa wait --tab 42 --load                       # until the page finished loading
-circa wait --tab 42 --selector "#submit"         # until an element exists
-circa wait --tab 42 --text "Saved"               # until text appears
+circa navigate --tab "$tab" <url>
+circa activate --tab "$tab"                          # bring the tab to the front
+circa close --tab "$tab" [--force]
+circa reload --tab "$tab"
+circa back --tab "$tab"
+circa forward --tab "$tab"
+circa wait --tab "$tab" --load                       # until the page finished loading
+circa wait --tab "$tab" --selector "#submit"         # until an element exists
+circa wait --tab "$tab" --selector "#submit" --state visible
+circa wait --tab "$tab" --selector ".spinner" --state hidden
+circa wait --tab "$tab" --selector ".toast" --state detached
+circa wait --tab "$tab" --text "Saved"
 ```
+
+`--state` requires `--selector`. Circa checks the first CSS match in the top document. The default `attached` means the match exists. `detached` means there is no match. `visible` requires a nonzero bounding box and visible CSS visibility, even offscreen. `hidden` also succeeds when the match is absent. A visible control may still be disabled or covered. When combined, load, selector and text conditions must all hold. Invalid CSS returns `invalidParams`.
 
 Only `http` and `https` addresses can be opened.
 
@@ -115,11 +129,11 @@ A tab that is not loaded, or that sleeps to save memory, is loaded first, in the
 ### Reading pages
 
 ```sh
-circa read --tab 42                  # readable text content
-circa snapshot --tab 42              # full accessibility-style snapshot
-circa snapshot --tab 42 -i           # interactive elements only, with @e refs (@f1e1 inside frames)
-circa screenshot --tab 42 -o shot.png [--full-page]
-circa eval --tab 42 "document.title"
+circa read --tab "$tab"                  # readable text content
+circa snapshot --tab "$tab"              # full accessibility-style snapshot
+circa snapshot --tab "$tab" -i           # interactive elements only, with @e refs (@f1e1 inside frames)
+circa screenshot --tab "$tab" -o shot.png [--full-page]
+circa eval --tab "$tab" "document.title"
 ```
 
 Password, card and one-time-code fields appear as `••••` in `snapshot`. `eval` and `screenshot` mask nothing: a script can read every value in the page, and a picture shows what the page shows.
@@ -139,13 +153,21 @@ Cross-origin frames are listed but not entered; their elements cannot be targete
 ### Acting on pages
 
 ```sh
-circa click --tab 42 @e12
-circa fill --tab 42 @e7 "text"       # replaces the field value
-circa type --tab 42 @e7 "more"       # types at the caret, key by key
-circa press --tab 42 Enter           # also Tab, Escape, ArrowDown, Meta+a, ...
+circa click --tab "$tab" @e12
+circa fill --tab "$tab" @e7 "text"       # replaces the field value
+circa type --tab "$tab" @e7 "more"       # inserts text at the caret
+circa press --tab "$tab" Enter           # also Tab, Escape, ArrowDown, Meta+a, ...
 ```
 
-A stale ref returns an error asking for a new snapshot; it never clicks something else. Frame refs turn stale when their frame is removed or loads another page.
+Use `--stdin` instead of a positional value to pass multiline text or JavaScript without placing the payload in the command arguments. Circa preserves whitespace, including a final newline. Input must be nonempty UTF-8. The whole encoded request must fit in 1 MiB. Only evaluate scripts you trust.
+
+```sh
+circa fill --tab "$tab" @e7 --stdin < notes.txt
+printf '%s' ' more' | circa type --tab "$tab" @e7 --stdin
+circa eval --tab "$tab" --stdin < inspect.js
+```
+
+After a document replacement, an old ref returns an error asking for a new snapshot. Frame refs turn stale when their frame is removed or loads another page.
 
 ## 6. Exit codes
 

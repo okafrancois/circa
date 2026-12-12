@@ -267,6 +267,13 @@ struct CLIControlServerTests {
         let mine = try #require(try await Self.call(client, "tabs.list", ["session": "agent-a"]).result?["tabs"]?.arrayValue)
         #expect(Set(mine.compactMap { $0["id"]?.stringValue }) == [agentTab, second])
 
+        let found = try await Self.call(client, "tabs.list", ["session": "agent-a", "search": "INVALID/A2"])
+        #expect(found.result?["tabs"]?.arrayValue?.compactMap { $0["id"]?.stringValue } == [second])
+        let outside = try await Self.call(client, "tabs.list", ["session": "agent-a", "search": "/user"])
+        #expect(outside.result?["tabs"] == [])
+        #expect(try await Self.call(client, "tabs.wait", ["state": "hidden"]).error?.knownCode == .invalidParams)
+        #expect(try await Self.call(client, "tabs.wait", ["selector": "div", "state": "bad"]).error?.knownCode == .invalidParams)
+
         // Another session can neither change nor close agent-a's tab, nor claim it without force.
         for (method, extra) in [("tabs.navigate", ["url": CLIControlJSONValue.string("https://example.invalid/b"), "wait": false]),
                                 ("tabs.reload", [:]), ("tabs.eval", ["expression": "1"]), ("tabs.press", ["key": "Enter"]),
@@ -333,7 +340,7 @@ struct CLIControlServerTests {
         <iframe sandbox srcdoc="<button>Hidden</button>" src="https://other.example/embed?token=secret" style="position:absolute;left:500px;top:0;width:100px;height:100px"></iframe>
         </body></html>
         """)
-        let snapshot = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 100))
+        let snapshot = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 100, firstElementID: 1))
         let elements = try #require(snapshot["elements"] as? [[String: Any]])
         let refs = elements.compactMap { $0["ref"] as? String }
         #expect(refs == ["@e1", "@f1e1", "@f1e2", "@f2e1"])
@@ -359,7 +366,7 @@ struct CLIControlServerTests {
         #expect(try await page.value(#"document.getElementById("f").contentDocument.getElementById("q").value"#) as? String == "hello")
         #expect(try await page.run(CLIControlPageScripts.readValueScript(ref: "@f1e1", selector: nil))["value"] as? String == "hello")
         // Refs are stable across snapshots.
-        let again = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 100))
+        let again = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 100, firstElementID: 101))
         #expect((again["elements"] as? [[String: Any]])?.compactMap { $0["ref"] as? String } == refs)
         #expect(try await page.run(CLIControlPageScripts.resolveElementScript(ref: "@f9e1", selector: nil))["error"] as? String == "stale_ref")
         #expect(try await page.run(CLIControlPageScripts.resolveElementScript(ref: "@x1", selector: nil))["error"] as? String == "invalid_params")
@@ -476,6 +483,20 @@ struct CLIControlServerTests {
         #expect(separator.contains("\\u2028"))
     }
 
+    @Test("Selector states distinguish missing, hidden and visible elements using the first match")
+    func selectorStates() async throws {
+        let page = try await ScriptPage.load("<button hidden>First</button><button>Second</button>")
+        for (selector, expected) in [("button", [true, false, false, true]), ("button:last-child", [true, false, true, false]),
+                                     ("input", [false, true, false, true])] {
+            for (state, matches) in zip(CLIControlSelectorState.allCases, expected) {
+                let script = CLIControlPageScripts.waitCheckScript(selector: selector, text: nil, state: state)
+                #expect(try await page.run(script)["selector"] as? Bool == matches)
+            }
+        }
+        let invalid = CLIControlPageScripts.waitCheckScript(selector: "[", text: nil, state: .hidden)
+        #expect(try await page.run(invalid)["error"] as? String == "invalid_params")
+    }
+
     @Test("Page scripts mask sensitive fields, never reuse refs and refuse stale ones")
     func pageScripts() async throws {
         let page = try await ScriptPage.load("""
@@ -491,7 +512,7 @@ struct CLIControlServerTests {
         <div contenteditable="true" id=ce>edit me</div>
         </body></html>
         """)
-        let first = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 100))
+        let first = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 100, firstElementID: 1))
         let elements = try #require(first["elements"] as? [[String: Any]])
         let refs = elements.compactMap { $0["ref"] as? String }
         #expect(refs == ["@e1", "@e2", "@e3", "@e4", "@e5", "@e6", "@e7", "@e8"])
@@ -504,10 +525,10 @@ struct CLIControlServerTests {
 
         // A second snapshot keeps refs; a new element gets a fresh number.
         _ = try await page.run(#"(() => { document.getElementById("save").remove(); const b = document.createElement("button"); b.textContent = "Publish"; document.body.appendChild(b); return true; })()"#)
-        let second = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 100))
+        let second = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 100, firstElementID: 101))
         #expect(second["generation"] as? String == generation)
         let secondText = try #require(second["text"] as? String)
-        #expect(secondText.contains(#"[@e9] button "Publish""#))
+        #expect(secondText.contains(#"[@e101] button "Publish""#))
         #expect(secondText.contains(#"[@e1] textbox"#))
 
         // The removed element's ref is stale and never resolves to another element.
@@ -538,9 +559,11 @@ struct CLIControlServerTests {
         try await page.replace("<html><body><button>Other</button></body></html>")
         let stale = try await page.run(CLIControlPageScripts.resolveElementScript(ref: "@e1", selector: nil))
         #expect(stale["error"] as? String == "stale_ref")
-        let fresh = try await page.run(CLIControlPageScripts.snapshotScript(interactive: false, selector: nil, maxElements: 100))
-        #expect((fresh["text"] as? String)?.contains(#"[@e1] button "Other""#) == true)
+        let fresh = try await page.run(CLIControlPageScripts.snapshotScript(interactive: false, selector: nil, maxElements: 100, firstElementID: 201))
+        #expect((fresh["text"] as? String)?.contains(#"[@e201] button "Other""#) == true)
         #expect(fresh["generation"] as? String != generation)
+        let stillStale = try await page.run(CLIControlPageScripts.resolveElementScript(ref: "@e1", selector: nil))
+        #expect(stillStale["error"] as? String == "stale_ref")
     }
 }
 

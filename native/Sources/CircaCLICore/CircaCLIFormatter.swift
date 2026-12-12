@@ -36,7 +36,10 @@ public struct CircaCLIFormatter {
         let text: String
         switch invocation.output {
         case .status: text = Self.keyValues(result, preferred: ["app", "version", "protocol", "socket", "pid", "bundleID"])
-        case .methods: text = Self.methods(result)
+        case .methods:
+            // A filtered catalog is still an array on the wire. Show the requested schema.
+            let descriptor = invocation.params["name"] == nil ? nil : result["methods"]?[0]
+            text = Self.methods(descriptor ?? result)
         case .inventory(let kind): text = Self.inventory(kind, result)
         case .opened:
             if let id = result["id"] ?? result["tab"]?["id"], let shown = Self.scalar(id) { text = shown }

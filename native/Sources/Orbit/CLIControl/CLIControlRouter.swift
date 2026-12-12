@@ -27,6 +27,10 @@ final class CLIControlRouter {
     /// Tabs claimed by named command-line sessions.
     let sessions = CLIControlSessionRegistry()
 
+    // Reserve disjoint ranges before crossing into a renderer. Concurrent snapshots, even in
+    // different tabs, cannot reissue a previous document's refs during this controller's lifetime.
+    private var nextElementID = 1
+
     init(app: OrbitApplication?, appVersion: String, bundleID: String) {
         self.app = app
         self.appVersion = appVersion
@@ -202,7 +206,14 @@ final class CLIControlRouter {
         if let session = try sessionName(params) {
             tabs = tabs.filter { sessions.owner(of: $0.tabID.rawValue) == session }
         }
-        return ["tabs": .array(tabs.map { describe($0, inventory: inventory) })]
+        let search = try params.string("search")
+        if search?.isEmpty == true { throw CLIControlErrorBody(.invalidParams, "search must not be empty") }
+        // Match only the fields we would return, after applying scope and restricted-page masking.
+        let rows = tabs.map { describe($0, inventory: inventory) }
+        guard let search else { return ["tabs": .array(rows)] }
+        return ["tabs": .array(rows.filter { row in
+            ["title", "url"].contains { row[$0]?.stringValue?.localizedCaseInsensitiveContains(search) == true }
+        })]
     }
 
     private func describe(_ tab: CLIControlTabEntry, inventory: CLIControlInventory) -> CLIControlJSONValue {
@@ -428,9 +439,14 @@ final class CLIControlRouter {
     }
 
     private func waitTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
-        let (tab, surface, created) = try await liveSurface(params)
         let selector = try params.string("selector")
         let text = try params.string("text")
+        let requestedState = try params.string("state")
+        guard let state = CLIControlSelectorState(rawValue: requestedState ?? "attached"),
+              requestedState == nil || selector != nil, selector?.isEmpty != true, text?.isEmpty != true else {
+            throw CLIControlErrorBody(.invalidParams, "Use a non-empty selector with a valid state and omit empty text.")
+        }
+        let (tab, surface, created) = try await liveSurface(params)
         let ms = try params.int("ms")
         let load = try params.bool("load") ?? (selector == nil && text == nil && ms == nil)
         if let ms {
@@ -443,7 +459,7 @@ final class CLIControlRouter {
             let timeoutMs = try timeout(params)
             let deadline = ContinuousClock.now.advanced(by: .milliseconds(timeoutMs))
             try await awaitDocument(surface, storedURL: tab.url, created: created, deadline: deadline, timeoutMs: timeoutMs)
-            let script = CLIControlPageScripts.waitCheckScript(selector: selector, text: text)
+            let script = CLIControlPageScripts.waitCheckScript(selector: selector, text: text, state: state)
             while true {
                 try Self.check(surface)
                 let settled = !surface.navigationState.isLoading && !Self.showsPlaceholder(surface)
@@ -468,6 +484,7 @@ final class CLIControlRouter {
     /// documents). A restricted page and a cancelled request still end the wait.
     private func scriptIfReady(_ surface: ControlSurface, _ script: String) async throws -> CLIControlJSONValue? {
         do { return try await runScript(surface, script) }
+        catch let error as CLIControlErrorBody where error.knownCode == .invalidParams { throw error }
         catch let error as BrowserCLIControlError where error == .restrictedPage { throw error }
         catch is CancellationError { throw CancellationError() }
         catch { return nil }
@@ -494,8 +511,10 @@ final class CLIControlRouter {
         let (tab, surface) = try await resolveTabSurface(params)
         let maxElements = Int(try params.int("maxElements") ?? 500)
         guard (1...5_000).contains(maxElements) else { throw CLIControlErrorBody(.invalidParams, "maxElements must be between 1 and 5000") }
+        let firstElementID = nextElementID
+        nextElementID += maxElements
         let script = CLIControlPageScripts.snapshotScript(interactive: try params.bool("interactive") ?? false,
-            selector: try params.string("selector"), maxElements: maxElements)
+            selector: try params.string("selector"), maxElements: maxElements, firstElementID: firstElementID)
         let value = try await runScript(surface, script)
         return [
             "id": .string(tab.tabID.rawValue.uuidString), "url": value["url"] ?? "", "title": value["title"] ?? "",

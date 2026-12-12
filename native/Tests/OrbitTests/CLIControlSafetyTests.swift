@@ -104,6 +104,8 @@ struct CLIControlSafetyTests {
         defer { bench.app.windows.shutdown() }
         let tab = try await bench.sleepingTab(address)
         try await Self.expectRefused(bench, tab.id, address)
+        let search = await bench.call("tabs.list", ["search": .string(address)])
+        #expect(search.result?["tabs"] == [])
         #expect(bench.window.session.surface(for: tab.occurrenceID) == nil)
         let closed = await bench.call("tabs.close", ["tab": tab.id])
         #expect(closed.result?["closed"] == true)
@@ -581,7 +583,7 @@ struct CLIControlSafetyTests {
         let shown = ["account", "success", "comment", "city", "occupation", "description", "postcode", "accent", "footprint"]
         let inputs = (masked + shown).map { "<input name='\($0)' value='value-\($0)'>" }.joined()
         let page = try await ScriptPage.load("<html><body>\(inputs)</body></html>")
-        let snapshot = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 100))
+        let snapshot = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 100, firstElementID: 1))
         let text = try #require(snapshot["text"] as? String)
         for name in masked { #expect(!text.contains("value-\(name)\""), "\(name) is not masked") }
         for name in shown { #expect(text.contains("value-\(name)\""), "\(name) is masked") }

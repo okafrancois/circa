@@ -2,7 +2,7 @@
 
 ## Goal
 
-Let local coding agents drive Circa from the terminal with the user's existing Spaces, profiles and signed-in sessions (for example Google Play Console or App Store Connect). The agent never re-authenticates, never sees raw credentials, and Circa opens no network port.
+Let local coding agents drive Circa from the terminal with the user's existing Spaces, profiles and signed-in sessions (for example Google Play Console or App Store Connect). Circa reuses the active browser profiles and opens no network port. An admitted agent can access sensitive page data.
 
 ## Architecture
 
@@ -30,7 +30,8 @@ circa (CLI) ──NDJSON JSON-RPC──▶ <dataRoot>/CircaControl.sock ──�
 - Request: `{"id": 1, "method": "tabs.list", "params": {...}}`.
 - Response: `{"id": 1, "result": {...}}` or `{"id": 1, "error": {"code": ..., "message": ...}}`.
 - `hello` negotiates the protocol version. The CLI refuses to talk to a server with an incompatible major version.
-- `methods` returns a self-describing catalog: each method's name, summary, JSON Schema for `params` and `result`, and a `mutates` flag. Agents use it to discover the API without reading source code.
+- `methods` returns a self-describing catalog: each method's name, summary, a JSON Schema for `params`, a short description of the result shape, and a `mutates` flag. Agents use it to discover the API without reading source code.
+- Older v1 browsers ignore unknown parameters. The CLI checks the running catalog before sending `search` to `tabs.list` or `state` to `tabs.wait` so unsupported conditions fail explicitly.
 - A client that closes its connection cancels the request it was waiting for.
 
 ### Page inspection and interaction
@@ -49,8 +50,8 @@ circa (CLI) ──NDJSON JSON-RPC──▶ <dataRoot>/CircaControl.sock ──�
 ### Element refs
 
 - `tabs.snapshot` returns the page's interactive elements (links, buttons, inputs, selects, ARIA widgets) with a role, accessible name and a ref: `@e1`, `@e2`, …
-- Refs are monotonic per tab and bound to the document generation and URL that produced them.
-- After a navigation or document replacement, an old ref fails with a clear "stale ref, take a new snapshot" error instead of hitting the wrong element.
+- The router reserves a separate range of element numbers for each snapshot before evaluation. Each range has room for `maxElements` new refs per frame. Existing elements keep their refs. Replacing a document resets its registry and does not recycle earlier numbers while the controller lives. A same-document URL change can retain refs.
+- After a document replacement, an old ref fails with a clear "stale ref, take a new snapshot" error instead of hitting the wrong element.
 
 ### Same-origin frame refs
 
@@ -155,16 +156,16 @@ Page content is untrusted. The CLI wraps page text (`read`, `snapshot`, `eval`, 
 
 Included:
 
-- Space, window and tab inventory.
+- Space, window and tab inventory with title and URL search after masking and scope filters.
 - Open a tab in a given Space (in the background by default), activate and close tabs.
-- Navigate, reload, back, forward, wait for load or selector.
+- Navigate, reload, back, forward, wait for load, text or selector state (attached, detached, visible, hidden).
 - Readable text extraction.
 - Interactive snapshots with `@e` refs, and `@f1e1` refs inside same-origin frames.
 - Session tab claims (`--session`, `sessions`, `claim`, `release`).
 - Background operation without changing the visible Space.
 - A **Controlled by <caller>** indicator with a Stop button.
 - A Settings button that installs `~/.local/bin/circa`.
-- Click, fill, type, press.
+- Click, fill, type, press. The CLI accepts standard input for fill, type and evaluation.
 - JavaScript evaluation.
 - PNG screenshots.
 - Generic `call` plus `methods` introspection.

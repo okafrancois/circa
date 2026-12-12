@@ -28,6 +28,16 @@ enum CLIControlPageScripts {
     /// Deepest same-origin frame nesting a snapshot walks into.
     static let maximumFrameDepth = 4
 
+    private static let visibility = #"""
+    const visible = (el) => {
+      if (!el.isConnected) return false;
+      const style = (el.ownerDocument.defaultView || window).getComputedStyle(el);
+      if (style.visibility === "hidden" || style.visibility === "collapse" || style.display === "none") return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    };
+    """#
+
     /// Shared helpers: the ref registry, frames, visibility, roles, accessible names and redaction.
     /// Refs are monotonic per document: a ref number is never handed to another element of the
     /// same document, and a new document starts a new registry with a new generation. Elements of
@@ -40,7 +50,7 @@ enum CLIControlPageScripts {
       let r = window[KEY];
       if (!r || r.doc !== document) {
         const generation = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-        r = { nextId: 1, nextFrame: 1, generation, url: location.href, doc: document, map: new Map(), byElement: new WeakMap(),
+        r = { nextFrame: 1, generation, url: location.href, doc: document, map: new Map(), byElement: new WeakMap(),
               frames: new Map(), frameByHost: new WeakMap() };
         Object.defineProperty(window, KEY, { value: r, configurable: true, enumerable: false, writable: true });
       }
@@ -53,16 +63,19 @@ enum CLIControlPageScripts {
     const frameFor = (r, host, doc) => {
       let frame = r.frameByHost.get(host);
       if (!frame || frame.doc !== doc) {
-        frame = { id: "f" + (r.nextFrame++), doc, host: weak(host), nextId: 1 };
+        frame = { id: "f" + (r.nextFrame++), doc, host: weak(host) };
         r.frameByHost.set(host, frame);
         r.frames.set(frame.id, frame);
       }
       return frame;
     };
-    const refFor = (r, el, frame) => {
+    const refFor = (r, el, frame, nextIDs, firstID) => {
       let id = r.byElement.get(el);
       if (!id) {
-        id = frame ? frame.id + "e" + (frame.nextId++) : "e" + (r.nextId++);
+        const owner = frame || r;
+        const next = nextIDs.get(owner) ?? firstID;
+        nextIDs.set(owner, next + 1);
+        id = (frame ? frame.id : "") + "e" + next;
         r.byElement.set(el, id);
         r.map.set(id, weak(el));
       }
@@ -83,13 +96,7 @@ enum CLIControlPageScripts {
       }
       return doc === document ? chain : null;
     };
-    const visible = (el) => {
-      if (!el.isConnected) return false;
-      const style = viewOf(el).getComputedStyle(el);
-      if (style.visibility === "hidden" || style.display === "none") return false;
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
-    };
+    \#(visibility)
     const SENSITIVE = /password|passwd|passcode|passphrase|pwd|secret|(?:^|[^a-z])cc(?:[-_. ]|num|name|exp|csc|type|$)|card|cvc|cvv|(?:^|[^a-z])csc(?:[^a-z]|$)|security.?code|\bssn\b|social.?security|one.?time.?(?:code|pass)|otp(?:[^a-z]|code|input|field|value|$)|(?:mfa|2fa|two.?factor|verification|auth).?code|\bpin\b|\biban\b/i;
     const sensitive = (el) => {
       const tag = el.tagName.toLowerCase();
@@ -238,7 +245,7 @@ enum CLIControlPageScripts {
     """#
 
     /// Elements of the page as `@eN` refs, plus a compact agent-readable outline.
-    static func snapshotScript(interactive: Bool, selector: String?, maxElements: Int, tabGeneration: String? = nil) -> String {
+    static func snapshotScript(interactive: Bool, selector: String?, maxElements: Int, firstElementID: Int) -> String {
         let query = interactive ? interactiveSelector : interactiveSelector + "," + semanticSelector
         return """
         (() => {
@@ -255,6 +262,7 @@ enum CLIControlPageScripts {
             if (!root) return { error: "not_found", message: "No element matches the selector." };
           }
           const maxDepth = \(maximumFrameDepth);
+          const nextIDs = new Map();
           const elements = [];
           const lines = [];
           let truncated = false;
@@ -305,7 +313,7 @@ enum CLIControlPageScripts {
               const name = nameOf(el);
               if (!isInteractive && !name) continue;
               const item = { role, tag, name };
-              if (isInteractive) item.ref = "@" + refFor(r, el, frame);
+              if (isInteractive) item.ref = "@" + refFor(r, el, frame, nextIDs, \(firstElementID));
               if (frame) item.frame = frame.id;
               const type = el.getAttribute("type");
               if (type) item.type = type.toLowerCase();
@@ -441,15 +449,24 @@ enum CLIControlPageScripts {
 
     /// Whether the wait condition holds: the document finished loading, a selector matches, or
     /// the page text contains `text`. Every given condition must hold.
-    static func waitCheckScript(selector: String?, text: String?) -> String {
+    static func waitCheckScript(selector: String?, text: String?, state: CLIControlSelectorState = .attached) -> String {
         """
         (() => {
+          \(visibility)
+          const state = \(literal(state.rawValue));
           const selector = \(literal(selector));
           const text = \(literal(text));
           const result = { ready: document.readyState === "complete", url: location.href, title: document.title };
           if (selector) {
-            try { result.selector = !!document.querySelector(selector); }
+            let el;
+            try { el = document.querySelector(selector); }
             catch (error) { return { error: "invalid_params", message: "Invalid CSS selector" }; }
+            switch (state) {
+              case "attached": result.selector = !!el; break;
+              case "detached": result.selector = !el; break;
+              case "visible": result.selector = !!el && visible(el); break;
+              case "hidden": result.selector = !el || !visible(el); break;
+            }
           }
           if (text) result.text = !!(document.body && document.body.innerText.includes(text));
           return result;

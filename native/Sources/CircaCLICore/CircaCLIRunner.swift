@@ -19,7 +19,7 @@ public struct CircaCLIRunner {
                 temporaryDirectory: URL = FileManager.default.temporaryDirectory,
                 currentDirectory: String = FileManager.default.currentDirectoryPath,
                 version: String = CircaCLIRunner.bundleVersion(),
-                standardInput: @escaping () -> Data = { FileHandle.standardInput.readDataToEndOfFile() },
+                standardInput: @escaping () -> Data = { FileHandle.standardInput.readData(ofLength: CLIControlMaxRequestBytes + 1) },
                 writeOutput: @escaping (String) -> Void = { FileHandle.standardOutput.write(Data($0.utf8)) },
                 writeError: @escaping (String) -> Void = { FileHandle.standardError.write(Data($0.utf8)) },
                 makeNonce: @escaping () -> String = CLIControlUntrustedContent.makeNonce) {
@@ -88,6 +88,15 @@ public struct CircaCLIRunner {
         defer { client.close() }
         try client.connect()
         let hello = try client.hello(clientVersion: version)
+        // Earlier v1 servers silently ignore unknown parameters. Never report a successful
+        // wait or a filtered inventory unless the running browser supports the condition.
+        let condition = ["tabs.wait": "state", "tabs.list": "search"][invocation.method]
+        if let condition, invocation.params[condition] != nil {
+            let catalog = try client.call("methods", params: ["name": .string(invocation.method)])
+            guard catalog["methods"]?[0]?["params"]?["properties"]?[condition] != nil else {
+                throw CircaCLIClientError.localFailure("The running Circa does not support \(invocation.method) with \(condition). Update Circa.")
+            }
+        }
         var result = try client.call(invocation.method, params: invocation.params)
         if invocation.method == "status", var fields = result.objectValue {
             // The client knows which socket it reached; fill in what the app did not report.
