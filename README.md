@@ -1,18 +1,19 @@
-<p align="center">
-  <img src="web/assets/favicon.svg" alt="Circa logo" width="128" height="128">
-</p>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/circa-night.jpg">
+    <img src="docs/media/circa-day.jpg" alt="Circa" width="100%">
+  </picture>
+</h1>
 
-<h1 align="center">Circa</h1>
-
 <p align="center">
-  A native Mac browser with your tabs in a sidebar and your work in Spaces.<br>
+  <strong>A Mac browser that keeps your place.</strong><br>
   Free and open source. Built with Swift, AppKit and Chromium.
 </p>
 
 <p align="center">
   <a href="https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg"><b>Download for macOS</b></a> ·
   <a href="https://circabrowser.com">circabrowser.com</a> ·
-  <a href="https://github.com/okafrancois/circa/releases">What's new</a> ·
+  <a href="https://circabrowser.com/changelog">What’s new</a> ·
   <a href="https://github.com/okafrancois/circa/issues">Report an issue</a>
 </p>
 
@@ -26,7 +27,9 @@
   <img src="docs/media/circa-demo.gif" alt="Circa switching between three coloured Spaces, then opening a second page side by side from the Command Bar" width="760">
 </p>
 
-Keep everyday sites close, separate projects into Spaces, and open two pages side by side. The Command Bar brings tabs, history and browser actions together. Peek and Little Circa give you a quick look without losing your place.
+Switch from a code review to planning a weekend away. Each Space keeps its own tabs, folders and pins. Give it a name, an icon and a color so you can find it at a glance.
+
+Press <kbd>⌘</kbd> <kbd>T</kbd> to find an open tab, search your history or run a command. Open a link in Peek for a quick look, or put two pages side by side in Split View.
 
 **Preview software.** Circa ships signed, notarized releases with automatic updates. Features, website and extension compatibility, and performance are still evolving.
 
@@ -38,17 +41,17 @@ Keep everyday sites close, separate projects into Spaces, and open two pages sid
 
 Requires **macOS 15 or later and Apple Silicon**. Releases are Developer ID signed and notarized by Apple. Circa downloads updates in the background and offers a restart when ready. You can also use Circa › Check for Updates… . Updates are verified by [Sparkle](https://sparkle-project.org).
 
-## Make room for your work
+## Inside Circa
 
 | Feature | What it does |
 |---|---|
-| Spaces and profiles | Separate projects and browsing sessions |
+| Spaces and profiles | Group tabs by task and use profiles to separate sign-ins |
 | Favorites, pinned tabs and folders | Keep the sites you return to within reach |
 | Rich tab previews | Hover over a tab for a sharp cached preview and quick pin, Favorite, Split and Assistant actions |
 | Command Bar | Open pages, find tabs and history, and run browser actions |
 | Split View | Work with pages side by side |
 | Peek and Little Circa | Take a quick look in a preview or a small window |
-| Themes | Give each Space its own appearance |
+| Themes | Choose colors, gradients and grain for each Space |
 | Library | Return to history, downloads and archived tabs |
 | Chromium extensions | Use compatible browser extensions |
 | CSS and JavaScript Boosts | Customize sites with edits you control |
@@ -96,7 +99,7 @@ Use an Apple Silicon Mac with Xcode 27 (Swift 6.4 and the macOS 27 SDK), Git and
 swift build --package-path native
 ```
 
-The Chromium product is built separately with CMake 3.26+, Ninja and a matching patched CEF 158 distribution. Engine binaries and signing credentials are not included. See the [build guide](docs/release/building.md), [architecture](docs/native-port/orbit-architecture.md) and [release pipeline](docs/release/pipeline.md).
+The Chromium product is built separately with CMake 3.26+, Ninja and the patched CEF distribution pinned for this checkout. Engine binaries and signing credentials are not included. See the [build guide](docs/release/building.md), [architecture](docs/native-port/orbit-architecture.md) and [release pipeline](docs/release/pipeline.md).
 
 Tests use synthetic data and a mock Keychain. Internal modules, tooling paths and bundle identifiers retain the Orbit name. Browser code lives in `native/`, release tools in `scripts/` and `release/`, and the static website in `web/`.
 
