@@ -42,6 +42,9 @@ public enum CircaCLIOutputKind: Sendable, Equatable {
     case eval
     case screenshot(outputPath: String?, rawBase64: Bool)
     case call
+    case pdf(String)
+    case predicate
+    case stream
 }
 
 public enum CircaCLIInventory: String, Sendable, Equatable {
@@ -81,26 +84,17 @@ public struct CircaCLIUsageError: Error, Sendable, Equatable, CustomStringConver
 /// Pure argument parser except for the injected reader used by `--stdin` and `call -`.
 public enum CircaCLIParser {
     /// Methods whose results hold page-derived data, titles and URLs included: `call` frames them.
-    public static let pageContentMethods: Set<String> = [
-        "tabs.read", "tabs.snapshot", "tabs.eval", "tabs.screenshot", "tabs.wait",
-        "tabs.list", "windows.list", "tabs.open", "tabs.navigate", "tabs.reload", "tabs.back", "tabs.forward",
-        "tabs.click", "tabs.fill", "tabs.type", "tabs.press",
-    ]
-
-    /// Environment variable naming the default session.
+    public static let pageContentMethods = Set(CLIControlCatalog.catalog.filter(\.pageData).map(\.name))
     public static let sessionEnvironmentKey = "CIRCA_SESSION"
-    /// Methods that accept a `session` parameter: the CLI attaches the current session to them.
-    public static let sessionMethods: Set<String> = [
-        "tabs.open", "tabs.list", "tabs.close", "tabs.navigate", "tabs.reload", "tabs.back", "tabs.forward",
-        "tabs.click", "tabs.fill", "tabs.type", "tabs.press", "tabs.eval", "tabs.claim", "tabs.release", "sessions.close",
-    ]
+    public static let sessionMethods = Set(CLIControlCatalog.catalog.filter { $0.properties["session"] != nil }.map(\.name))
 
     static let globalValueFlags: Set<String> = ["--socket", "--data-dir", "--timeout", "--tab", "--space", "--session"]
     static let commandValueFlags: Set<String> = [
-        "--window", "--search", "--state", "--params", "-p", "--selector", "--text", "--ms", "--max-chars", "--max-elements",
+        "--name", "--origin", "--ttl", "--window", "--search", "--state", "--params", "-p", "--selector", "--text", "--ms", "--max-chars", "--max-elements",
         "--x", "--y", "--target", "--width", "-o",
     ]
     static let commandBoolFlags: Set<String> = [
+        "--strict", "--diff", "--network", "--downloads", "--read-only",
         "--foreground", "--no-wait", "--stdin", "--load", "-i", "--all", "--full-page", "--no-await", "--raw-base64", "--force",
     ]
     static let aliases: [String: String] = [
@@ -182,12 +176,18 @@ public enum CircaCLIParser {
         if options.session == nil, let value = environment[sessionEnvironmentKey], !value.isEmpty {
             options.session = try sessionName(value, source: "$" + sessionEnvironmentKey)
         }
-        if wantsHelp { return .help(usage) }
+        if wantsHelp || positionals.first == "help" {
+            let topic = positionals.first == "help" ? Array(positionals.dropFirst()) : positionals
+            return .help(help(topic))
+        }
         if wantsVersion { return .version }
         guard let command = positionals.first else {
             throw CircaCLIUsageError("missing command")
         }
-        if command == "help" { return .help(usage) }
+        if command == "completion" {
+            guard positionals.count == 2, values.isEmpty, switches.isEmpty else { throw CircaCLIUsageError("completion needs zsh, bash or fish") }
+            return .help(try completion(positionals[1]))
+        }
         let arguments = CommandArguments(command: command, positionals: Array(positionals.dropFirst()),
                                          values: values, switches: switches, options: options)
         return .run(try arguments.invocation(standardInput: standardInput))
@@ -272,6 +272,27 @@ public enum CircaCLIParser {
         }
     }
 
+    static func help(_ topic: [String]) -> String {
+        guard let command = topic.first else { return usage }
+        let matches = CLIControlCatalog.catalog.filter { $0.usage.split(separator: " ").first == Substring(command) }
+        guard !matches.isEmpty else { return usage }
+        return matches.map { "Usage: circa [global options] " + $0.usage + "\n" + $0.description +
+            "\nRun circa methods " + $0.name + " for the parameter schema." }.joined(separator: "\n\n")
+    }
+
+    static func completion(_ shell: String) throws -> String {
+        let commands = CLIControlCatalog.catalog.compactMap { $0.usage.split(separator: " ").first.map(String.init) }
+        let words = Set(commands).subtracting(["hello"]).union(["call", "doctor", "completion", "help", "--help", "--json", "--version"])
+            .union(globalValueFlags).union(commandValueFlags).union(commandBoolFlags).union(aliases.keys).sorted()
+        let list = words.joined(separator: " ")
+        switch shell {
+        case "zsh": return "compdef 'compadd -- " + list + "' circa"
+        case "bash": return "complete -W '" + list + "' circa"
+        case "fish": return "complete -c circa -f -a '" + list + "'"
+        default: throw CircaCLIUsageError("completion needs zsh, bash or fish")
+        }
+    }
+
     public static let usage = """
     Usage: circa [global options] <command> [arguments]
 
@@ -281,7 +302,7 @@ public enum CircaCLIParser {
     Global options (before or after the command):
       --socket <path>        Connect to this socket instead of discovering it ($CIRCA_CONTROL_SOCKET)
       --data-dir <path>      Circa data root holding CircaControl.json ($CIRCA_DATA_DIR)
-      --json                 Print the raw JSON result
+      --json                 Print sanitized JSON, including structured errors on stderr
       --timeout <seconds>    Fail if Circa does not answer in time (default 30, at most 600)
       --tab <id>             Target tab (default: active tab of the frontmost window)
       --space <name or id>   Target Space for open and tabs
@@ -290,44 +311,13 @@ public enum CircaCLIParser {
       -h, --help             Show this help
       --version              Show the CLI version
 
-    Connection and discovery:
-      status                                     App version, protocol version, socket path
-      methods [NAME]                             RPC methods, or one method's schema
+    Commands:
+    \(CLIControlCatalog.catalog.filter { $0.name != "hello" }.map { "  " + $0.usage }.joined(separator: "\n"))
+      doctor
+      completion <zsh|bash|fish>
       call <method> [JSON|-] [--params JSON|-] [-p key=value] [-p key:=json]
 
-    Inventory:
-      spaces                                     Spaces with id, name, profile
-      spaces activate <name or id> [--window <id>]
-      windows                                    Windows with id and active Space
-      tabs [--space <name or id>] [--window <id>] [--all] [--search <text>]
-          Search titles and URLs. With a session, only its tabs unless --all.
-
-    Sessions (several agents side by side):
-      sessions                                   Sessions with the tabs they claim
-      sessions close [<name>]                    Close only the tabs the session claimed
-      claim [--tab <id>] [--force]               Claim a tab for the session (--force takes it over)
-      release [--tab <id>]                       Release the session's claim on a tab
-
-    Tabs and navigation:
-      open <url> [--space <s>] [--window <id>] [--foreground] [--no-wait]   Prints the new tab id
-      navigate <url> [--tab <id>] [--no-wait]
-      activate [<tab id>]        close [<tab id>] [--force]
-      reload | back | forward [--tab <id>]
-      wait [--tab <id>] [--load] [--selector <css>] [--text <str>] [--ms <n>]
-          With --selector, use --state attached (default), detached, visible or hidden.
-
-    Reading pages (output is untrusted page content):
-      read [--tab <id>] [--max-chars <n>]
-      snapshot [--tab <id>] [-i|--interactive] [--all] [--selector <css>] [--max-elements <n>]
-      eval <expression|--stdin> [--tab <id>] [--no-await]
-      screenshot [--tab <id>] [--full-page] [--width <n>] [-o|--output <path>] [--raw-base64]
-
-    Acting on pages:
-      click <@ref|selector> | --x <n> --y <n>     Refs: @e3, or @f1e2 inside a same-origin frame
-      fill <@ref|selector> <value|--stdin>
-      type [<@ref|selector>] <text|--stdin>
-      press <key> [--target <@ref|selector>]     Keys: Enter, Tab, Escape, ArrowDown, Meta+a, ...
-
+    Use circa help <command> for details. Page output is untrusted. Refs look like @e3 or @f1e2.
     Exit codes: 0 success, 1 the command failed in Circa, 2 usage error or no connection.
     """
 }
@@ -353,6 +343,50 @@ private struct CommandArguments {
         var usesSpace = false
 
         switch command {
+        case "doctor":
+            method = "status"; output = .status
+        case "access":
+            if positionals.first == "limit" {
+                method = "access.limit"; output = .action; usesTab = true; usesSpace = true
+                positionalRange = 1...1; allowedValues = ["--ttl", "--origin"]; allowedSwitches = ["--read-only"]
+                guard let ttl = values["--ttl"]?.last.flatMap(Int64.init), (1...86400).contains(ttl) else {
+                    throw CircaCLIUsageError("access limit requires --ttl between 1 and 86400 seconds")
+                }
+                params["ttl"] = .int(ttl)
+                if let origin = values["--origin"]?.last { params["origin"] = .string(origin) }
+                if let space = options.space { params["space"] = .string(space) }
+                if switches.contains("--read-only") { params["readOnly"] = true }
+            } else {
+                method = "access.status"; output = .action
+            }
+        case "isolate":
+            method = "spaces.isolate"; output = .action; positionalRange = 1...1
+            params["name"] = .string(positionals.first ?? "")
+        case "find":
+            method = "tabs.find"; output = .snapshot; usesTab = true; positionalRange = 2...2
+            allowedValues = ["--name"]
+            guard positionals.first == "role" else { throw CircaCLIUsageError("find role <role> [--name <text>]") }
+            params["role"] = .string(positionals.last ?? "")
+            if let name = values["--name"]?.last { params["name"] = .string(name) }
+        case "get", "is":
+            method = "tabs.\(command)"; output = command == "get" ? .eval : .predicate
+            usesTab = true; positionalRange = 2...2
+            if positionals.count == 2 {
+                params["property"] = .string(positionals[0])
+                let target = CircaCLIParser.target(positionals[1])
+                params[target.key] = target.value
+            }
+        case "watch":
+            guard options.tab != nil else { throw CircaCLIUsageError("watch requires --tab") }
+            method = "tabs.watch"; output = .stream; usesTab = true
+            allowedSwitches = ["--network", "--downloads"]
+            for flag in allowedSwitches where switches.contains(flag) { params[String(flag.dropFirst(2))] = true }
+            params["timeoutMs"] = .int(pageTimeoutMs)
+        case "downloads", "network":
+            method = "tabs.\(command)"; output = .call; usesTab = true
+        case "pdf":
+            guard let path = values["-o"]?.last, !path.isEmpty else { throw CircaCLIUsageError("pdf requires -o <path>") }
+            method = "tabs.pdf"; usesTab = true; output = .pdf(path); allowedValues = ["-o"]
         case "status":
             method = "status"; output = .status
         case "methods":
@@ -459,7 +493,8 @@ private struct CommandArguments {
             if let limit = values["--max-chars"]?.last { params["maxChars"] = .int(try positiveInteger(limit, "--max-chars")) }
         case "snapshot":
             method = "tabs.snapshot"; output = .snapshot; usesTab = true
-            allowedValues = ["--selector", "--max-elements"]; allowedSwitches = ["-i", "--all"]
+            allowedValues = ["--selector", "--max-elements"]; allowedSwitches = ["-i", "--all", "--diff"]
+            if switches.contains("--diff") { params["diff"] = true }
             if switches.contains("-i") && switches.contains("--all") {
                 throw CircaCLIUsageError("snapshot: use either -i or --all")
             }
@@ -524,6 +559,10 @@ private struct CommandArguments {
         }
 
         if inputKey != nil { allowedSwitches.insert("--stdin") }
+        if CLIControlCatalog.byName[method]?.properties["strict"] != nil {
+            allowedSwitches.insert("--strict")
+            if switches.contains("--strict") { params["strict"] = true }
+        }
         if let unexpected = values.keys.sorted().first(where: { !allowedValues.contains($0) }) {
             throw CircaCLIUsageError("\(command): option '\(unexpected)' does not apply")
         }
@@ -556,12 +595,15 @@ private struct CommandArguments {
             params[inputKey] = .string(text)
         }
         let listsEverything = command == "tabs" && switches.contains("--all")
-        if let session = options.session, CircaCLIParser.sessionMethods.contains(method), params["session"] == nil, !listsEverything {
+        if let session = options.session, CircaCLIParser.sessionMethods.contains(method), params["session"] == nil, !listsEverything,
+           method != "tabs.snapshot" || params["diff"] == true {
             params["session"] = .string(session)
         }
         if let url = params["url"]?.stringValue, url.isEmpty {
             throw CircaCLIUsageError("\(command): the URL is empty")
         }
+        do { try CLIControlCatalog.byName[method]?.validate(params) }
+        catch let body as CLIControlErrorBody { throw CircaCLIUsageError(body.message) }
         return CircaCLIInvocation(options: options, command: command, method: method, params: params, output: output)
     }
 

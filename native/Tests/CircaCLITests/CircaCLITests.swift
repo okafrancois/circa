@@ -248,6 +248,32 @@ struct CircaCLIParserTests {
         #expect(try invocation(["press", "Enter", "--target", "@f1e1"]).params == ["key": "Enter", "ref": "@f1e1"])
     }
 
+    @Test("The shared catalog covers every command, validates targets and supplies shell completions")
+    func contract() throws {
+        #expect(Set(CLIControlMethod.allCases.map(\.rawValue)) == Set(CLIControlCatalog.byName.keys))
+        for descriptor in CLIControlCatalog.catalog {
+            #expect(descriptor.resultSchema["properties"]?.objectValue?.isEmpty == false)
+            #expect(descriptor.params["additionalProperties"] == false)
+            #expect(descriptor.params["properties"]?.objectValue != nil)
+            #expect(throws: CLIControlErrorBody.self) { try descriptor.validate(["typo": true]) }
+        }
+        for shell in ["bash", "zsh", "fish"] {
+            guard case .help(let script) = try CircaCLIParser.parse(["completion", shell]) else { Issue.record("Missing completion"); return }
+            #expect(script.contains("--strict") && script.contains("watch"))
+        }
+        #expect(try invocation(["find", "role", "button", "--name", "Save", "--strict"]).params ==
+            ["role": "button", "name": "Save", "strict": true])
+        #expect(try invocation(["watch", "--network", "--tab", "id", "--timeout", "3"]).params ==
+            ["tab": "id", "network": true, "timeoutMs": 2000])
+        #expect(try invocation(["snapshot", "--diff", "--session", "a"]).params["session"] == "a")
+        #expect(try invocation(["is", "checked", "@e8"]).output == .predicate)
+        #expect(try invocation(["access", "limit", "--read-only", "--ttl", "30"]).params == ["readOnly": true, "ttl": 30])
+        for args in [["get", "unknown", "#id"], ["watch"], ["pdf"], ["type", "--strict", "text"],
+                     ["click", "--strict", "--x", "1", "--y", "2"], ["access", "limit", "--ttl", "0"]] {
+            #expect(usageError(args) != nil)
+        }
+    }
+
     @Test("Invalid arguments are usage errors with exit code 2")
     func invalidArguments() {
         #expect(usageError(["status", "--bogus"])?.contains("unknown option") == true)
@@ -576,6 +602,13 @@ struct CircaCLIClientTests {
             let output = CapturedOutput()
             #expect(output.runner().run(arguments + ["--socket", server.path]) == 1)
             #expect(output.output.isEmpty)
+            if arguments.contains("--json") {
+                let body = try JSONDecoder().decode(CLIControlJSONValue.self, from: Data(output.error.utf8))
+                #expect(body["untrustedPageContent"] == true)
+                #expect(body["error"]?["code"] == "pageException")
+                #expect(body["error"]?["message"]?.stringValue?.contains("\u{1B}") == false)
+                continue
+            }
             #expect(output.error.hasPrefix("circa: [pageException] The page threw an exception.\n" + CLIControlUntrustedContent.startMarker(nonce: Self.nonce)))
             #expect(output.error.hasSuffix(CLIControlUntrustedContent.endMarker(nonce: Self.nonce) + "\n"))
             #expect(output.error.components(separatedBy: CLIControlUntrustedContent.endMarker(nonce: Self.nonce)).count == 2)

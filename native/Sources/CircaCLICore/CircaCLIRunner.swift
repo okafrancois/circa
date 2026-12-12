@@ -47,14 +47,19 @@ public struct CircaCLIRunner {
     }
 
     public func run(_ arguments: [String]) -> Int32 {
+        let json = arguments.prefix(while: { $0 != "--" }).contains("--json")
+        func failure(_ code: String, _ message: String) {
+            let body = CLIControlErrorBody(code: code, message: message)
+            writeError(json ? CircaCLIFormatter(json: true).render(body) : "circa: \(CLIControlUntrustedContent.sanitize(message))\n")
+        }
         let parsed: CircaCLIParseResult
         do {
             parsed = try CircaCLIParser.parse(arguments, environment: environment, standardInput: standardInput)
         } catch let error as CircaCLIUsageError {
-            writeError("circa: \(error.message)\nRun 'circa --help' for usage.\n")
+            failure("usage", error.message + (json ? "" : "\nRun 'circa --help' for usage."))
             return CircaCLIExitCode.unavailable
         } catch {
-            writeError("circa: \(error)\n")
+            failure("failure", String(describing: error))
             return CircaCLIExitCode.unavailable
         }
         switch parsed {
@@ -72,11 +77,11 @@ public struct CircaCLIRunner {
                 if case .rpc(let body) = error {
                     writeError(CircaCLIFormatter(json: invocation.options.json, makeNonce: makeNonce).render(body))
                 } else {
-                    writeError("circa: \(CLIControlUntrustedContent.sanitize(error.message))\n")
+                    failure("client", error.message)
                 }
                 return error.exitCode
             } catch {
-                writeError("circa: \(error)\n")
+                failure("failure", String(describing: error))
                 return CircaCLIExitCode.failure
             }
         }
@@ -90,25 +95,54 @@ public struct CircaCLIRunner {
         let hello = try client.hello(clientVersion: version)
         // Earlier v1 servers silently ignore unknown parameters. Never report a successful
         // wait or a filtered inventory unless the running browser supports the condition.
-        let condition = ["tabs.wait": "state", "tabs.list": "search"][invocation.method]
+        let condition = invocation.params["strict"] != nil ? "strict" :
+            ["tabs.wait": "state", "tabs.list": "search", "tabs.snapshot": "diff"][invocation.method]
         if let condition, invocation.params[condition] != nil {
             let catalog = try client.call("methods", params: ["name": .string(invocation.method)])
             guard catalog["methods"]?[0]?["params"]?["properties"]?[condition] != nil else {
                 throw CircaCLIClientError.localFailure("The running Circa does not support \(invocation.method) with \(condition). Update Circa.")
             }
         }
-        var result = try client.call(invocation.method, params: invocation.params)
+        let formatter = CircaCLIFormatter(json: invocation.options.json, makeNonce: makeNonce)
+        var result = try client.call(invocation.method, params: invocation.params) { event in
+            writeOutput(formatter.render(invocation, result: event))
+        }
         if invocation.method == "status", var fields = result.objectValue {
             // The client knows which socket it reached; fill in what the app did not report.
             if fields["socket"] == nil { fields["socket"] = .string(socketPath) }
             if fields["protocol"] == nil, let version = hello["protocol"] { fields["protocol"] = version }
+            if invocation.command == "doctor" {
+                let catalog = try client.call("methods", params: nil)
+                let names = Set(catalog["methods"]?.arrayValue?.compactMap { $0["name"]?.stringValue } ?? [])
+                let missing = Set(CLIControlCatalog.byName.keys).subtracting(names)
+                fields["clientVersion"] = .string(version)
+                fields["methodCount"] = .int(Int64(names.count))
+                fields["missingMethods"] = .string(missing.sorted().joined(separator: ", "))
+                fields["compatible"] = .bool(missing.isEmpty)
+                if names.contains("access.status") {
+                    let access = try client.call("access.status", params: nil)
+                    fields["limited"] = access["limited"]
+                    fields["expired"] = access["expired"]
+                }
+            }
             result = .object(fields)
         }
         if case .screenshot(let outputPath, let rawBase64) = invocation.output {
             let path = outputPath.map(absolute) ?? CircaCLIScreenshot.defaultPath(temporaryDirectory: temporaryDirectory)
             result = try CircaCLIScreenshot.save(result, to: path, rawBase64: rawBase64)
         }
-        let formatter = CircaCLIFormatter(json: invocation.options.json, makeNonce: makeNonce)
+        if case .pdf(let output) = invocation.output {
+            let path = absolute(output)
+            guard let base64 = result["dataBase64"]?.stringValue, let data = Data(base64Encoded: base64),
+                  data.starts(with: "%PDF-".utf8), var fields = result.objectValue else {
+                throw CircaCLIClientError.localFailure("Circa did not return a valid PDF.")
+            }
+            do { try data.write(to: URL(fileURLWithPath: path), options: .withoutOverwriting) }
+            catch { throw CircaCLIClientError.localFailure("Cannot create PDF. Choose an unused, writable path.") }
+            fields.removeValue(forKey: "dataBase64")
+            fields["path"] = .string(path)
+            result = .object(fields)
+        }
         writeOutput(formatter.render(invocation, result: result))
     }
 

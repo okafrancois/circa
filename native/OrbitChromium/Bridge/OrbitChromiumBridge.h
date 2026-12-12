@@ -616,6 +616,9 @@ int32_t ACRExecuteChromeCommand(uint64_t surface_token, const char *name);
 /* Prints the current document: with --disable-print-preview (always set), the system print
  * panel (app-modal NSPrintPanel). */
 int32_t ACRPrint(uint64_t surface_token);
+/* The caller supplies a private temporary path. A nonzero return promises one UI-thread reply. */
+typedef void (*ACRPDFCallback)(void *context, int32_t success);
+int32_t ACRPrintPDF(uint64_t surface_token, const char *path, ACRPDFCallback callback, void *context);
 /* Asks the page whether it may close (TryCloseBrowser: beforeunload, and its dialog through
  * ACR_EVENT_JS_DIALOG). 2: the close proceeds now; 1: pending — CLOSED follows when the page agrees,
  * CLOSE_CANCELED when the user stays; 0: unknown surface. A proceeding close is native: CLOSED

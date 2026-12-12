@@ -483,6 +483,73 @@ struct CLIControlServerTests {
         #expect(separator.contains("\\u2028"))
     }
 
+    @Test("Open shadow roots participate in role lookup, strict CSS checks, waits and masked reads")
+    func shadowTargets() async throws {
+        let page = try await ScriptPage.load("""
+          <button>First</button><section></section>
+          <script>document.querySelector("section").attachShadow({mode:"open"}).innerHTML =
+          '<button id="save" aria-labelledby="caption">Go</button><span id="caption">Save</span><input type="password" value="hidden">';</script>
+          """)
+        let find = CLIControlPageScripts.snapshotScript(interactive: false, selector: nil, maxElements: 2,
+            firstElementID: 45, role: "button", name: "save")
+        let rows = try #require(try await page.run(find)["elements"] as? [[String: Any]])
+        #expect(rows.count == 1)
+        #expect(rows.first?["ref"] as? String == "@e45")
+        let inspect = CLIControlPageScripts.inspectScript(ref: "@e45", selector: nil, generation: nil, property: "text")
+        #expect(try await page.run(inspect)["value"] as? String == "Go")
+        let password = CLIControlPageScripts.inspectScript(ref: nil, selector: "input", generation: nil, property: "value")
+        #expect(try await page.run(password)["value"] as? String == "••••")
+        let strict = CLIControlPageScripts.resolveElementScript(ref: nil, selector: "button", strict: true)
+        #expect(try await page.run(strict)["error"] as? String == "invalid_params")
+        let wait = CLIControlPageScripts.waitCheckScript(selector: "#save", text: nil, state: .visible)
+        #expect(try await page.run(wait)["selector"] as? Bool == true)
+    }
+
+    @Test("Diff outlines isolate sessions, encode one splice and reset on navigation")
+    func outlineDeltas() {
+        var cache = CLIControlDiffCache()
+        var key = CLIControlDiffCache.Key(tab: UUID(), session: "a", selector: nil, interactive: true, maximum: 10)
+        func compare(_ text: String, _ generation: String = "1") -> CLIControlJSONValue {
+            cache.compare(["generation": .string(generation), "url": "https://example.test", "text": .string(text)], key: key)
+        }
+        #expect(compare("a\nb\nc")["kind"] == "full")
+        #expect(compare("a\nb\nc")["kind"] == "unchanged")
+        let delta = compare("a\nd\ne\nc")
+        #expect(delta["start"] == 1 && delta["removed"] == 1 && delta["inserted"] == 2)
+        #expect(delta["text"] == "d\ne")
+        #expect(compare("a", "2")["kind"] == "full")
+        key = .init(tab: key.tab, session: "b", selector: nil, interactive: true, maximum: 10)
+        #expect(compare("a", "2")["kind"] == "full")
+    }
+
+    @Test("Limits apply to all clients, survive restart as denied and reset only on a settings transition")
+    func limitedAccess() async throws {
+        let root = Self.temporaryRoot()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let router = CLIControlRouter(app: nil, appVersion: "1", bundleID: "test.circa")
+        router.configureLimit(in: root)
+        let limit = await router.handle(.init(id: .int(1), method: "access.limit", params: ["ttl": 30, "origin": "https://EXAMPLE.test"]))
+        #expect(limit.result?["readOnly"] == true)
+        #expect(limit.result?["origin"] == "https://example.test:443")
+        #expect(router.limit?.allowsURL(URL(string: "https://example.test/path")!) == true)
+        #expect(router.limit?.allowsURL(URL(string: "http://example.test/path")!) == false)
+        #expect(router.limit?.allowsURL(URL(string: "https://example.test:444/")!) == false)
+        #expect(throws: CLIControlErrorBody.self) { try CLIControlLimit.parseOrigin("https://example.test/path") }
+        let denied = await router.handle(.init(id: .int(2), method: "tabs.eval", params: ["expression": "1", "session": "other"]))
+        #expect(denied.error?.knownCode == .unauthorized)
+        let extend = await router.handle(.init(id: .int(3), method: "access.limit", params: ["ttl": 1000]))
+        #expect(extend.error?.knownCode == .unauthorized)
+        let controller = CLIControlController(app: nil, locator: .init(dataRoot: root), appVersion: "1", bundleID: "test.circa")
+        defer { controller.detach() }
+        controller.settingChanged(true)
+        #expect(controller.router.limit?.expired == true)
+        let expired = await controller.router.handle(.init(id: .int(4), method: "tabs.read"))
+        #expect(expired.error?.knownCode == .unauthorized)
+        controller.settingChanged(false)
+        #expect(controller.router.limit == nil)
+    }
+
     @Test("Selector states distinguish missing, hidden and visible elements using the first match")
     func selectorStates() async throws {
         let page = try await ScriptPage.load("<button hidden>First</button><button>Second</button>")

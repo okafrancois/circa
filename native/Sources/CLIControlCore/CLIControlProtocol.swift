@@ -260,6 +260,9 @@ public struct CLIControlResponse: Codable, Sendable, Equatable {
 }
 
 public struct CLIControlMethodDescriptor: Codable, Sendable, Equatable {
+    public let usage: String
+    public let pageData: Bool
+    public let raisesIndicator: Bool
     public var name: String
     /// Grouping for help output, for example "tabs" or "page".
     public var area: String
@@ -269,14 +272,20 @@ public struct CLIControlMethodDescriptor: Codable, Sendable, Equatable {
     public var params: CLIControlJSONValue
     /// A short description of the result shape.
     public var result: String
+    public let resultSchema: CLIControlJSONValue
 
-    public init(name: String, area: String, mutates: Bool, description: String, params: CLIControlJSONValue = [:], result: String) {
-        self.name = name
+    public init(_ method: CLIControlMethod, _ usage: String, pageData: Bool = false, area: String,
+                mutates: Bool, description: String, params: CLIControlJSONValue = [:], result: String) {
+        self.name = method.rawValue
+        self.usage = usage
+        self.pageData = pageData
+        self.raisesIndicator = mutates || area == "page" || method == .tabsWait
         self.area = area
         self.mutates = mutates
         self.description = description
-        self.params = params
+        self.params = params == [:] ? ["type": "object", "properties": [:], "additionalProperties": false] : params
         self.result = result
+        self.resultSchema = method.resultSchema
     }
 }
 

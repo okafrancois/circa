@@ -64,14 +64,18 @@ public enum BrowserCLIControlPolicy {
 
     /// Judges the main frame as the engine itself describes it. `unreachableURL` is set on the
     /// internal error page an engine shows in place of a page it could not load.
+    @TaskLocal public static var requestAllowsURL: (@Sendable (URL) -> Bool)?
+
     public static func allowsMainFrame(url: String?, unreachableURL: String?) -> Bool {
         guard (unreachableURL ?? "").isEmpty, let url = url.flatMap(URL.init(string:)) else { return false }
-        return allows(url)
+        return allows(url) && (requestAllowsURL?(url) ?? true)
     }
 
     /// `pending` holds every address the surface may be heading to; nil entries are ignored.
     public static func access(committed: URL?, pending: [URL?]) -> Access {
-        guard (pending + [committed]).allSatisfy({ $0.map(allows) ?? true }) else { return .restricted }
+        guard (pending + [committed]).compactMap({ $0 }).allSatisfy({ allows($0) && (requestAllowsURL?($0) ?? true) }) else {
+            return .restricted
+        }
         return committed == nil ? .notReady : .allowed
     }
 }
@@ -131,6 +135,7 @@ public extension BrowserCLIControlSurface {
     }
 
     func cliRequireControllableDocument() throws {
+        try Task.checkCancellation()
         switch cliAccess {
         case .allowed: break
         case .notReady: throw BrowserCLIControlError.unavailable("The page is not ready yet")

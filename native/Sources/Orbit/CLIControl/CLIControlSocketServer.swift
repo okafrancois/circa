@@ -330,7 +330,12 @@ final class CLIControlSocketServer: @unchecked Sendable {
                     switch CLIControlWire.decodeRequest(line) {
                     case .request(let request):
                         // Same task: cancelled by stop() and when the client goes away.
-                        response = await Self.whileConnected(connection, onDisconnect: cancelRequest) { await handle(request, peer) }
+                        response = await Self.whileConnected(connection, onDisconnect: cancelRequest) {
+                            await CLIControlStream.$emit.withValue({ event in
+                                guard let line = Self.encode(.init(id: nil, result: event)) else { return false }
+                                return await connection.write(line, timeout: .seconds(2))
+                            }) { await handle(request, peer) }
+                        }
                     case .rejected(let rejection): response = rejection
                     }
                     guard !Task.isCancelled, let encoded = Self.encode(response), await connection.write(encoded) else { return }
@@ -530,4 +535,8 @@ final class CLIControlConnection: @unchecked Sendable {
             state.source = nil
         }
     }
+}
+
+enum CLIControlStream {
+    @TaskLocal static var emit: (@Sendable (CLIControlJSONValue) async -> Bool)?
 }

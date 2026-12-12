@@ -90,6 +90,7 @@ final class CLIControlController {
         self.allowsUnsignedPeers = allowsUnsignedPeers
         self.app = app
         router = CLIControlRouter(app: app, appVersion: appVersion, bundleID: bundleID)
+        router.configureLimit(in: locator.dataRoot)
         router.socketPath = { [locator] in locator.socketURL.path }
         activityState.onStop = { [weak self] in self?.emergencyStop() }
     }
@@ -112,6 +113,7 @@ final class CLIControlController {
     func settingChanged(_ enabled: Bool) {
         // Turning the setting on again lifts a stop requested from the indicator.
         if enabled && !isSettingEnabled { wasStoppedByUser = false }
+        if !enabled && isSettingEnabled { router.resetLimit() }
         isSettingEnabled = enabled
         apply((enabled || forceEnabled) && !wasStoppedByUser)
     }
@@ -180,6 +182,7 @@ final class CLIControlController {
         } else {
             CLIControlSocketServer.cleanupStaleFiles(locator: locator)
         }
+        router.diffs = .init()
         sessionApprovedKeys.removeAll()
         denials.removeAll()
     }

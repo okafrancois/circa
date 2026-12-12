@@ -103,6 +103,35 @@ extension ChromiumSurface: BrowserCLIControlSurface {
         _ = try await cliCall("Input.dispatchKeyEvent", up) { BrowserCLIControlError.inputFailed($0) }
     }
 
+    public func cliCapturePDF() async throws -> Data {
+        try await cliRequireWebDocument()
+        let generation = documentGeneration
+        // CEF requires a path. Never let a peer choose where the browser writes.
+        let manager = FileManager.default
+        let folder = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? manager.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("page.pdf")
+        let printed = await withCheckedContinuation { (reply: CheckedContinuation<Bool, Never>) in
+            let box = Unmanaged.passRetained(CLIPrintReply(reply))
+            if ACRPrintPDF(token, file.path, { context, ok in
+                guard let context else { return }
+                Unmanaged<CLIPrintReply>.fromOpaque(context).takeRetainedValue().reply.resume(returning: ok != 0)
+            }, box.toOpaque()) == 0 {
+                box.release()
+                reply.resume(returning: false)
+            }
+        }
+        try Task.checkCancellation()
+        try await cliRequireWebDocument()
+        guard generation == documentGeneration else { throw BrowserEngineError.documentChanged }
+        guard printed, let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 25_165_824,
+              let data = try? Data(contentsOf: file), data.starts(with: "%PDF-".utf8) else {
+            throw BrowserCLIControlError.unavailable("PDF export failed or exceeded the response limit")
+        }
+        return data
+    }
+
     public func cliCapturePNGScreenshot(fullPage: Bool, width: Int?) async throws -> Data {
         setPageFrozen(false)
         try await cliRequireWebDocument()
@@ -186,4 +215,9 @@ extension ChromiumSurface: BrowserCLIControlSurface {
         }
         return String(decoding: data, as: UTF8.self)
     }
+}
+
+private final class CLIPrintReply: Sendable {
+    let reply: CheckedContinuation<Bool, Never>
+    init(_ reply: CheckedContinuation<Bool, Never>) { self.reply = reply }
 }

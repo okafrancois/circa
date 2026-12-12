@@ -14,9 +14,9 @@ circa (CLI) ──NDJSON JSON-RPC──▶ <dataRoot>/CircaControl.sock ──�
 
 ### Modules
 
-- `CLIControlCore`: a lean module shared by the app and the CLI. It holds the wire protocol (`CLIControlProtocol`), discovery defaults, peer authentication helpers and the untrusted-content framing. It has no AppKit or engine dependency, so the `circa` binary stays small.
+- `CLIControlCore`: a lean module shared by the app and the CLI. It holds the wire protocol (`CLIControlProtocol`), typed method catalog, discovery defaults, peer authentication helpers and the untrusted-content framing. It has no AppKit or engine dependency, so the `circa` binary stays small.
 - `CircaCLICore`: the CLI's parser, client, formatter and runner, built on `CLIControlCore`.
-- `Orbit/CLIControl`: the in-app socket server, router, method catalog, page scripts, session registry and the window indicator.
+- `Orbit/CLIControl`: the in-app socket server, router, access policy, page scripts, session registry and the window indicator.
 
 ### Transport
 
@@ -30,13 +30,13 @@ circa (CLI) ──NDJSON JSON-RPC──▶ <dataRoot>/CircaControl.sock ──�
 - Request: `{"id": 1, "method": "tabs.list", "params": {...}}`.
 - Response: `{"id": 1, "result": {...}}` or `{"id": 1, "error": {"code": ..., "message": ...}}`.
 - `hello` negotiates the protocol version. The CLI refuses to talk to a server with an incompatible major version.
-- `methods` returns a self-describing catalog: each method's name, summary, a JSON Schema for `params`, a short description of the result shape, and a `mutates` flag. Agents use it to discover the API without reading source code.
-- Older v1 browsers ignore unknown parameters. The CLI checks the running catalog before sending `search` to `tabs.list` or `state` to `tabs.wait` so unsupported conditions fail explicitly.
+- `methods` returns a self-describing catalog: each method's name, summary, a JSON Schema for `params`, the legacy result description, `resultSchema`, `usage`, `pageData`, `raisesIndicator` and `mutates`. Agents use it to discover the API without reading source code.
+- Older v1 browsers ignore unknown parameters. The CLI checks the running catalog before sending `search`, `state`, `diff` or `strict` so unsupported conditions fail explicitly.
 - A client that closes its connection cancels the request it was waiting for.
 
 ### Page inspection and interaction
 
-- Every page operation runs in-process through Circa's existing CEF DevTools bridge (`ACRExecuteDevToolsMethod`, wrapped by `ChromiumSurface.devToolsCall`).
+- Scripted page operations run in-process through Circa's existing CEF DevTools bridge (`ACRExecuteDevToolsMethod`, wrapped by `ChromiumSurface.devToolsCall`).
 - `--remote-debugging-port` stays forbidden. CLI control opens zero TCP ports.
 - Trusted Chromium input (`Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`, `Input.insertText`) is on the bridge's DevTools allowlist (`H-S7`). That allowlist is per method, not per caller: every native caller inside Circa may use these methods, and only CLI control does. Web pages and extensions cannot reach the bridge at all.
 - WebKit development builds have no DevTools bridge; they fall back to synthetic DOM events, which some sites ignore.
@@ -45,7 +45,7 @@ circa (CLI) ──NDJSON JSON-RPC──▶ <dataRoot>/CircaControl.sock ──�
 
 - `tabs.open` opens in the background by default, and page operations on a tab in another Space or an unloaded tab create its surface off-screen. The window's visible Space and selected tab do not change, so the user never sees a Space-switch flash while an agent works.
 - A tab that was never loaded, or was put to sleep to save memory, is brought back first. Page operations wait for it to finish loading, within the request's timeout; the blank document a new surface starts with never counts as the page.
-- Only `tabs.activate`, `spaces.activate` and `open --foreground` change what the user sees.
+- Selection commands including `tabs.activate`, `spaces.activate`, `spaces.isolate` and `open --foreground` change what the user sees.
 
 ### Element refs
 
@@ -152,6 +152,16 @@ Page content is untrusted. The CLI wraps page text (`read`, `snapshot`, `eval`, 
 - `--json` output cannot be framed. It is sanitized the same way, and results that hold page data carry `"untrustedPageContent": true`.
 - Errors the app words itself never repeat page text; what a page throws has its own error code, `pageException`.
 
+### Access limits and observations
+
+The shared catalog validates request types, keys, bounds, enums and target combinations on the server before dispatch. An exhaustive method switch handles the request. The client also uses the catalog for command help, completion, sensitive output framing and schema discovery.
+
+`access.limit` is one-way for all admitted clients. The router requires exclusive access when installing it, resolves occurrence and Space identifiers, and tracks expiry with a monotonic clock. The browser writes a marker with no page or scope data. A restart with this marker denies tab access until control is reset in Settings. Scoped operations pin the occurrence. The engine receives a task-local URL check for pending and committed documents and the Chromium main frame. Session names never widen access. The policy governs API requests, including raw calls. It cannot revoke effects already dispatched, constrain unrelated local processes or isolate subresources.
+
+`tabs.watch` sends intermediate result envelopes without a request ID followed by a normal correlated response. Writes are awaited with a two-second deadline. There is no unbounded event queue. Sampling coalesces intermediate changes. The first event has sequence 1. The client can cancel by disconnecting. Snapshot differences keep up to 16 baselines of up to 256 KiB each in memory and discard them on Stop or access restriction.
+
+`tabs.pdf` uses CEF printing into a random private temporary directory. The browser checks the document before and after printing and removes the temporary output. Only the CLI writes the caller-selected destination.
+
 ## v1 scope
 
 Included:
@@ -167,15 +177,17 @@ Included:
 - A Settings button that installs `~/.local/bin/circa`.
 - Click, fill, type, press. The CLI accepts standard input for fill, type and evaluation.
 - JavaScript evaluation.
-- PNG screenshots.
+- PNG screenshots and PDF export.
+- Role/name targeting, unique CSS checks, open shadow roots, field inspection and predicates.
+- Browser-wide limits, isolated persistent profiles, snapshot deltas and tab watches with optional resource and download summaries.
 - Generic `call` plus `methods` introspection.
 - The `circa` CLI bundled at `Contents/MacOS/circa`.
 
 ## Known limits and future work
 
-- No streaming event subscriptions (navigation, console, network); agents poll with `wait`.
+- Tab observation samples state. Console messages and complete network traces are unavailable.
 - Session claims are advisory and in memory only: callers that send no session or pass `force` are not restricted, and claims do not survive a restart.
 - No refs inside cross-origin frames (out-of-process frames would need their own DevTools session); they are only noted in the outline.
-- Shadow DOM contents are not walked by the snapshot.
-- No per-origin permission scoping; an admitted peer can act on any non-private `http` or `https` tab.
+- Closed shadow roots are inaccessible.
+- Access is broad until limited. An origin limit is read-only and applies to the main document.
 - The bundled `circa` speaks for whichever program runs it; Circa does not identify that program.

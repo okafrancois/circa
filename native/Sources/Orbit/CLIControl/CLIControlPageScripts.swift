@@ -29,6 +29,15 @@ enum CLIControlPageScripts {
     static let maximumFrameDepth = 4
 
     private static let visibility = #"""
+    // Keep document order within each tree. Visit open roots iteratively and stop early for CSS lookup.
+    function* matchesInTrees(root, selector) {
+      const trees = [root];
+      for (const tree of trees) {
+        yield* tree.querySelectorAll(selector);
+        if (tree.shadowRoot) trees.push(tree.shadowRoot);
+        for (const host of tree.querySelectorAll("*")) if (host.shadowRoot) trees.push(host.shadowRoot);
+      }
+    }
     const visible = (el) => {
       if (!el.isConnected) return false;
       const style = (el.ownerDocument.defaultView || window).getComputedStyle(el);
@@ -143,7 +152,7 @@ enum CLIControlPageScripts {
     const nameOf = (el) => {
       const labelled = el.getAttribute("aria-labelledby");
       if (labelled) {
-        const text = labelled.split(/\s+/).map((id) => el.ownerDocument.getElementById(id)?.innerText || "").join(" ");
+        const text = labelled.split(/\s+/).map((id) => el.getRootNode().getElementById(id)?.textContent || "").join(" ");
         if (clean(text)) return clean(text);
       }
       const aria = el.getAttribute("aria-label");
@@ -176,7 +185,15 @@ enum CLIControlPageScripts {
       if (el.isContentEditable) return clean(el.innerText, 200);
       return null;
     };
-    const resolve = (ref, selector, expected) => {
+    const disabled = el => {
+      for (let node = el; node; node = node.getRootNode().host) {
+        if (node.matches(":disabled") || node.closest('[inert],[aria-disabled="true"]')) return true;
+      }
+      return false;
+    };
+    const focused = found => [found.el, ...found.chain].every(node => node.getRootNode().activeElement === node);
+    const lostFocus = { error: "not_found", message: "The element did not keep focus." };
+    const resolve = (ref, selector, expected, strict) => {
       if (ref) {
         const id = String(ref).replace(/^@/, "");
         const parsed = /^(f\d+)?e\d+$/.exec(id);
@@ -205,7 +222,11 @@ enum CLIControlPageScripts {
       }
       if (selector) {
         let el = null;
-        try { el = document.querySelector(selector); }
+        try {
+          const matches = matchesInTrees(document, selector);
+          el = matches.next().value;
+          if (strict && !matches.next().done) return { error: "invalid_params", message: "More than one element matches." };
+        }
         catch (error) { return { error: "invalid_params", message: "Invalid CSS selector: " + String(error && error.message || error) }; }
         if (!el) return { error: "not_found", message: "No element matches the selector." };
         return { el, chain: [] };
@@ -245,19 +266,20 @@ enum CLIControlPageScripts {
     """#
 
     /// Elements of the page as `@eN` refs, plus a compact agent-readable outline.
-    static func snapshotScript(interactive: Bool, selector: String?, maxElements: Int, firstElementID: Int) -> String {
+    static func snapshotScript(interactive: Bool, selector: String?, maxElements: Int, firstElementID: Int, role: String? = nil, name: String? = nil) -> String {
         let query = interactive ? interactiveSelector : interactiveSelector + "," + semanticSelector
         return """
         (() => {
         \(prelude)
           const r = registry();
           const interactiveQuery = \(literal(interactiveSelector));
-          const query = \(literal(query));
+          const wanted = \(literal(role)), label = \(literal(name));
+          const query = \(literal(query)) + (wanted ? ",[role]" : "");
           const scopeSelector = \(literal(selector));
           const limit = \(max(1, maxElements));
           let root = document;
           if (scopeSelector) {
-            try { root = document.querySelector(scopeSelector); }
+            try { root = matchesInTrees(document, scopeSelector).next().value; }
             catch (error) { return { error: "invalid_params", message: "Invalid CSS selector" }; }
             if (!root) return { error: "not_found", message: "No element matches the selector." };
           }
@@ -280,14 +302,14 @@ enum CLIControlPageScripts {
             const indent = "  ".repeat(depth);
             const candidates = [];
             if (scope.nodeType === 1 && scope.matches(query + ",iframe,frame")) candidates.push(scope);
-            candidates.push(...scope.querySelectorAll(query + ",iframe,frame"));
-            for (const el of candidates) {
+            for (const el of (function* () { yield* candidates; yield* matchesInTrees(scope, query + ",iframe,frame"); })()) {
               if (truncated) return;
               if (!visible(el)) continue;
               const tag = el.tagName.toLowerCase();
               if (tag === "iframe" || tag === "frame") {
                 const doc = frameDocument(el);
                 if (!doc) {
+                  if (wanted) continue;
                   if (elements.length >= limit) { truncated = true; return; }
                   const src = shortSource(el);
                   const item = { role: "iframe", tag, name: "", crossOrigin: true };
@@ -298,22 +320,24 @@ enum CLIControlPageScripts {
                   continue;
                 }
                 if (depth >= maxDepth) {
-                  lines.push(indent + "[iframe nested too deeply; not listed]");
+                  if (!wanted) lines.push(indent + "[iframe nested too deeply; not listed]");
                   continue;
                 }
                 const inner = frameFor(r, el, doc);
                 const title = clean(el.getAttribute("title") || el.getAttribute("name") || doc.title);
-                lines.push(indent + "iframe " + inner.id + (title ? " " + JSON.stringify(title) : ""));
+                if (!wanted) lines.push(indent + "iframe " + inner.id + (title ? " " + JSON.stringify(title) : ""));
                 walk(doc, inner, depth + 1);
                 continue;
               }
-              if (elements.length >= limit) { truncated = true; return; }
               const isInteractive = el.matches(interactiveQuery);
               const role = roleOf(el);
               const name = nameOf(el);
-              if (!isInteractive && !name) continue;
+              if (wanted && (role.toLowerCase() !== wanted.toLowerCase() ||
+                  (label !== null && name.toLowerCase() !== label.toLowerCase()))) continue;
+              if (!wanted && !isInteractive && !name) continue;
+              if (elements.length >= limit) { truncated = true; return; }
               const item = { role, tag, name };
-              if (isInteractive) item.ref = "@" + refFor(r, el, frame, nextIDs, \(firstElementID));
+              if (wanted || isInteractive) item.ref = "@" + refFor(r, el, frame, nextIDs, \(firstElementID));
               if (frame) item.frame = frame.id;
               const type = el.getAttribute("type");
               if (type) item.type = type.toLowerCase();
@@ -322,7 +346,7 @@ enum CLIControlPageScripts {
               const placeholder = el.getAttribute("placeholder");
               if (placeholder) item.placeholder = clean(placeholder);
               if (tag === "a" && el.href) item.href = el.href;
-              if (el.disabled || el.getAttribute("aria-disabled") === "true") item.disabled = true;
+              if (disabled(el)) item.disabled = true;
               if (typeof el.checked === "boolean" && (role === "checkbox" || role === "radio" || role === "switch")) item.checked = el.checked;
               else if (el.getAttribute("aria-checked")) item.checked = el.getAttribute("aria-checked") === "true";
               elements.push(item);
@@ -345,15 +369,36 @@ enum CLIControlPageScripts {
 
     /// Resolves a ref or selector, scrolls it (and any host frame) into view, focuses it and returns
     /// its center in top-level viewport coordinates, frame offsets included.
-    static func resolveElementScript(ref: String?, selector: String?, expectedGeneration: String? = nil, focus: Bool = true) -> String {
+    static func resolveElementScript(ref: String?, selector: String?, expectedGeneration: String? = nil, focus: Bool = true, requireFocus: Bool = false, strict: Bool = false, click: Bool = false) -> String {
         """
         (() => {
         \(prelude)
-          const found = resolve(\(literal(ref)), \(literal(selector)), \(literal(expectedGeneration)));
+          const found = resolve(\(literal(ref)), \(literal(selector)), \(literal(expectedGeneration)), \(strict));
           if (found.error) return found;
           const el = found.el;
           reveal(found);
+          if (\(click)) {
+            const blocked = { error: "not_found", message: "The element is hidden, disabled or covered." };
+            if (!visible(el) || disabled(el)) return blocked;
+            const rect = el.getBoundingClientRect();
+            let x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+            for (const target of [el, ...found.chain]) {
+              let node = target;
+              while (node) {
+                const tree = node.getRootNode();
+                const hit = tree.elementFromPoint(x, y);
+                if (!hit || !node.contains(hit)) return blocked;
+                node = tree.host;
+              }
+              const host = target.ownerDocument.defaultView.frameElement;
+              if (host) {
+                const box = host.getBoundingClientRect();
+                x += box.left + host.clientLeft; y += box.top + host.clientTop;
+              }
+            }
+          }
           if (\(focus ? "true" : "false") && typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch (_) {} }
+          if (\(requireFocus) && (!focused(found) || disabled(el))) return lostFocus;
           return describe(found);
         })()
         """
@@ -363,11 +408,11 @@ enum CLIControlPageScripts {
     /// prototype's setter and `input`/`change` are dispatched, so framework state follows. Without
     /// it, a text control is cleared, focused and selected so trusted text insertion replaces it;
     /// the result's `needsInsert` then tells the caller to insert `value` itself.
-    static func prepareFillScript(ref: String?, selector: String?, value: String, useNativeSetter: Bool) -> String {
+    static func prepareFillScript(ref: String?, selector: String?, value: String, useNativeSetter: Bool, strict: Bool = false, expectedGeneration: String? = nil) -> String {
         """
         (() => {
         \(prelude)
-          const found = resolve(\(literal(ref)), \(literal(selector)), null);
+          const found = resolve(\(literal(ref)), \(literal(selector)), \(literal(expectedGeneration)), \(strict));
           if (found.error) return found;
           const el = found.el;
           const value = \(literal(value));
@@ -375,11 +420,12 @@ enum CLIControlPageScripts {
           // Constructors and prototypes of the element's own frame.
           const view = viewOf(el);
           const doc = el.ownerDocument;
+          if (disabled(el) || el.readOnly) return { error: "invalid_params", message: "The element is disabled or read-only." };
           reveal(found);
           if (typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch (_) {} }
           const fire = (type) => el.dispatchEvent(new view.Event(type, { bubbles: true }));
           const tag = el.tagName.toLowerCase();
-          if (el.disabled || el.readOnly) return { error: "invalid_params", message: "The element is disabled or read-only." };
+          if (!nativeSetter && !focused(found)) return lostFocus;
           if (tag === "select") {
             const wanted = String(value);
             const options = Array.from(el.options);
@@ -409,6 +455,7 @@ enum CLIControlPageScripts {
             setter.call(el, "");
             fire("input");
             try { el.select(); } catch (_) {}
+            if (!focused(found)) return lostFocus;
             return { filled: false, kind: "text", needsInsert: true };
           }
           if (el.isContentEditable) {
@@ -433,11 +480,11 @@ enum CLIControlPageScripts {
 
     /// The current value of a form control, unredacted, for the fill check only; never returned
     /// to the client.
-    static func readValueScript(ref: String?, selector: String?) -> String {
+    static func readValueScript(ref: String?, selector: String?, strict: Bool = false, expectedGeneration: String? = nil) -> String {
         """
         (() => {
         \(prelude)
-          const found = resolve(\(literal(ref)), \(literal(selector)), null);
+          const found = resolve(\(literal(ref)), \(literal(selector)), \(literal(expectedGeneration)), \(strict));
           if (found.error) return found;
           const el = found.el;
           if ("value" in el && el.tagName.toLowerCase() !== "select") return { value: String(el.value) };
@@ -449,6 +496,29 @@ enum CLIControlPageScripts {
 
     /// Whether the wait condition holds: the document finished loading, a selector matches, or
     /// the page text contains `text`. Every given condition must hold.
+    static func inspectScript(ref: String?, selector: String?, generation: String?, property: String) -> String {
+        """
+        (() => {
+        \(prelude)
+          const found = resolve(\(literal(ref)), \(literal(selector)), \(literal(generation)), true);
+          if (found.error) return found;
+          const el = found.el;
+          switch (\(literal(property))) {
+            case "name": return { value: nameOf(el) };
+            case "role": return { value: roleOf(el) };
+            case "text": return { value: sensitive(el) ? valueOf(el) : (el.innerText ?? el.textContent ?? "").slice(0, 12000) };
+            case "value": return { value: valueOf(el) };
+            case "visible": return { value: visible(el) && found.chain.every(visible) };
+            case "enabled": return { value: !disabled(el) };
+            case "checked": return { value: el.checked === true || el.getAttribute("aria-checked") === "true" };
+            case "editable": return { value: !disabled(el) && !el.readOnly && (el.isContentEditable ||
+              el.matches("textarea,select") || (el.tagName === "INPUT" &&
+                !["hidden","button","submit","reset","image","file","checkbox","radio"].includes(el.type))) };
+          }
+        })()
+        """
+    }
+
     static func waitCheckScript(selector: String?, text: String?, state: CLIControlSelectorState = .attached) -> String {
         """
         (() => {
@@ -459,7 +529,7 @@ enum CLIControlPageScripts {
           const result = { ready: document.readyState === "complete", url: location.href, title: document.title };
           if (selector) {
             let el;
-            try { el = document.querySelector(selector); }
+            try { el = matchesInTrees(document, selector).next().value; }
             catch (error) { return { error: "invalid_params", message: "Invalid CSS selector" }; }
             switch (state) {
               case "attached": result.selector = !!el; break;

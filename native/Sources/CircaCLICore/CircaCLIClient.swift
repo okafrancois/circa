@@ -130,7 +130,7 @@ public final class CircaCLIClient {
     }
 
     /// Sends one request and waits for its response.
-    public func call(_ method: String, params: [String: CLIControlJSONValue]?) throws -> CLIControlJSONValue {
+    public func call(_ method: String, params: [String: CLIControlJSONValue]?, onEvent: ((CLIControlJSONValue) -> Void)? = nil) throws -> CLIControlJSONValue {
         try connect()
         let id = CLIControlRequestID.int(nextID)
         nextID += 1
@@ -155,6 +155,10 @@ public final class CircaCLIClient {
             // A response without an ID answers a request the server could not parse: ours.
             guard response.id == id || response.id == nil else { continue }
             if let error = response.error { throw CircaCLIClientError.rpc(error) }
+            if response.id == nil, method == "tabs.watch", let event = response.result, event["event"] != nil {
+                onEvent?(event)
+                continue
+            }
             return response.result ?? .null
         }
     }

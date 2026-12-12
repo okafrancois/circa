@@ -16,6 +16,13 @@ public struct CircaCLIFormatter {
     /// The text printed on standard error for a failed request. What the page threw is page text: it
     /// is framed, and everything else is kept on one line.
     public func render(_ error: CLIControlErrorBody) -> String {
+        if json {
+            let value: CLIControlJSONValue = [
+                "error": ["code": .string(error.code), "message": .string(error.message)],
+                "untrustedPageContent": .bool(error.knownCode == .pageException),
+            ]
+            return Self.compactJSON(CLIControlUntrustedContent.sanitizeJSON(value)) + "\n"
+        }
         if error.knownCode == .pageException {
             return "circa: [\(error.code)] The page threw an exception.\n" + frame(error.message) + "\n"
         }
@@ -31,7 +38,7 @@ public struct CircaCLIFormatter {
                 fields["untrustedPageContent"] = true
                 sanitized = .object(fields)
             }
-            return Self.prettyJSON(sanitized) + "\n"
+            return (invocation.output == .stream ? Self.compactJSON(sanitized) : Self.prettyJSON(sanitized)) + "\n"
         }
         let text: String
         switch invocation.output {
@@ -48,8 +55,9 @@ public struct CircaCLIFormatter {
         case .pageText: text = pageText(result)
         case .snapshot: text = snapshot(result)
         case .eval: text = eval(result)
-        case .screenshot: text = result["path"]?.stringValue ?? Self.action(result)
-        case .call:
+        case .predicate: text = result["value"] == true ? "true" : "false"
+        case .screenshot, .pdf: text = result["path"]?.stringValue ?? Self.action(result)
+        case .call, .stream:
             let pretty = Self.prettyJSON(CLIControlUntrustedContent.sanitizeJSON(result))
             text = CircaCLIParser.pageContentMethods.contains(invocation.method) ? frame(pretty) : pretty
         }
@@ -79,7 +87,10 @@ public struct CircaCLIFormatter {
         if let title = result["title"]?.stringValue { lines.append("Title: " + title) }
         if let url = result["url"]?.stringValue { lines.append("URL: " + url) }
         if !lines.isEmpty { lines.append("") }
-        if let outline = (result["text"] ?? result["tree"])?.stringValue, !outline.isEmpty {
+        if let kind = result["kind"]?.stringValue, kind != "full" {
+            lines.append(kind == "unchanged" ? "(unchanged)" : "Replace \(result["removed"]?.intValue ?? 0) lines at index \(result["start"]?.intValue ?? 0)")
+            lines.append(result["text"]?.stringValue ?? "")
+        } else if let outline = (result["text"] ?? result["tree"])?.stringValue, !outline.isEmpty {
             // Circa's own outline of the elements, already one element per line.
             lines.append(outline)
         } else if let elements = (result["elements"] ?? result["nodes"])?.arrayValue {

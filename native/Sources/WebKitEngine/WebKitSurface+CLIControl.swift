@@ -107,6 +107,13 @@ extension WebKitSurface: BrowserCLIControlSurface {
         ]) { BrowserCLIControlError.inputFailed($0) }
     }
 
+    public func cliCapturePDF() async throws -> Data {
+        try cliRequireControllableDocument()
+        let data = try await webView.pdf()
+        try cliRequireControllableDocument()
+        return data
+    }
+
     public func cliCapturePNGScreenshot(fullPage: Bool, width: Int?) async throws -> Data {
         guard !fullPage else { throw BrowserCLIControlError.unavailable("Full-page screenshots need the Chromium engine") }
         try cliRequireControllableDocument()

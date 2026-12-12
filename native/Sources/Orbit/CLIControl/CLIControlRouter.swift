@@ -16,7 +16,7 @@ import Foundation
 /// checked after every suspension and before every effect.
 /// The engine surface of this build; every engine surface implements `BrowserCLIControlSurface`.
 typealias CLIControlSurface = ActiveEngine.Surface
-private typealias ControlSurface = CLIControlSurface
+typealias ControlSurface = CLIControlSurface
 
 @MainActor
 final class CLIControlRouter {
@@ -30,6 +30,10 @@ final class CLIControlRouter {
     // Reserve disjoint ranges before crossing into a renderer. Concurrent snapshots, even in
     // different tabs, cannot reissue a previous document's refs during this controller's lifetime.
     private var nextElementID = 1
+    var limitMarker: URL?
+    var limit: CLIControlLimit?
+    var activeRequests = 0
+    var diffs = CLIControlDiffCache()
 
     init(app: OrbitApplication?, appVersion: String, bundleID: String) {
         self.app = app
@@ -38,16 +42,39 @@ final class CLIControlRouter {
     }
 
     static let defaultTimeoutMs = 15_000
-    static let maximumTimeoutMs = 120_000
+    static let maximumTimeoutMs = CLIControlCatalog.maximumTimeoutMs
     static let defaultReadChars = 12_000
-    static let maximumReadChars = 2_000_000
+    static let maximumReadChars = CLIControlCatalog.maximumReadChars
 
     // MARK: Dispatch
 
     func handle(_ request: CLIControlRequest) async -> CLIControlResponse {
-        let params = CLIControlParams(request.params ?? [:])
+        activeRequests += 1
+        defer { activeRequests -= 1 }
         do {
-            let result = try await dispatch(request.method, params)
+            try Task.checkCancellation()
+            guard let method = CLIControlMethod(rawValue: request.method), let descriptor = CLIControlCatalog.byName[request.method] else {
+                throw CLIControlErrorBody(.methodNotFound, "Unknown method.")
+            }
+            var values = request.params ?? [:]
+            if descriptor.properties["tab"] != nil, values["tab"] == nil { values["tab"] = values.removeValue(forKey: "id") }
+            try descriptor.validate(values)
+            try limit?.authorize(method)
+            let policy = limit
+            // Pin a scoped request to the resolved occurrence across suspension and selection changes.
+            let scoped = policy != nil && descriptor.properties["tab"] != nil && method != .accessLimit
+            if scoped {
+                let (tab, _) = try await resolveTab(CLIControlParams(values))
+                values["tab"] = .string(tab.occurrenceID.rawValue.uuidString)
+            }
+            let result = try await BrowserCLIControlPolicy.$requestAllowsURL.withValue({ policy?.allowsURL($0) ?? true }) {
+                try await dispatch(method, CLIControlParams(values))
+            }
+            try Task.checkCancellation()
+            try policy?.authorize(method)
+            if scoped, method != .tabsClose, result["event"] != "closed" {
+                _ = try await resolveTab(CLIControlParams(values))
+            }
             return .success(id: request.id, result: result)
         } catch let error as CLIControlErrorBody {
             return CLIControlResponse(id: request.id, error: error)
@@ -68,34 +95,44 @@ final class CLIControlRouter {
         }
     }
 
-    private func dispatch(_ method: String, _ params: CLIControlParams) async throws -> CLIControlJSONValue {
+    private func dispatch(_ method: CLIControlMethod, _ params: CLIControlParams) async throws -> CLIControlJSONValue {
         switch method {
-        case "hello": return try hello(params)
-        case "methods": return try methods(params)
-        case "status": return try await status()
-        case "spaces.list": return try await listSpaces()
-        case "spaces.activate": return try await activateSpace(params)
-        case "windows.list": return try await listWindows()
-        case "tabs.list": return try await listTabs(params)
-        case "tabs.open": return try await openTab(params)
-        case "tabs.activate": return try await activateTab(params)
-        case "tabs.close": return try await closeTab(params)
-        case "tabs.navigate": return try await navigateTab(params)
-        case "tabs.reload", "tabs.back", "tabs.forward": return try await history(method, params)
-        case "tabs.wait": return try await waitTab(params)
-        case "tabs.read": return try await readTab(params)
-        case "tabs.snapshot": return try await snapshotTab(params)
-        case "tabs.click": return try await clickTab(params)
-        case "tabs.fill": return try await fillTab(params)
-        case "tabs.type": return try await typeTab(params)
-        case "tabs.press": return try await pressTab(params)
-        case "tabs.eval": return try await evalTab(params)
-        case "tabs.screenshot": return try await screenshotTab(params)
-        case "tabs.claim": return try await claimTab(params)
-        case "tabs.release": return try await releaseTab(params)
-        case "sessions.list": return try await listSessions()
-        case "sessions.close": return try await closeSession(params)
-        default: throw CLIControlErrorBody(.methodNotFound, "Unknown method \(method). Call `methods` for the catalog.")
+        case .hello: return try hello(params)
+        case .methods: return try methods(params)
+        case .status:
+            if limit != nil { return try hello(CLIControlParams([:])) }
+            return try await status()
+        case .spacesList: return try await listSpaces()
+        case .spacesActivate: return try await activateSpace(params)
+        case .windowsList: return try await listWindows()
+        case .tabsList: return try await listTabs(params)
+        case .tabsOpen: return try await openTab(params)
+        case .tabsActivate: return try await activateTab(params)
+        case .tabsClose: return try await closeTab(params)
+        case .tabsNavigate: return try await navigateTab(params)
+        case .tabsReload, .tabsBack, .tabsForward: return try await history(method.rawValue, params)
+        case .tabsWait: return try await waitTab(params)
+        case .tabsRead: return try await readTab(params)
+        case .tabsSnapshot: return try await snapshotTab(params)
+        case .tabsClick: return try await clickTab(params)
+        case .tabsFill: return try await fillTab(params)
+        case .tabsType: return try await typeTab(params)
+        case .tabsPress: return try await pressTab(params)
+        case .tabsEval: return try await evalTab(params)
+        case .tabsScreenshot: return try await screenshotTab(params)
+        case .tabsClaim: return try await claimTab(params)
+        case .tabsRelease: return try await releaseTab(params)
+        case .sessionsList: return try await listSessions()
+        case .sessionsClose: return try await closeSession(params)
+        case .tabsFind: return try await snapshotTab(params, find: true)
+        case .tabsGet, .tabsIs: return try await inspectTab(params, predicate: method == .tabsIs)
+        case .tabsPdf: return try await pdfTab(params)
+        case .tabsNetwork: return try await networkTab(params)
+        case .tabsDownloads: return downloads(try await resolveTab(params).0)
+        case .tabsWatch: return try await watchTab(params)
+        case .accessLimit: return try await limitAccess(params)
+        case .accessStatus: return accessStatus()
+        case .spacesIsolate: return try await isolate(params)
         }
     }
 
@@ -194,7 +231,8 @@ final class CLIControlRouter {
 
     private func listTabs(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let inventory = try await makeInventory()
-        var tabs = inventory.tabs
+        var tabs = inventory.tabs.filter { limit?.admits($0) ?? true }
+        if limit != nil && (params.values["space"] != nil || params.values["window"] != nil) { throw CLIControlLimit.denied }
         if let spaceRef = try params.string("space") {
             let space = try inventory.space(spaceRef)
             tabs = tabs.filter { $0.spaceID == space.id }
@@ -263,6 +301,7 @@ final class CLIControlRouter {
         if let spaceRef = try params.string("space") { space = try inventory.space(spaceRef) }
         else if let active = inventory.spaces.first(where: { $0.id == window.activeSpaceID }) { space = active }
         else { throw CLIControlErrorBody(.notFound, "The window has no active Space.") }
+        if let scope = limit?.space, scope != space.id.rawValue { throw CLIControlLimit.denied }
         if window.isStandalone, space.id != window.activeSpaceID {
             throw CLIControlErrorBody(.invalidParams, "This window shows a single Space; pick another window.")
         }
@@ -507,20 +546,31 @@ final class CLIControlRouter {
         ]
     }
 
-    private func snapshotTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
+    private func snapshotTab(_ params: CLIControlParams, find: Bool = false) async throws -> CLIControlJSONValue {
         let (tab, surface) = try await resolveTabSurface(params)
         let maxElements = Int(try params.int("maxElements") ?? 500)
         guard (1...5_000).contains(maxElements) else { throw CLIControlErrorBody(.invalidParams, "maxElements must be between 1 and 5000") }
         let firstElementID = nextElementID
         nextElementID += maxElements
         let script = CLIControlPageScripts.snapshotScript(interactive: try params.bool("interactive") ?? false,
-            selector: try params.string("selector"), maxElements: maxElements, firstElementID: firstElementID)
+            selector: try params.string("selector"), maxElements: maxElements, firstElementID: firstElementID,
+            role: try params.string("role"), name: try params.string("name"))
         let value = try await runScript(surface, script)
-        return [
+        if find, try params.bool("strict") == true {
+            let count = value["elements"]?.arrayValue?.count ?? 0
+            guard count == 1, value["truncated"] == false else {
+                throw CLIControlErrorBody(count == 0 ? .notFound : .invalidParams, "Expected exactly one matching element.")
+            }
+        }
+        let snapshot: CLIControlJSONValue = [
             "id": .string(tab.tabID.rawValue.uuidString), "url": value["url"] ?? "", "title": value["title"] ?? "",
             "generation": value["generation"] ?? .null, "text": value["text"] ?? "",
             "elements": value["elements"] ?? [], "truncated": value["truncated"] ?? false,
         ]
+        guard try params.bool("diff") == true else { return snapshot }
+        let key = CLIControlDiffCache.Key(tab: tab.occurrenceID.rawValue, session: try sessionName(params),
+            selector: try params.string("selector"), interactive: try params.bool("interactive") ?? false, maximum: maxElements)
+        return diffs.compare(snapshot, key: key)
     }
 
     private func screenshotTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
@@ -574,7 +624,8 @@ final class CLIControlRouter {
         guard ref != nil || selector != nil else { throw CLIControlErrorBody(.invalidParams, "Give a ref or a selector.") }
         let value: String = try params.required("value")
         let prepared = try await runScript(surface, CLIControlPageScripts.prepareFillScript(
-            ref: ref, selector: selector, value: value, useNativeSetter: false), ref: ref)
+            ref: ref, selector: selector, value: value, useNativeSetter: false, strict: try params.bool("strict") ?? false,
+                    expectedGeneration: try params.string("generation")), ref: ref)
         var filled = prepared["filled"]?.boolValue == true
         if prepared["needsInsert"]?.boolValue == true {
             if !value.isEmpty {
@@ -583,12 +634,14 @@ final class CLIControlRouter {
                 catch is CancellationError { throw CancellationError() }
                 catch {} // Refused insertion: the value is set directly below.
             }
-            let current = try await runScript(surface, CLIControlPageScripts.readValueScript(ref: ref, selector: selector), ref: ref)
+            let current = try await runScript(surface, CLIControlPageScripts.readValueScript(ref: ref, selector: selector,
+                strict: try params.bool("strict") ?? false, expectedGeneration: try params.string("generation")), ref: ref)
             filled = current["value"]?.stringValue == value
             if !filled {
                 // Trusted insertion was refused or rewritten; set the value directly.
                 let direct = try await runScript(surface, CLIControlPageScripts.prepareFillScript(
-                    ref: ref, selector: selector, value: value, useNativeSetter: true), ref: ref)
+                    ref: ref, selector: selector, value: value, useNativeSetter: true, strict: try params.bool("strict") ?? false,
+                    expectedGeneration: try params.string("generation")), ref: ref)
                 filled = direct["filled"]?.boolValue == true
             }
         }
@@ -636,12 +689,19 @@ final class CLIControlRouter {
         let selector = try params.string("selector")
         guard ref != nil || selector != nil else { return }
         _ = try await runScript(surface, CLIControlPageScripts.resolveElementScript(
-            ref: ref, selector: selector, expectedGeneration: try params.string("generation")), ref: ref)
+            ref: ref, selector: selector, expectedGeneration: try params.string("generation"), requireFocus: true,
+            strict: try params.bool("strict") ?? false), ref: ref)
     }
 
     private func target(_ surface: ControlSurface, ref: String?, selector: String?, _ params: CLIControlParams) async throws -> (Double, Double) {
-        let value = try await runScript(surface, CLIControlPageScripts.resolveElementScript(
-            ref: ref, selector: selector, expectedGeneration: try params.string("generation")), ref: ref)
+        let script = CLIControlPageScripts.resolveElementScript(ref: ref, selector: selector,
+            expectedGeneration: try params.string("generation"), focus: false, strict: try params.bool("strict") ?? false, click: true)
+        let first = try await runScript(surface, script, ref: ref)
+        try await Task.sleep(for: .milliseconds(40))
+        let value = try await runScript(surface, script, ref: ref)
+        guard first["x"] == value["x"], first["y"] == value["y"] else {
+            throw CLIControlErrorBody(.notFound, "The element is still moving.")
+        }
         guard let x = value["x"]?.doubleValue, let y = value["y"]?.doubleValue else {
             throw CLIControlErrorBody(.internalError, "The element has no position.")
         }
@@ -653,7 +713,7 @@ final class CLIControlRouter {
 
     // MARK: Helpers
 
-    private static func pageSummary(_ tab: CLIControlTabEntry, _ surface: ControlSurface) -> CLIControlJSONValue {
+    static func pageSummary(_ tab: CLIControlTabEntry, _ surface: ControlSurface) -> CLIControlJSONValue {
         let state = surface.navigationState
         let id = CLIControlJSONValue.string(tab.tabID.rawValue.uuidString)
         guard surface.cliAccess != .restricted else {
@@ -664,7 +724,7 @@ final class CLIControlRouter {
     }
 
     /// Runs a page script and maps its `{ error, message }` replies to protocol errors.
-    private func runScript(_ surface: ControlSurface, _ script: String, ref: String? = nil) async throws -> CLIControlJSONValue {
+    func runScript(_ surface: ControlSurface, _ script: String, ref: String? = nil) async throws -> CLIControlJSONValue {
         let result = try await surface.cliEvaluateJavaScript(script, awaitPromise: false)
         if let exception = result.exceptionMessage { throw CLIControlErrorBody(.pageException, exception) }
         let value = Self.decodeJSON(result.valueJSON)
@@ -677,6 +737,7 @@ final class CLIControlRouter {
     /// Messages the page scripts may relay as they are.
     private static let scriptMessages: Set<String> = [
         "Refs look like @e3, or @f1e2 inside a frame.", "Give a ref or a selector.", "No element matches the selector.",
+        "The element did not keep focus.", "More than one element matches.", "The element is hidden, disabled or covered.",
         "The element is disabled or read-only.", "No option matches the value.",
         "The element is not a form control or editable region.", "Invalid CSS selector",
     ]
@@ -698,7 +759,7 @@ final class CLIControlRouter {
         (try? JSONDecoder().decode(CLIControlJSONValue.self, from: Data(text.utf8))) ?? .null
     }
 
-    private func timeout(_ params: CLIControlParams) throws -> Int {
+    func timeout(_ params: CLIControlParams) throws -> Int {
         let value = try params.int("timeoutMs") ?? Int64(Self.defaultTimeoutMs)
         guard (1...Int64(Self.maximumTimeoutMs)).contains(value) else {
             throw CLIControlErrorBody(.invalidParams, "timeoutMs must be between 1 and \(Self.maximumTimeoutMs)")
@@ -813,9 +874,14 @@ final class CLIControlRouter {
 
     // MARK: Targets
 
-    private func resolveTab(_ params: CLIControlParams) async throws -> (CLIControlTabEntry, CLIControlInventory) {
+    func resolveTab(_ params: CLIControlParams) async throws -> (CLIControlTabEntry, CLIControlInventory) {
         let inventory = try await makeInventory()
-        let tab = try inventory.tab(try params.string("tab") ?? params.string("id"))
+        let reference = try params.string("tab") ?? params.string("id")
+        if let limit {
+            guard let tab = try? inventory.tab(reference), limit.admits(tab) else { throw CLIControlLimit.denied }
+            return (tab, inventory)
+        }
+        let tab = try inventory.tab(reference)
         return (tab, inventory)
     }
 
@@ -823,7 +889,7 @@ final class CLIControlRouter {
     /// loaded, or suspended to save memory) gets one in the background, in its Space's profile; the
     /// window's visible Space and selected tab do not change. `created` tells that it was just made.
     /// Ends with the checks of `check`, so a caller may act at once.
-    private func liveSurface(_ params: CLIControlParams, enforceClaim: Bool = false) async throws
+    func liveSurface(_ params: CLIControlParams, enforceClaim: Bool = false) async throws
         -> (tab: CLIControlTabEntry, surface: ControlSurface, created: Bool) {
         let (tab, _) = try await resolveTab(params)
         if enforceClaim { try checkClaim(tab, params) }
@@ -841,7 +907,7 @@ final class CLIControlRouter {
     }
 
     /// The tab's surface once its page is ready to be read or acted on.
-    private func resolveTabSurface(_ params: CLIControlParams, enforceClaim: Bool = false) async throws -> (CLIControlTabEntry, ControlSurface) {
+    func resolveTabSurface(_ params: CLIControlParams, enforceClaim: Bool = false) async throws -> (CLIControlTabEntry, ControlSurface) {
         let timeoutMs = try timeout(params)
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(timeoutMs))
         let (tab, surface, created) = try await liveSurface(params, enforceClaim: enforceClaim)
@@ -864,6 +930,7 @@ final class CLIControlRouter {
         let document = await environment.store.sessionDocument()
         // The last suspension before the caller acts.
         try Task.checkCancellation()
+        if limit?.expired == true { throw CLIControlLimit.denied }
         sessions.prune(existingTabIDs: Set(document.tabs.map(\.id.rawValue)))
         let front = app.windows.selectedWindowID
         let frontIsPrivate = front.map { app.privateWindows[$0] != nil || app.windows.windows[$0]?.isPrivateWindow == true } ?? false

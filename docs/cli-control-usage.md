@@ -69,7 +69,7 @@ circa sessions close                      # close all of release-bot's tabs, not
 | --- | --- |
 | `--socket <path>` | Connect to this socket instead of discovering it. |
 | `--data-dir <path>` | Use this Circa data root to find `CircaControl.json` (for test or synthetic builds). |
-| `--json` | Print sanitized JSON on success. Errors remain text on stderr. |
+| `--json` | Print sanitized JSON on success. Errors are JSON on stderr with `error.code` and `error.message`. |
 | `--timeout <seconds>` | Fail if Circa does not answer in time (default 30). |
 | `--tab <id>` | Target tab. Defaults to the active tab of the frontmost window; required while that window is private. |
 | `--space <name or id>` | Target Space for `open` and `tabs`. |
@@ -80,11 +80,33 @@ circa sessions close                      # close all of release-bot's tabs, not
 ### Connection and discovery
 
 ```sh
+circa doctor                        # connection, version, method compatibility and access state
+circa help find                     # command usage and the corresponding RPC method
+circa completion zsh                # source the generated code after compinit (also bash and fish)
 circa status                        # app version, protocol version, socket path
 circa methods                       # every RPC method, with params schema and mutates flag
 circa methods tabs.snapshot         # one method's schema
 circa call tabs.list '{"space":"Work"}'   # call any method with raw JSON params
 ```
+
+### Limit access or use a separate profile
+
+```sh
+circa isolate "Build QA"            # creates and selects a persistent Space with a new profile
+tab=$(circa open --space "Build QA" https://example.org)
+circa access limit --tab "$tab" --origin https://example.org --read-only --ttl 900
+circa access
+circa read --tab "$tab"
+```
+
+`isolate` creates an empty profile for separate cookies and site storage. Choose an unused name and remove the Space and profile in Settings when finished. Creating a profile leaves other tabs accessible until you set a limit.
+
+Use `access limit` before starting another tool. It narrows control for **every** connected client. The timer takes 1–86400 seconds. Combine a tab, a Space and an exact HTTP(S) origin to require all three. Stop any running watch first. `access` reports the remaining time and the resolved occurrence and Space IDs. The browser refuses any attempt to extend or replace a limit over the socket.
+
+- `--read-only` refuses page actions and browser changes. Reading a suspended tab may load it. A limited client cannot run `eval`, manage claims, traverse history or change Spaces through `spaces activate`.
+- `--origin` implies read-only access. It checks the main document and pending destinations and also disables images, PDF and downloads. It does not filter third-party resources the page embeds.
+- With a limit, use `tabs` without window or Space filters to see matching tabs. The window and Space inventories and session lists are unavailable. A write-enabled Space limit allows opening tabs inside that Space.
+- **Expiry and restart block further tab access.** Turn **Allow control from the command line** off and back on to restore normal access. The indicator’s **Stop** button cuts active connections. Limits constrain this API only. Local software running as your macOS user can have other access to your files and applications.
 
 ### Inventory
 
@@ -168,6 +190,35 @@ circa eval --tab "$tab" --stdin < inspect.js
 ```
 
 After a document replacement, an old ref returns an error asking for a new snapshot. Frame refs turn stale when their frame is removed or loads another page.
+
+### Find and inspect elements
+
+```sh
+circa find role button --name "Publish" --strict --tab "$tab"
+circa get text @e4 --tab "$tab"      # substitute the returned ref
+circa is enabled @e4 --tab "$tab"
+circa click 'button.submit' --strict --tab "$tab"
+```
+
+Role and name matching uses visible elements, common HTML roles and ARIA labels. Matching is exact and case-insensitive. This is a DOM approximation of accessible names. Open shadow roots are included. For same-origin frames use refs from `find` or `snapshot`. Closed roots and cross-origin frames are opaque.
+
+`get` accepts `text`, `name`, `role` or `value`. Field values use snapshot masking and the same 200-character limit. `is` accepts `visible`, `enabled`, `checked` or `editable`. Both commands require one element. A successful predicate prints `true` or `false` and exits 0 in either case. For `find`, `click`, `fill`, `type` and `press`, add `--strict` to reject ambiguous matches. Targeted clicks check the center twice before dispatch. Coordinate clicks use the exact point supplied.
+
+### Follow changes and export
+
+```sh
+circa snapshot --diff -i --session qa --tab "$tab" --json
+circa watch --tab "$tab" --network --downloads --timeout 30 --json
+circa network --tab "$tab" --json
+circa downloads --tab "$tab" --json
+circa pdf --tab "$tab" -o report.pdf
+```
+
+The first diff is a full outline. Repeat with the same session, tab and options. A `delta` replaces `removed` lines at zero-based `start` with `inserted` lines from `text`. An `unchanged` result reuses the outline. Check `baseRevision` against your previous `revision`. Use a new session name for an independent baseline. Navigation, eviction or large outlines can produce another full result.
+
+`watch` emits one JSON object per line with `--json`. It samples a single tab about four times a second and reports initial state, changes and a final `closed` or `done`. Brief intermediate states can be missed. The watch ends just before the client timeout, up to 120 seconds. `network` reports up to 64 recent browser Resource Timing entries in milliseconds and bytes. Browser buffering and cross-origin rules may omit entries or sizes. `downloads` reports progress for downloads attributed to this tab. Neither includes request URLs, headers, bodies or file paths. The watched tab’s own URL and title can appear in the event.
+
+PDF exports include unmasked page content and use the print layout. Use a new file path. Existing files are preserved. The response limit permits PDFs just under 24 MiB.
 
 ## 6. Exit codes
 

@@ -3841,6 +3841,33 @@ extern "C" int32_t ACRDuplicateTab(uint64_t token) {
   return ACRExecuteChromeCommand(token, "IDC_DUPLICATE_TAB");
 }
 
+namespace {
+class PDFReply final : public CefPdfPrintCallback {
+ public:
+  PDFReply(ACRPDFCallback callback, void* context) : callback_(callback), context_(context) {}
+  void OnPdfPrintFinished(const CefString&, bool ok) override { Finish(ok); }
+  void Finish(bool ok) {
+    auto callback = std::exchange(callback_, nullptr);
+    if (callback) callback(context_, ok);
+  }
+ private:
+  ACRPDFCallback callback_;
+  void* context_;
+  IMPLEMENT_REFCOUNTING(PDFReply);
+};
+}  // namespace
+
+extern "C" int32_t ACRPrintPDF(uint64_t token, const char* path, ACRPDFCallback callback, void* context) {
+  ACR_HOST(token);
+  if (!callback || !path || !host->browser || host->closing_by_shell) return 0;
+  CefRefPtr<PDFReply> reply = new PDFReply(callback, context);
+  if (!CefPostDelayedTask(TID_UI, new FunctionTask([reply] { reply->Finish(false); }), 20000)) return 0;
+  CefPdfPrintSettings settings;
+  settings.print_background = true;
+  host->browser->GetHost()->PrintToPDF(path, settings, reply);
+  return 1;
+}
+
 extern "C" int32_t ACRPrint(uint64_t token) {
   ACR_HOST(token);
   ActivateHosted(host);
