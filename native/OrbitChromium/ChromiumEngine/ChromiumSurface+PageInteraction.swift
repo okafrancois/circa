@@ -119,6 +119,7 @@ extension ChromiumSurface {
             return
         }
         pendingDialogRequests.insert(request)
+        interruptCLIForDialog()
         Task { @MainActor [self] in
             let response = await delegate.surface(self, runJavaScriptDialog: dialog)
             // Disposed or reset meanwhile: already answered by the bridge or by dispose().

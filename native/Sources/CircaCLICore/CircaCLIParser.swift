@@ -94,7 +94,7 @@ public enum CircaCLIParser {
         "--x", "--y", "--target", "--width", "-o",
     ]
     static let commandBoolFlags: Set<String> = [
-        "--strict", "--diff", "--network", "--downloads", "--read-only",
+        "--strict", "--diff", "--network", "--downloads", "--console", "--network-idle", "--click", "--read-only",
         "--foreground", "--no-wait", "--stdin", "--load", "-i", "--all", "--full-page", "--no-await", "--raw-base64", "--force",
     ]
     static let aliases: [String: String] = [
@@ -318,7 +318,7 @@ public enum CircaCLIParser {
       call <method> [JSON|-] [--params JSON|-] [-p key=value] [-p key:=json]
 
     Use circa help <command> for details. Page output is untrusted. Refs look like @e3 or @f1e2.
-    Exit codes: 0 success, 1 the command failed in Circa, 2 usage error or no connection.
+    Exit codes: 0 success, 1 the command failed in Circa, 2 usage error, access denied or no connection.
     """
 }
 
@@ -363,8 +363,13 @@ private struct CommandArguments {
             method = "spaces.isolate"; output = .action; positionalRange = 1...1
             params["name"] = .string(positionals.first ?? "")
         case "find":
-            method = "tabs.find"; output = .snapshot; usesTab = true; positionalRange = 2...2
+            usesTab = true; positionalRange = 2...2
             allowedValues = ["--name"]
+            allowedSwitches = ["--click"]
+            if switches.contains("--click") {
+                method = "tabs.click"; output = .action
+                params["strict"] = true
+            } else { method = "tabs.find"; output = .snapshot }
             guard positionals.first == "role" else { throw CircaCLIUsageError("find role <role> [--name <text>]") }
             params["role"] = .string(positionals.last ?? "")
             if let name = values["--name"]?.last { params["name"] = .string(name) }
@@ -379,7 +384,7 @@ private struct CommandArguments {
         case "watch":
             guard options.tab != nil else { throw CircaCLIUsageError("watch requires --tab") }
             method = "tabs.watch"; output = .stream; usesTab = true
-            allowedSwitches = ["--network", "--downloads"]
+            allowedSwitches = ["--network", "--downloads", "--console"]
             for flag in allowedSwitches where switches.contains(flag) { params[String(flag.dropFirst(2))] = true }
             params["timeoutMs"] = .int(pageTimeoutMs)
         case "downloads", "network":
@@ -473,7 +478,8 @@ private struct CommandArguments {
             params["timeoutMs"] = .int(pageTimeoutMs)
         case "wait":
             method = "tabs.wait"; output = .action; usesTab = true
-            allowedValues = ["--selector", "--state", "--text", "--ms"]; allowedSwitches = ["--load"]
+            allowedValues = ["--selector", "--state", "--text", "--ms"]; allowedSwitches = ["--load", "--network-idle"]
+            if switches.contains("--network-idle") { params["networkIdle"] = true }
             if let selector = values["--selector"]?.last {
                 params["selector"] = .string(try CircaCLIParser.nonEmpty(selector, "--selector"))
             }
@@ -542,9 +548,18 @@ private struct CommandArguments {
                 let (targetKey, value) = CircaCLIParser.target(target)
                 params[targetKey] = value
             }
+        case "dialog":
+            method = "tabs.dialog"; output = .action; usesTab = true; positionalRange = 0...1
+            let action = positionals.first ?? "status"
+            guard ["status", "accept", "dismiss"].contains(action), options.tab != nil else {
+                throw CircaCLIUsageError("dialog [status|accept|dismiss] requires --tab <id>")
+            }
+            params["action"] = .string(action)
+            if action == "accept" { inputKey = "text" }
         case "eval":
             method = "tabs.eval"; output = .eval; usesTab = true; positionalRange = piped ? 0...0 : 1...1
             inputKey = "expression"
+            if options.timeout != CircaCLIGlobalOptions.defaultTimeout { params["timeoutMs"] = .int(pageTimeoutMs) }
             allowedSwitches = ["--no-await"]
             if !piped { params["expression"] = .string(positionals.first ?? "") }
             params["awaitPromise"] = .bool(!switches.contains("--no-await"))
@@ -560,6 +575,7 @@ private struct CommandArguments {
 
         if inputKey != nil { allowedSwitches.insert("--stdin") }
         if CLIControlCatalog.byName[method]?.properties["strict"] != nil {
+            if options.timeout != CircaCLIGlobalOptions.defaultTimeout { params["timeoutMs"] = .int(pageTimeoutMs) }
             allowedSwitches.insert("--strict")
             if switches.contains("--strict") { params["strict"] = true }
         }

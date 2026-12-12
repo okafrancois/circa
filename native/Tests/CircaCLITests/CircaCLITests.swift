@@ -29,6 +29,18 @@ struct CircaCLIParserTests {
         }
     }
 
+    @Test("Dialogs require an explicit tab and accept replies only over stdin")
+    func dialogs() throws {
+        #expect(try invocation(["dialog", "--tab", "42"]).params == ["tab": "42", "action": "status"])
+        let answer = try invocation(["dialog", "accept", "--tab", "42", "--session", "run", "--stdin"], stdin: "answer")
+        #expect(answer.method == "tabs.dialog")
+        #expect(answer.params == ["tab": "42", "session": "run", "action": "accept", "text": "answer"])
+        #expect(usageError(["dialog", "accept"]) != nil)
+        #expect(usageError(["dialog", "dismiss", "--tab", "42", "--stdin"]) != nil)
+        #expect(usageError(["dialog", "accept", "unsafe", "--tab", "42"]) != nil)
+        #expect(try invocation(["eval", "1", "--timeout", "3"]).params["timeoutMs"] == 2000)
+    }
+
     @Test("Global flags are accepted before and after the subcommand")
     func globalFlagsAnywhere() throws {
         let before = try invocation(["--json", "--socket", "/tmp/s.sock", "--timeout", "12", "--tab", "42", "reload"])
@@ -272,6 +284,24 @@ struct CircaCLIParserTests {
                      ["click", "--strict", "--x", "1", "--y", "2"], ["access", "limit", "--ttl", "0"]] {
             #expect(usageError(args) != nil)
         }
+    }
+
+    @Test("Role clicks are mutating strict requests, and observation flags have explicit wire fields")
+    func nativeCommands() throws {
+        let find = try invocation(["find", "role", "button", "--name", "Save", "--click", "--session", "build", "--timeout", "4"])
+        #expect(find.method == "tabs.click")
+        #expect(find.params == ["role": "button", "name": "Save", "strict": true, "session": "build", "timeoutMs": 3000])
+        let watch = try invocation(["watch", "--network", "--console", "--downloads", "--timeout", "5", "--tab", "id"])
+        #expect(watch.params == ["tab": "id", "network": true, "console": true, "downloads": true, "timeoutMs": 4000])
+        let wait = try invocation(["wait", "--selector", "#ready", "--state", "visible", "--network-idle"])
+        #expect(wait.params["networkIdle"] == true)
+        let click = try #require(CLIControlCatalog.byName["tabs.click"])
+        #expect(click.mutates && click.raisesIndicator)
+        #expect(throws: CLIControlErrorBody.self) { try click.validate(["name": "Save", "ref": "@e1"]) }
+        #expect(throws: CLIControlErrorBody.self) { try click.validate(["role": "button", "x": 1, "y": 2]) }
+        #expect(throws: CLIControlErrorBody.self) { try click.validate(["role": "button", "selector": "button"]) }
+        #expect(usageError(["find", "role", "button", "--console"]) != nil)
+        #expect(usageError(["watch", "--click", "--tab", "id"]) != nil)
     }
 
     @Test("Invalid arguments are usage errors with exit code 2")

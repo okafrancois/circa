@@ -18,7 +18,7 @@ circa status
 
 A program that connects to the socket itself, without the bundled command, makes Circa ask: **Deny**, **Allow for Session**, **Allow Once**, or **Deny and Turn Off**. Shells and interpreters can only get **Allow Once**. No answer within 60 seconds denies, and a denied program is refused for 30 seconds without asking again.
 
-While a command changes something or looks into a page (opens a tab, clicks, reads, takes a screenshot, …), Circa windows show a **Controlled by <caller>** pill at the top. Listing Spaces, windows and tabs does not show it. The pill's **Stop** button cuts every connection at once, ends the work in progress and turns the setting off. A script that `circa eval` already started in a page may keep running there. Work in background tabs never switches the Space you are looking at.
+While a command changes something or looks into a page (opens a tab, clicks, reads, takes a screenshot, …), Circa windows show a **Controlled by <caller>** pill at the top. Listing Spaces, windows and tabs does not show it. The pill's **Stop** button cuts every connection at once, ends the work in progress and turns the setting off. Chromium bounds synchronous `eval` execution to 15 seconds by default. An explicit `--timeout` sets the page budget (up to 120 seconds, reserving time for the response). Disconnecting or pressing Stop does not undo effects. The execution budget still applies to a running loop. Timers, asynchronous work and promises already started by the script may outlive the command. Work in background tabs never switches the Space you are looking at. A newly opened background tab may use an 800 × 600 CSS viewport, so a site can show its narrow layout. A new tab opened by a background link stays in the background. After adoption it inherits the opener’s current claim. Discover it with `circa tabs --session <name>` and close both tabs with `circa sessions close <name>`.
 
 ## 2. Quick start: work in a signed-in console
 
@@ -133,6 +133,7 @@ circa reload --tab "$tab"
 circa back --tab "$tab"
 circa forward --tab "$tab"
 circa wait --tab "$tab" --load                       # until the page finished loading
+circa wait --tab "$tab" --network-idle               # 500 ms of quiet after subscribing
 circa wait --tab "$tab" --selector "#submit"         # until an element exists
 circa wait --tab "$tab" --selector "#submit" --state visible
 circa wait --tab "$tab" --selector ".spinner" --state hidden
@@ -158,6 +159,8 @@ circa screenshot --tab "$tab" -o shot.png [--full-page]
 circa eval --tab "$tab" "document.title"
 ```
 
+For `screenshot --full-page`, Chromium scales down tall content before capture. The page must fit within 100,000 CSS pixels on each side and 100 million CSS pixels in total. The capture targets at most 16,000 physical pixels per side and 40 million pixels overall. `--width` can reduce that further. The PNG response size limit still applies.
+
 Password, card and one-time-code fields appear as `••••` in `snapshot`. `eval` and `screenshot` mask nothing: a script can read every value in the page, and a picture shows what the page shows.
 
 Elements inside same-origin frames get refs like `@f1e1` and are indented under an `iframe f1` line. Use them like any other ref:
@@ -181,6 +184,17 @@ circa type --tab "$tab" @e7 "more"       # inserts text at the caret
 circa press --tab "$tab" Enter           # also Tab, Escape, ArrowDown, Meta+a, ...
 ```
 
+The Chromium editor supports `Meta+a`, `Meta+z`, `Meta+Shift+z` and Command-arrow movement, including Shift selection. A number or date that the control cannot represent is rejected before the existing value is changed. Use the control’s machine format, such as `2026-12-24`.
+
+If a page opens an alert, confirmation, prompt or leave-page dialog, the triggering action may have already run. On `dialogOpen`, inspect and answer the dialog on the same tab before checking the page again. Do not blindly replay the action. These commands require an explicit tab ID. They cannot answer authentication, permission or file dialogs.
+
+```sh
+circa dialog status --tab "$tab"
+circa dialog dismiss --tab "$tab"
+circa dialog accept --tab "$tab"
+printf '%s' 'example' | circa dialog accept --tab "$tab" --stdin
+```
+
 Use `--stdin` instead of a positional value to pass multiline text or JavaScript without placing the payload in the command arguments. Circa preserves whitespace, including a final newline. Input must be nonempty UTF-8. The whole encoded request must fit in 1 MiB. Only evaluate scripts you trust.
 
 ```sh
@@ -195,20 +209,21 @@ After a document replacement, an old ref returns an error asking for a new snaps
 
 ```sh
 circa find role button --name "Publish" --strict --tab "$tab"
+circa find role button --name "Save" --click --timeout 5 --tab "$tab"
 circa get text @e4 --tab "$tab"      # substitute the returned ref
 circa is enabled @e4 --tab "$tab"
 circa click 'button.submit' --strict --tab "$tab"
 ```
 
-Role and name matching uses visible elements, common HTML roles and ARIA labels. Matching is exact and case-insensitive. This is a DOM approximation of accessible names. Open shadow roots are included. For same-origin frames use refs from `find` or `snapshot`. Closed roots and cross-origin frames are opaque.
+In Chromium, `find` matches visible DOM-backed nodes using the role and name computed by the browser’s accessibility tree. Matching is exact and case-insensitive. Open shadow roots are included. Results use the same refs as snapshots. WebKit development builds use DOM role and label heuristics. The search covers up to 24 frames, four levels deep, and resolves up to 128 candidates. A truncated search cannot authorize a strict action. For same-origin frames use refs from `find` or `snapshot`. Closed roots and cross-origin frames are opaque.
 
-`get` accepts `text`, `name`, `role` or `value`. Field values use snapshot masking and the same 200-character limit. `is` accepts `visible`, `enabled`, `checked` or `editable`. Both commands require one element. A successful predicate prints `true` or `false` and exits 0 in either case. For `find`, `click`, `fill`, `type` and `press`, add `--strict` to reject ambiguous matches. Targeted clicks check the center twice before dispatch. Coordinate clicks use the exact point supplied.
+`get` accepts `text`, `name`, `role` or `value`. Field values use snapshot masking and the same 200-character limit. `is` accepts `visible`, `enabled`, `checked` or `editable`. Both commands require one element. A successful predicate prints `true` or `false` and exits 0 in either case. For `find`, `click`, `fill`, `type` and `press`, add `--strict` to reject ambiguous matches. `find role … --click` requires one match and uses the same permissions and session checks as `click`. It waits for the control to appear. Targeted actions check that the same element stays visible, enabled and still across two samples. Clicks check for obstructions at the center, including parent frames, and repeat the check after moving the pointer. Writes wait for a writable field. Ambiguous strict selectors and stale refs fail immediately. Only preparation is retried. After a page changes an inserted value, inspect it before deciding whether to try again. Coordinate clicks reject points outside the current viewport.
 
 ### Follow changes and export
 
 ```sh
 circa snapshot --diff -i --session qa --tab "$tab" --json
-circa watch --tab "$tab" --network --downloads --timeout 30 --json
+circa watch --tab "$tab" --network --console --downloads --timeout 30 --json
 circa network --tab "$tab" --json
 circa downloads --tab "$tab" --json
 circa pdf --tab "$tab" -o report.pdf
@@ -216,7 +231,17 @@ circa pdf --tab "$tab" -o report.pdf
 
 The first diff is a full outline. Repeat with the same session, tab and options. A `delta` replaces `removed` lines at zero-based `start` with `inserted` lines from `text`. An `unchanged` result reuses the outline. Check `baseRevision` against your previous `revision`. Use a new session name for an independent baseline. Navigation, eviction or large outlines can produce another full result.
 
-`watch` emits one JSON object per line with `--json`. It samples a single tab about four times a second and reports initial state, changes and a final `closed` or `done`. Brief intermediate states can be missed. The watch ends just before the client timeout, up to 120 seconds. `network` reports up to 64 recent browser Resource Timing entries in milliseconds and bytes. Browser buffering and cross-origin rules may omit entries or sizes. `downloads` reports progress for downloads attributed to this tab. Neither includes request URLs, headers, bodies or file paths. The watched tab’s own URL and title can appear in the event.
+`watch` emits one JSON object per line with `--json`. It starts with `initial`, reports state changes, and ends with `closed`, `detached` (the live surface changed) or `done`. The maximum watch duration is 120 seconds. Check `source` for `chromium` or `sampled`. A live Chromium tab is required for network and console events.
+
+- `changed` carries navigation phases such as `committed`, `sameDocument`, `loaded` and `settled`.
+- `--network` emits `network` events with a correlation key, phase (`started`, `response`, `finished` or `failed`), resource type when known, and HTTP status when available. Request addresses, headers and bodies are excluded. The watched page’s own title and address still appear in the tab summary.
+- `--console` emits the severity of console messages. Message text, arguments and sources stay private. Origin-limited clients cannot subscribe to console or download events.
+- `--downloads` reports progress for downloads owned by this tab without file paths. The download coordinator may coalesce rapid byte updates.
+- The stream buffers up to 64 updates per reader. Check `dropped` and `overflow` to detect gaps. Refresh the state if needed.
+
+`wait --network-idle` waits for the page to settle, every observed request to finish or fail, and at least 500 ms of quiet. Requests already underway when observation starts can be missed. Long-lived requests may cause a timeout. Combine with `--selector` and `--state visible` to wait for a specific UI condition.
+
+The standalone `network` command still returns up to 64 recent browser Resource Timing entries in milliseconds and bytes. Browser buffering and cross-origin rules may omit entries or sizes. `downloads` returns the current transfer list for the tab.
 
 PDF exports include unmasked page content and use the print layout. Use a new file path. Existing files are preserved. The response limit permits PDFs just under 24 MiB.
 
@@ -226,7 +251,7 @@ PDF exports include unmasked page content and use the print layout. Use a new fi
 | --- | --- |
 | `0` | Success. |
 | `1` | The command reached Circa and failed (bad ref, timeout, refused URL, tab claimed by another session, RPC error). |
-| `2` | Usage error or no connection (bad flags, Circa not running, control disabled, peer denied). |
+| `2` | Usage error, access denied (including an access limit), control disabled or no connection. |
 
 ## 7. Untrusted page content (read this, agents)
 

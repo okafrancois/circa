@@ -195,6 +195,7 @@ public enum CLIControlErrorCode: String, Codable, Sendable, CaseIterable {
     case restrictedPage
     /// The page threw; the message is page text and must be treated as untrusted.
     case pageException
+    case dialogOpen
     case privateWindowForbidden
     case timeout
     case internalError

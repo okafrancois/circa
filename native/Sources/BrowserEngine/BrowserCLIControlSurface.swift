@@ -64,6 +64,7 @@ public enum BrowserCLIControlPolicy {
 
     /// Judges the main frame as the engine itself describes it. `unreachableURL` is set on the
     /// internal error page an engine shows in place of a page it could not load.
+    @TaskLocal public static var evaluationTimeoutMs: Int?
     @TaskLocal public static var requestAllowsURL: (@Sendable (URL) -> Bool)?
 
     public static func allowsMainFrame(url: String?, unreachableURL: String?) -> Bool {
@@ -86,11 +87,15 @@ public enum BrowserCLIControlError: Error, LocalizedError, Sendable, Equatable {
     /// The document is outside `BrowserCLIControlPolicy`. Carries no page detail on purpose.
     case restrictedPage
     case javascriptException(String)
+    case dialogOpen
+    case executionTimeout
     case screenshotFailed(String)
     case inputFailed(String)
 
     public var errorDescription: String? {
         switch self {
+        case .dialogOpen: "A JavaScript dialog is open. Use dialog status, accept or dismiss with --tab <id>."
+        case .executionTimeout: "JavaScript exceeded the evaluation timeout."
         case .restrictedPage: "This page is restricted: command-line control only acts on http and https pages."
         case .unavailable(let message), .javascriptException(let message),
              .screenshotFailed(let message), .inputFailed(let message):
@@ -105,6 +110,11 @@ public enum BrowserCLIControlError: Error, LocalizedError, Sendable, Equatable {
 /// result obtained from a document that became restricted is discarded.
 @MainActor
 public protocol BrowserCLIControlSurface: BrowserEngineSurface {
+    /// Chromium supplies native document and diagnostic activity. Other engines use state sampling.
+    func cliObserve(id: UUID, network: Bool, console: Bool, receive: @escaping @MainActor (BrowserCLIEvent) -> Void) async throws -> Bool
+    func cliStopObserving(id: UUID)
+    /// Map Chromium accessibility nodes back to document refs. Nil indicates a DOM-only engine.
+    func cliFindAccessible(role: String, name: String?, limit: Int, firstID: Int, register: String) async throws -> BrowserCLIAXResult?
     /// Unfreezes the page and brings back one discarded to save memory. True when a discarded
     /// page started to reload: `documentGeneration` changes once its new document commits.
     func cliWakePage() throws -> Bool
@@ -117,6 +127,7 @@ public protocol BrowserCLIControlSurface: BrowserEngineSurface {
     /// Readable text of the document, at most `maxChars` characters.
     func cliReadPageText(maxChars: Int) async throws -> BrowserCLIPageText
     /// A left click (move, press, release) at viewport coordinates.
+    func cliPositionPointer(x: Double, y: Double) async throws
     func cliDispatchClick(x: Double, y: Double) async throws
     /// Inserts text at the focused element, as an input method commit would.
     func cliInsertText(_ text: String) async throws
@@ -127,6 +138,10 @@ public protocol BrowserCLIControlSurface: BrowserEngineSurface {
 
 public extension BrowserCLIControlSurface {
     func cliShowsLoadError() async -> Bool { false }
+    func cliObserve(id: UUID, network: Bool, console: Bool, receive: @escaping @MainActor (BrowserCLIEvent) -> Void) async throws -> Bool { false }
+    func cliPositionPointer(x: Double, y: Double) async throws {}
+    func cliStopObserving(id: UUID) {}
+    func cliFindAccessible(role: String, name: String?, limit: Int, firstID: Int, register: String) async throws -> BrowserCLIAXResult? { nil }
 
     /// Judged on the committed document and on every pending destination the surface reports.
     var cliAccess: BrowserCLIControlPolicy.Access {
@@ -163,6 +178,21 @@ public struct BrowserCLIKeyDescriptor: Sendable, Equatable {
     public var ctrl: Bool { modifiers & 2 != 0 }
     public var meta: Bool { modifiers & 4 != 0 }
     public var shift: Bool { modifiers & 8 != 0 }
+
+    /// Chromium does not translate raw macOS Command chords into editor actions.
+    /// Keep clipboard commands out of the automation surface.
+    public var editingCommand: String? {
+        guard meta, !alt, !ctrl else { return nil }
+        switch key.lowercased() {
+        case "a" where !shift: return "selectAll"
+        case "z": return shift ? "redo" : "undo"
+        case "arrowleft": return shift ? "moveToBeginningOfLineAndModifySelection" : "moveToBeginningOfLine"
+        case "arrowright": return shift ? "moveToEndOfLineAndModifySelection" : "moveToEndOfLine"
+        case "arrowup": return shift ? "moveToBeginningOfDocumentAndModifySelection" : "moveToBeginningOfDocument"
+        case "arrowdown": return shift ? "moveToEndOfDocumentAndModifySelection" : "moveToEndOfDocument"
+        default: return nil
+        }
+    }
 
     /// Nil for an empty key, a key name it does not know, or an unknown modifier.
     public init?(_ event: BrowserCLIKeyEvent) {

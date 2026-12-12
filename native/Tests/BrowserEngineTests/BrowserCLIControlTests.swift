@@ -35,6 +35,20 @@ struct BrowserCLIControlTests {
         #expect(!BrowserCLIControlPolicy.allowsMainFrame(url: nil, unreachableURL: nil))
     }
 
+    @Test("Raw Command shortcuts carry only supported editing actions")
+    func commandEditing() {
+        func action(_ key: String, _ modifiers: [String] = ["meta"]) -> String? {
+            BrowserCLIKeyDescriptor(.init(key: key, modifiers: modifiers))?.editingCommand
+        }
+        #expect(action("a") == "selectAll")
+        #expect(action("z") == "undo")
+        #expect(action("Z", ["shift", "meta"]) == "redo")
+        #expect(action("ArrowLeft") == "moveToBeginningOfLine")
+        #expect(action("ArrowRight", ["shift", "meta"]) == "moveToEndOfLineAndModifySelection")
+        #expect(action("a", ["ctrl"]) == nil)
+        #expect(action("v") == nil)
+    }
+
     @Test("Named keys map to DOM names and both virtual key codes")
     func namedKeys() throws {
         let enter = try #require(BrowserCLIKeyDescriptor(BrowserCLIKeyEvent(key: "Return")))

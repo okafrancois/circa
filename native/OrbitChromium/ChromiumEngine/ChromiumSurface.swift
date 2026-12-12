@@ -261,8 +261,10 @@ public final class ChromiumSurface: BrowserEngineSurface {
     private var capture: (video: Bool, audio: Bool) = (false, false)
     private var find: (token: UUID, generation: UInt64, update: @MainActor (BrowserFindUpdate) -> Void)?
     private struct DevToolsRequest {
+        let fromCLI = BrowserCLIControlPolicy.requestAllowsURL != nil
         var continuation: CheckedContinuation<(Bool, Data), Never>?
     }
+    let cliObservers = BrowserCLIObservers()
     private var devTools: [Int32: DevToolsRequest] = [:]
     private var snapshotRequestID: Int32?
     var snapshotCaptureInFlight = false
@@ -701,11 +703,16 @@ public final class ChromiumSurface: BrowserEngineSurface {
                   let size = object["cssContentSize"] as? [String: Any],
                   let width = size["width"] as? Double, let height = size["height"] as? Double,
                   width.isFinite, height.isFinite, width > 0, height > 0,
-                  width <= 32768, height <= 32768, width * height <= 100_000_000 else {
+                  width <= 100_000, height <= 100_000, width * height <= 100_000_000 else {
                 throw BrowserEngineError.snapshotUnavailable
             }
             parameters["captureBeyondViewport"] = true
-            parameters["clip"] = ["x": 0, "y": 0, "width": width, "height": height, "scale": 1]
+            // Bound the compositor allocation before capture, not just the decoded
+            // thumbnail. A Retina page may exceed the texture limit at 8192 CSS px.
+            let pixelRatio = max(1, scale)
+            let outputScale = min(pixelRatio, 16_000 / max(width, height),
+                                  sqrt(40_000_000 / (width * height)), (request.width ?? width * pixelRatio) / width)
+            parameters["clip"] = ["x": 0, "y": 0, "width": width, "height": height, "scale": outputScale / pixelRatio]
         }
         try Task.checkCancellation()
         let json = try JSONSerialization.data(withJSONObject: parameters)
@@ -834,6 +841,12 @@ public final class ChromiumSurface: BrowserEngineSurface {
         }
     }
 
+    /// A modal dialog can hold a DevTools response until a human answers. Release
+    /// only CLI waiters, retaining the native capture slot until the actual reply.
+    func interruptCLIForDialog() {
+        for (id, request) in devTools where request.fromCLI { cancelDevTools(id) }
+    }
+
     private func cancelDevTools(_ identifier: Int32) {
         let continuation = devTools[identifier]?.continuation
         devTools[identifier]?.continuation = nil
@@ -913,6 +926,7 @@ public final class ChromiumSurface: BrowserEngineSurface {
     }
 
     public func dispose() {
+        cliObservers.send(.retired)
         lifecycleObservation?.cancel()
         lifecycleObservation = nil
         nativePerformance.close()
@@ -1258,6 +1272,13 @@ public final class ChromiumSurface: BrowserEngineSurface {
     }
 
     func receive(_ event: ChromiumEvent) {
+        if event.kind == ACR_EVENT_MEDIA_ACTIVITY, let detail = event.detail, detail.hasPrefix("cli.") {
+            cliReceiveDiagnostic(event, detail: String(detail.dropFirst(4)))
+            return
+        }
+        defer {
+            if !cliObservers.isEmpty { cliReceiveNavigation(event) }
+        }
         if event.kind == ACR_EVENT_DOCUMENT {
             downloadSourceCommitted = true
             finishDownloadSourcePreparation(true)

@@ -445,10 +445,11 @@ inline bool AcceptsContextMenuCommand(int32_t command_id, const std::set<int32_t
 // Picture, secure input, link reopen). The Input.* methods serve the user-enabled CLI control
 // (click, type and key presses in a page the user asked the CLI to drive):
 inline constexpr std::string_view kDevToolsProductMethods[] = {
+    "Accessibility.getFullAXTree",
     "DOM.getBoxModel", "DOM.getNodeForLocation", "DOM.resolveNode",
     "DOMStorage.getDOMStorageItems",
     "Input.dispatchKeyEvent", "Input.dispatchMouseEvent", "Input.insertText",
-    "Network.deleteCookies", "Network.getAllCookies",
+    "Network.deleteCookies", "Network.getAllCookies", "Network.enable", "Network.disable",
     "Page.addScriptToEvaluateOnNewDocument", "Page.captureScreenshot", "Page.captureSnapshot",
     "Page.createIsolatedWorld", "Page.enable", "Page.getFrameTree", "Page.getLayoutMetrics",
     "Page.setLifecycleEventsEnabled",

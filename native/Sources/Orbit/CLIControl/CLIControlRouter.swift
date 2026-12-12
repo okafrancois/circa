@@ -90,6 +90,8 @@ final class CLIControlRouter {
     static func errorBody(_ error: BrowserCLIControlError) -> CLIControlErrorBody {
         switch error {
         case .restrictedPage: CLIControlErrorBody(.restrictedPage, error.errorDescription ?? "Restricted page")
+        case .dialogOpen: CLIControlErrorBody(.dialogOpen, error.errorDescription ?? "Dialog open")
+        case .executionTimeout: CLIControlErrorBody(.timeout, error.errorDescription ?? "Execution timed out")
         case .javascriptException(let message): CLIControlErrorBody(.pageException, message)
         default: CLIControlErrorBody(.internalError, error.errorDescription ?? "Page operation failed")
         }
@@ -118,6 +120,7 @@ final class CLIControlRouter {
         case .tabsFill: return try await fillTab(params)
         case .tabsType: return try await typeTab(params)
         case .tabsPress: return try await pressTab(params)
+        case .tabsDialog: return try await dialogTab(params)
         case .tabsEval: return try await evalTab(params)
         case .tabsScreenshot: return try await screenshotTab(params)
         case .tabsClaim: return try await claimTab(params)
@@ -494,17 +497,29 @@ final class CLIControlRouter {
             }
             try await Task.sleep(for: .milliseconds(ms))
         }
-        if load || selector != nil || text != nil {
+        let idle = try params.bool("networkIdle") == true
+        if load || idle || selector != nil || text != nil {
             let timeoutMs = try timeout(params)
             let deadline = ContinuousClock.now.advanced(by: .milliseconds(timeoutMs))
             try await awaitDocument(surface, storedURL: tab.url, created: created, deadline: deadline, timeoutMs: timeoutMs)
+            let observation = UUID()
+            let activity = CLIControlNetworkIdle()
+            defer { if idle { surface.cliStopObserving(id: observation) } }
+            if idle {
+                let attached = try await surface.cliObserve(id: observation, network: true, console: false) {
+                    activity.receive($0)
+                }
+                guard attached else { throw CLIControlErrorBody(.invalidParams, "Network idle requires a live Chromium tab.") }
+            }
             let script = CLIControlPageScripts.waitCheckScript(selector: selector, text: text, state: state)
             while true {
                 try Self.check(surface)
                 let settled = !surface.navigationState.isLoading && !Self.showsPlaceholder(surface)
-                if !load || settled, let check = try await scriptIfReady(surface, script) {
+                if activity.incomplete { throw CLIControlErrorBody(.internalError, "Incomplete network observation.") }
+                if (!load && !idle || settled), (!idle || activity.quiet()),
+                   let check = try await scriptIfReady(surface, script) {
                     let ready = !load || check["ready"]?.boolValue == true
-                    if ready, selector == nil || check["selector"]?.boolValue == true, text == nil || check["text"]?.boolValue == true {
+                    if ready, !idle || activity.quiet(), selector == nil || check["selector"]?.boolValue == true, text == nil || check["text"]?.boolValue == true {
                         break
                     }
                 }
@@ -548,10 +563,32 @@ final class CLIControlRouter {
 
     private func snapshotTab(_ params: CLIControlParams, find: Bool = false) async throws -> CLIControlJSONValue {
         let (tab, surface) = try await resolveTabSurface(params)
+        return try await outline(params, tab: tab, surface: surface, find: find)
+    }
+
+    private func outline(_ params: CLIControlParams, tab: CLIControlTabEntry, surface: ControlSurface,
+                         find: Bool) async throws -> CLIControlJSONValue {
         let maxElements = Int(try params.int("maxElements") ?? 500)
         guard (1...5_000).contains(maxElements) else { throw CLIControlErrorBody(.invalidParams, "maxElements must be between 1 and 5000") }
         let firstElementID = nextElementID
         nextElementID += maxElements
+        if find, let native = try await surface.cliFindAccessible(role: params.required("role"), name: params.string("name"),
+            limit: maxElements, firstID: firstElementID, register: CLIControlPageScripts.registerAccessibleNode) {
+            if try params.bool("strict") == true, native.matches.count != 1 || native.truncated {
+                throw CLIControlErrorBody(native.matches.isEmpty && !native.truncated ? .notFound : .invalidParams,
+                                          "Expected exactly one matching element.")
+            }
+            let elements = native.matches.map { match -> CLIControlJSONValue in
+                var item: [String: CLIControlJSONValue] = ["role": .string(match.role), "name": .string(match.name), "ref": .string(match.ref)]
+                if let frame = match.frame { item["frame"] = .string(frame) }
+                return .object(item)
+            }
+            let text = native.matches.map { "[\($0.ref)] \($0.role) " + CLIControlPageScripts.literal($0.name) }.joined(separator: "\n")
+            return ["id": .string(tab.tabID.rawValue.uuidString), "source": "accessibility",
+                    "title": .string(surface.navigationState.title ?? ""), "url": .string(surface.currentURL?.absoluteString ?? ""),
+                    "generation": native.generation.map { .string($0) } ?? .null,
+                    "elements": .array(elements), "text": .string(text), "truncated": .bool(native.truncated)]
+        }
         let script = CLIControlPageScripts.snapshotScript(interactive: try params.bool("interactive") ?? false,
             selector: try params.string("selector"), maxElements: maxElements, firstElementID: firstElementID,
             role: try params.string("role"), name: try params.string("name"))
@@ -586,10 +623,48 @@ final class CLIControlRouter {
         ]
     }
 
+    /// Never ask a blocked renderer for the state of its own dialog. Only the four
+    /// JavaScript kinds are controllable. Native permissions, credentials and file
+    /// confirmations must remain under the user's control.
+    static func javaScriptDialog(_ key: ObjectIdentifier) -> BrowserPageDialogSpec? {
+        guard let spec = BrowserPageDialogCenter.shared.presentedDialog(for: key),
+              [.alert, .confirm, .prompt, .beforeUnload].contains(spec.kind) else { return nil }
+        return spec
+    }
+
+    private func dialogTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
+        let (tab, _) = try await resolveTab(params)
+        try checkClaim(tab, params)
+        guard !Self.isRestricted(tab) else { throw BrowserCLIControlError.restrictedPage }
+        let action = try params.required("action")
+        let text = try params.string("text")
+        let id = CLIControlJSONValue.string(tab.tabID.rawValue.uuidString)
+        guard let surface = tab.window.session.surface(for: tab.occurrenceID),
+              let spec = Self.javaScriptDialog(ObjectIdentifier(surface)) else {
+            if action == "status", text == nil { return ["id": id, "open": false] }
+            throw CLIControlErrorBody(.notFound, "No JavaScript dialog is open.")
+        }
+        try surface.cliRequireControllableDocument()
+        let kind = CLIControlJSONValue.string(spec.kind.rawValue)
+        if text != nil && (spec.kind != .prompt || action != "accept") {
+            throw CLIControlErrorBody(.invalidParams, "Only a prompt accepts text.")
+        }
+        if action == "status" {
+            return ["id": id, "open": true, "kind": kind, "message": .string(String((spec.message ?? "").prefix(4096)))]
+        }
+        let accept = action == "accept"
+        guard BrowserPageDialogCenter.shared.respond(for: ObjectIdentifier(surface), accept: accept, fieldValues: text.map { [$0] }) else {
+            throw CLIControlErrorBody(.notFound, "The dialog closed.")
+        }
+        return ["id": id, "open": false, "kind": kind, "accepted": .bool(accept)]
+    }
+
     private func evalTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
         let expression: String = try params.required("expression")
-        let result = try await surface.cliEvaluateJavaScript(expression, awaitPromise: try params.bool("awaitPromise") ?? true)
+        let result = try await BrowserCLIControlPolicy.$evaluationTimeoutMs.withValue(try timeout(params)) {
+            try await surface.cliEvaluateJavaScript(expression, awaitPromise: try params.bool("awaitPromise") ?? true)
+        }
         if let exception = result.exceptionMessage {
             throw CLIControlErrorBody(.pageException, exception)
         }
@@ -603,13 +678,23 @@ final class CLIControlRouter {
     private func clickTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
         let x: Double, y: Double
-        if let ref = try params.string("ref") { (x, y) = try await target(surface, ref: ref, selector: nil, params) }
-        else if let selector = try params.string("selector") { (x, y) = try await target(surface, ref: nil, selector: selector, params) }
-        else if let px = try params.double("x"), let py = try params.double("y") { (x, y) = (px, py) }
-        else { throw CLIControlErrorBody(.invalidParams, "Give a ref, a selector, or x and y.") }
+        if let px = try params.double("x"), let py = try params.double("y") {
+            let viewport = try await runScript(surface, "({width: innerWidth, height: innerHeight})")
+            guard px >= 0, py >= 0, px < (viewport["width"]?.doubleValue ?? 0), py < (viewport["height"]?.doubleValue ?? 0) else {
+                throw CLIControlErrorBody(.invalidParams, "Click coordinates must be inside the viewport.")
+            }
+            (x, y) = (px, py)
+            try await surface.cliPositionPointer(x: x, y: y)
+            try checkClaim(tab, params)
+        }
+        else {
+            let ready = try await readyTarget(tab, surface, params, action: .tabsClick)
+            (x, y) = (ready.x, ready.y)
+        }
         try await surface.cliDispatchClick(x: x, y: y)
         // Let a click-triggered navigation start before reporting the page.
         try await Task.sleep(for: .milliseconds(150))
+        try Self.check(surface)
         var result = Self.pageSummary(tab, surface).objectValue ?? [:]
         result["clicked"] = true
         result["x"] = .number(x)
@@ -619,30 +704,20 @@ final class CLIControlRouter {
 
     private func fillTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
-        let ref = try params.string("ref")
-        let selector = try params.string("selector")
-        guard ref != nil || selector != nil else { throw CLIControlErrorBody(.invalidParams, "Give a ref or a selector.") }
+        let target = try await readyTarget(tab, surface, params, action: .tabsFill)
+        let ref = target.ref
         let value: String = try params.required("value")
         let prepared = try await runScript(surface, CLIControlPageScripts.prepareFillScript(
-            ref: ref, selector: selector, value: value, useNativeSetter: false, strict: try params.bool("strict") ?? false,
-                    expectedGeneration: try params.string("generation")), ref: ref)
+            ref: ref, selector: nil, value: value, useNativeSetter: false, expectedGeneration: target.generation), ref: ref)
         var filled = prepared["filled"]?.boolValue == true
         if prepared["needsInsert"]?.boolValue == true {
-            if !value.isEmpty {
-                do { try await surface.cliInsertText(value) }
-                catch let error as BrowserCLIControlError where error == .restrictedPage { throw error }
-                catch is CancellationError { throw CancellationError() }
-                catch {} // Refused insertion: the value is set directly below.
-            }
-            let current = try await runScript(surface, CLIControlPageScripts.readValueScript(ref: ref, selector: selector,
-                strict: try params.bool("strict") ?? false, expectedGeneration: try params.string("generation")), ref: ref)
+            try checkClaim(tab, params)
+            if !value.isEmpty { try await surface.cliInsertText(value) }
+            let current = try await runScript(surface, CLIControlPageScripts.readValueScript(ref: ref, selector: nil,
+                expectedGeneration: target.generation), ref: ref)
             filled = current["value"]?.stringValue == value
-            if !filled {
-                // Trusted insertion was refused or rewritten; set the value directly.
-                let direct = try await runScript(surface, CLIControlPageScripts.prepareFillScript(
-                    ref: ref, selector: selector, value: value, useNativeSetter: true, strict: try params.bool("strict") ?? false,
-                    expectedGeneration: try params.string("generation")), ref: ref)
-                filled = direct["filled"]?.boolValue == true
+            guard filled else {
+                throw CLIControlErrorBody(.invalidRequest, "The page changed the inserted value. The action was not repeated.")
             }
         }
         var result = Self.pageSummary(tab, surface).objectValue ?? [:]
@@ -653,7 +728,7 @@ final class CLIControlRouter {
     private func typeTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
         let text: String = try params.required("text")
-        try await focusIfRequested(surface, params)
+        try await focusIfRequested(tab, surface, params, action: .tabsType)
         try await surface.cliInsertText(text)
         var result = Self.pageSummary(tab, surface).objectValue ?? [:]
         result["typedLength"] = .int(Int64(text.count))
@@ -663,7 +738,7 @@ final class CLIControlRouter {
     private func pressTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
         let event = try Self.keyEvent(key: try params.required("key"), modifiers: try params.stringArray("modifiers") ?? [])
-        try await focusIfRequested(surface, params)
+        try await focusIfRequested(tab, surface, params, action: .tabsPress)
         try await surface.cliDispatchKeyPress(event)
         try await Task.sleep(for: .milliseconds(50))
         var result = Self.pageSummary(tab, surface).objectValue ?? [:]
@@ -684,31 +759,81 @@ final class CLIControlRouter {
         return event
     }
 
-    private func focusIfRequested(_ surface: ControlSurface, _ params: CLIControlParams) async throws {
-        let ref = try params.string("ref")
-        let selector = try params.string("selector")
-        guard ref != nil || selector != nil else { return }
+    private func focusIfRequested(_ tab: CLIControlTabEntry, _ surface: ControlSurface, _ params: CLIControlParams,
+                                  action: CLIControlMethod) async throws {
+        guard params.values["ref"] != nil || params.values["selector"] != nil else { return }
+        let target = try await readyTarget(tab, surface, params, action: action)
         _ = try await runScript(surface, CLIControlPageScripts.resolveElementScript(
-            ref: ref, selector: selector, expectedGeneration: try params.string("generation"), requireFocus: true,
-            strict: try params.bool("strict") ?? false), ref: ref)
+            ref: target.ref, selector: nil, expectedGeneration: target.generation, requireFocus: true), ref: target.ref)
+        try checkClaim(tab, params)
     }
 
-    private func target(_ surface: ControlSurface, ref: String?, selector: String?, _ params: CLIControlParams) async throws -> (Double, Double) {
-        let script = CLIControlPageScripts.resolveElementScript(ref: ref, selector: selector,
-            expectedGeneration: try params.string("generation"), focus: false, strict: try params.bool("strict") ?? false, click: true)
-        let first = try await runScript(surface, script, ref: ref)
-        try await Task.sleep(for: .milliseconds(40))
-        let value = try await runScript(surface, script, ref: ref)
-        guard first["x"] == value["x"], first["y"] == value["y"] else {
-            throw CLIControlErrorBody(.notFound, "The element is still moving.")
+    private struct Target {
+        let ref: String
+        let generation: String
+        let x: Double
+        let y: Double
+    }
+
+    /// Only probes may repeat. Never retry a click, focus, keystroke or insertion.
+    private func readyTarget(_ tab: CLIControlTabEntry, _ surface: ControlSurface, _ params: CLIControlParams,
+                             action: CLIControlMethod) async throws -> Target {
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(try timeout(params)))
+        let generation = surface.documentGeneration
+        let strict = try params.bool("strict") == true
+        let selector = try params.string("selector")
+        var reference = try params.string("ref")
+        var expected = try params.string("generation")
+        var previous: CLIControlJSONValue?
+        var pointer: Target?
+        while ContinuousClock.now < deadline {
+            try Self.check(surface)
+            guard surface.documentGeneration == generation, tab.window.session.surface(for: tab.occurrenceID) === surface else {
+                throw CLIControlErrorBody(.staleRef, "The document changed before the action.")
+            }
+            try checkClaim(tab, params)
+            guard limit?.admits(tab) ?? true else { throw CLIControlLimit.denied }
+            do {
+                if params.values["role"] != nil {
+                    var values = params.values
+                    values["strict"] = true
+                    values["maxElements"] = 2
+                    let result = try await outline(CLIControlParams(values), tab: tab, surface: surface, find: true)
+                    guard let resolved = result["elements"]?[0]?["ref"]?.stringValue else {
+                        throw CLIControlErrorBody(.notFound, "No element matches.")
+                    }
+                    reference = resolved
+                    expected = result["generation"]?.stringValue
+                }
+                let candidate = nextElementID
+                nextElementID += 1
+                let script = CLIControlPageScripts.resolveElementScript(ref: reference, selector: selector,
+                    expectedGeneration: expected, focus: false, strict: strict, click: action == .tabsClick,
+                    probeID: candidate, writing: action == .tabsFill || action == .tabsType)
+                let value = try await runScript(surface, script, ref: reference)
+                guard let ref = value["ref"]?.stringValue, let key = value["generation"]?.stringValue,
+                      let x = value["x"]?.doubleValue, let y = value["y"]?.doubleValue, x.isFinite, y.isFinite else {
+                    throw CLIControlErrorBody(.internalError, "Invalid target position.")
+                }
+                if let previous, ["ref", "generation", "x", "y", "width", "height"].allSatisfy({ previous[$0] == value[$0] }) {
+                    try Self.check(surface)
+                    try checkClaim(tab, params)
+                    guard generation == surface.documentGeneration, tab.window.session.surface(for: tab.occurrenceID) === surface,
+                          limit?.admits(tab) ?? true else { throw CLIControlErrorBody(.staleRef, "The target changed.") }
+                    if ContinuousClock.now >= deadline { break }
+                    let target = Target(ref: ref, generation: key, x: x, y: y)
+                    if action != .tabsClick || (pointer?.ref == ref && pointer?.x == x && pointer?.y == y) { return target }
+                    // Hover can open an overlay. Hit-test again before the only press.
+                    try await surface.cliPositionPointer(x: x, y: y)
+                    pointer = target
+                }
+                previous = value
+            } catch let error as CLIControlErrorBody where error.knownCode == .notFound {
+                previous = nil
+            }
+            try await Task.sleep(until: min(deadline, .now.advanced(by: .milliseconds(previous == nil ? 100 : 45))), clock: .continuous)
         }
-        guard let x = value["x"]?.doubleValue, let y = value["y"]?.doubleValue else {
-            throw CLIControlErrorBody(.internalError, "The element has no position.")
-        }
-        guard (value["width"]?.doubleValue ?? 0) > 0, (value["height"]?.doubleValue ?? 0) > 0 else {
-            throw CLIControlErrorBody(.notFound, "The element is not visible.")
-        }
-        return (x, y)
+        throw CLIControlErrorBody(.timeout, "The target did not become visible, enabled and stable before the timeout.")
     }
 
     // MARK: Helpers
@@ -738,6 +863,7 @@ final class CLIControlRouter {
     private static let scriptMessages: Set<String> = [
         "Refs look like @e3, or @f1e2 inside a frame.", "Give a ref or a selector.", "No element matches the selector.",
         "The element did not keep focus.", "More than one element matches.", "The element is hidden, disabled or covered.",
+        "Hidden and file inputs cannot be filled.", "The control rejected the value.",
         "The element is disabled or read-only.", "No option matches the value.",
         "The element is not a form control or editable region.", "Invalid CSS selector",
     ]
@@ -855,6 +981,7 @@ final class CLIControlRouter {
         try Task.checkCancellation()
         guard !surface.isDisposed else { throw CLIControlErrorBody(.notFound, "The tab was closed.") }
         guard surface.cliAccess != .restricted else { throw BrowserCLIControlError.restrictedPage }
+        if javaScriptDialog(ObjectIdentifier(surface)) != nil { throw BrowserCLIControlError.dialogOpen }
     }
 
     /// Only web pages may be opened from the command line.

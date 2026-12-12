@@ -538,6 +538,8 @@ struct CLIControlServerTests {
         #expect(throws: CLIControlErrorBody.self) { try CLIControlLimit.parseOrigin("https://example.test/path") }
         let denied = await router.handle(.init(id: .int(2), method: "tabs.eval", params: ["expression": "1", "session": "other"]))
         #expect(denied.error?.knownCode == .unauthorized)
+        let answer = await router.handle(.init(id: .int(5), method: "tabs.dialog", params: ["tab": "1", "action": "accept"]))
+        #expect(answer.error?.knownCode == .unauthorized)
         let extend = await router.handle(.init(id: .int(3), method: "access.limit", params: ["ttl": 1000]))
         #expect(extend.error?.knownCode == .unauthorized)
         let controller = CLIControlController(app: nil, locator: .init(dataRoot: root), appVersion: "1", bundleID: "test.circa")
@@ -548,6 +550,102 @@ struct CLIControlServerTests {
         #expect(expired.error?.knownCode == .unauthorized)
         controller.settingChanged(false)
         #expect(controller.router.limit == nil)
+    }
+
+    @Test("Watch subscribers filter network and console independently and account for overflow")
+    func nativeEvents() async throws {
+        let observers = BrowserCLIObservers()
+        let first = UUID(), second = UUID()
+        var console: [BrowserCLIEvent] = []
+        let queue = CLIControlEventQueue(capacity: 2)
+        observers.add(first, network: true, console: false) { queue.push(.engine($0)) }
+        observers.add(second, network: false, console: true) { console.append($0) }
+        observers.send(.console("warning"))
+        observers.send(.network(.started, 10, "Fetch", 0))
+        observers.send(.network(.response, 10, "Fetch", 204))
+        observers.send(.network(.finished, 10, "Other", 0))
+        #expect(console == [.console("warning")])
+        #expect(queue.takeDropped() == 1)
+        #expect(queue.takeDropped() == 0)
+        observers.remove(first)
+        #expect(observers.console && !observers.network)
+        observers.send(.navigation("loaded"))
+        observers.remove(second)
+        #expect(observers.isEmpty)
+        #expect(console.last == .navigation("loaded"))
+        queue.finish()
+        var events: [BrowserCLIEvent] = []
+        for await update in queue.stream {
+            if case .engine(let event) = update { events.append(event) }
+        }
+        #expect(events == [.network(.response, 10, "Fetch", 204), .network(.finished, 10, "Other", 0)])
+    }
+
+    @Test("Network idle waits for all observed requests and a continuous quiet window")
+    func idleWindow() {
+        let start = ContinuousClock.now
+        let idle = CLIControlNetworkIdle(now: start)
+        #expect(!idle.quiet(at: start.advanced(by: .milliseconds(499))))
+        for id: UInt64 in [1, 2, 2] { idle.receive(.network(.started, id, "Fetch", 0), now: start) }
+        idle.receive(.network(.failed, 1, "Fetch", 0), now: start)
+        #expect(!idle.quiet(at: start.advanced(by: .seconds(2))))
+        let end = start.advanced(by: .seconds(3))
+        idle.receive(.network(.finished, 2, "Other", 0), now: end)
+        idle.receive(.console("info"), now: end.advanced(by: .milliseconds(250)))
+        #expect(!idle.quiet(at: end.advanced(by: .milliseconds(499))))
+        #expect(idle.quiet(at: end.advanced(by: .milliseconds(500))))
+        idle.receive(.gap, now: end)
+        #expect(idle.incomplete && !idle.quiet(at: end.advanced(by: .seconds(2))))
+    }
+
+    @Test("Accessible node registration preserves identity and excludes closed trees")
+    func registerAccessibleNode() async throws {
+        let page = try await ScriptPage.load("""
+          <button>Save</button><div></div><script>
+          window.hiddenButton = document.querySelector("div").attachShadow({mode:"closed"}).appendChild(document.createElement("button"));
+          hiddenButton.textContent = "Hidden";</script>
+          """)
+        let register = CLIControlPageScripts.registerAccessibleNode
+        let first = try await page.run("(\(register)).call(document.querySelector('button'), 431)")
+        #expect(first["ref"] as? String == "@e431")
+        let next = try await page.run("(\(register)).call(document.querySelector('button'), 432)")
+        #expect(next["ref"] as? String == "@e431")
+        let blocked = try await page.run("({ blocked: (\(register)).call(hiddenButton, 433) === null })")
+        #expect(blocked["blocked"] as? Bool == true)
+        _ = try await page.value("document.querySelector('button').outerHTML = '<button>Save</button>'")
+        let replacement = try await page.run("(\(register)).call(document.querySelector('button'), 434)")
+        #expect(replacement["ref"] as? String == "@e434")
+        let stale = CLIControlPageScripts.resolveElementScript(ref: "@e431", selector: nil)
+        #expect(try await page.run(stale)["error"] as? String == "stale_ref")
+    }
+
+    @Test("Constrained fields reject invalid values without changing the original or firing edits")
+    func constrainedFields() async throws {
+        let page = try await ScriptPage.load("""
+        <input id=d type=date value=2026-12-24><input id=n type=number value=23>
+        <label>Country<select><option>France</option><option>Gabon</option></select></label>
+        <script>window.edits=0;document.addEventListener('input',()=>window.edits++)</script>
+        """)
+        for (selector, original) in [("#d", "2026-12-24"), ("#n", "23")] {
+            let fill = CLIControlPageScripts.prepareFillScript(ref: nil, selector: selector, value: "invalid", useNativeSetter: false)
+            #expect(try await page.run(fill)["error"] as? String == "invalid_params")
+            #expect(try await page.value("document.querySelector('\(selector)').value") as? String == original)
+        }
+        #expect(try await page.value("window.edits") as? Int == 0)
+        let script = CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 10, firstElementID: 1)
+        let elements = try #require(try await page.run(script)["elements"] as? [[String: Any]])
+        #expect(elements.last?["name"] as? String == "Country")
+    }
+
+    @Test("Readiness probes wait for writable, visible controls without focusing or changing them")
+    func actionProbe() async throws {
+        let page = try await ScriptPage.load("<input readonly value='keep'>")
+        let probe = CLIControlPageScripts.resolveElementScript(ref: nil, selector: "input", focus: false, probeID: 21, writing: true)
+        #expect(try await page.run(probe)["error"] as? String == "not_found")
+        _ = try await page.value("document.querySelector('input').readOnly=false")
+        #expect(try await page.run(probe)["ref"] as? String == "@e21")
+        #expect(try await page.value("document.querySelector('input').value") as? String == "keep")
+        #expect(try await page.value("document.activeElement.tagName") as? String != "INPUT")
     }
 
     @Test("Selector states distinguish missing, hidden and visible elements using the first match")

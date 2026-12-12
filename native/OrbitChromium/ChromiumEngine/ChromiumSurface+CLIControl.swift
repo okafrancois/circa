@@ -38,9 +38,16 @@ extension ChromiumSurface: BrowserCLIControlSurface {
     }
 
     public func cliEvaluateJavaScript(_ expression: String, awaitPromise: Bool) async throws -> BrowserCLIScriptResult {
+        // V8's execution budget interrupts synchronous loops inside the renderer.
+        // Cancelling the Swift continuation alone leaves that code running.
+        let budget = BrowserCLIControlPolicy.evaluationTimeoutMs ?? 15_000
+        let start = ContinuousClock.now
         let reply = try await cliCall("Runtime.evaluate", [
             "expression": expression, "returnByValue": true, "awaitPromise": awaitPromise, "userGesture": true,
-        ], timeout: .seconds(15)) { BrowserCLIControlError.javascriptException($0) }
+            "timeout": budget,
+        ], timeout: .milliseconds(budget + 200)) {
+            start.duration(to: .now) >= .milliseconds(budget - 10) ? .executionTimeout : .javascriptException($0)
+        }
         return Self.cliScriptResult(reply)
     }
 
@@ -67,10 +74,15 @@ extension ChromiumSurface: BrowserCLIControlSurface {
                                   text: String(text.prefix(limit)))
     }
 
+    public func cliPositionPointer(x: Double, y: Double) async throws {
+        _ = try await cliCall("Input.dispatchMouseEvent", ["type": "mouseMoved", "x": x, "y": y]) {
+            BrowserCLIControlError.inputFailed($0)
+        }
+    }
+
     public func cliDispatchClick(x: Double, y: Double) async throws {
         guard x.isFinite, y.isFinite else { throw BrowserCLIControlError.inputFailed("Click coordinates must be finite") }
-        for (type, extra) in [("mouseMoved", [String: Any]()),
-                              ("mousePressed", ["button": "left", "clickCount": 1] as [String: Any]),
+        for (type, extra) in [("mousePressed", ["button": "left", "clickCount": 1] as [String: Any]),
                               ("mouseReleased", ["button": "left", "clickCount": 1] as [String: Any])] {
             var params: [String: Any] = ["type": type, "x": x, "y": y]
             params.merge(extra) { $1 }
@@ -91,6 +103,7 @@ extension ChromiumSurface: BrowserCLIControlSurface {
             "windowsVirtualKeyCode": key.windowsVirtualKeyCode, "nativeVirtualKeyCode": key.nativeVirtualKeyCode,
             "modifiers": key.modifiers,
         ]
+        if let command = key.editingCommand { down["commands"] = [command] }
         if !key.text.isEmpty {
             down["text"] = key.text
             down["unmodifiedText"] = key.text
@@ -140,6 +153,10 @@ extension ChromiumSurface: BrowserCLIControlSurface {
         do {
             snapshot = try await captureSnapshot(request)
         } catch let error as BrowserEngineError {
+            if fullPage, case .snapshotUnavailable = error {
+                throw BrowserCLIControlError.screenshotFailed(
+                    "Full-page capture failed. Limit: 100,000 CSS pixels per side and 100 million CSS pixels total. Try a viewport capture.")
+            }
             throw BrowserCLIControlError.screenshotFailed("Screenshot failed: \(error)")
         }
         try Task.checkCancellation()
@@ -154,11 +171,12 @@ extension ChromiumSurface: BrowserCLIControlSurface {
         guard webContent == nil else { throw Self.cliForeignContent }
         guard isBrowserCreated else { throw BrowserCLIControlError.unavailable("The page is not ready yet") }
         try cliRequireControllableDocument()
+        guard pendingDialogRequests.isEmpty else { throw BrowserCLIControlError.dialogOpen }
     }
 
     /// The surface's own state is not enough: after a failed load it reports the http address while
     /// the tab shows Chromium's internal error page. The page's main frame tells them apart.
-    private func cliRequireWebDocument() async throws {
+    func cliRequireWebDocument() async throws {
         try cliRequireDocument()
         let (ok, reply) = await devToolsCall("Page.getFrameTree", wakesPage: true)
         try Task.checkCancellation()
@@ -177,7 +195,7 @@ extension ChromiumSurface: BrowserCLIControlSurface {
     }
 
     /// The only way this extension sends a DevTools command that reads or changes the page.
-    private func cliCall(
+    func cliCall(
         _ method: String, _ params: [String: Any], timeout: Duration = .seconds(8),
         failure: (String) -> BrowserCLIControlError
     ) async throws -> [String: Any] {

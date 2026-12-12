@@ -111,42 +111,4 @@ extension CLIControlRouter {
         return ["id": .string(tab.tabID.rawValue.uuidString), "resources": .array(rows),
                 "truncated": .bool(sample["truncated"] == true)]
     }
-
-    func watchTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
-        let deadline = ContinuousClock.now.advanced(by: .milliseconds(try timeout(params)))
-        let withNetwork = try params.bool("network") == true
-        let withDownloads = try params.bool("downloads") == true
-        if limit?.origin != nil && withDownloads { throw CLIControlLimit.denied }
-        let (initial, _) = try await resolveTab(params)
-        let id = CLIControlJSONValue.string(initial.tabID.rawValue.uuidString)
-        var sequence: Int64 = 0
-        var previous: CLIControlJSONValue?
-        repeat {
-            let inventory = try await makeInventory()
-            guard let tab = inventory.tabs.first(where: { $0.occurrenceID == initial.occurrenceID && $0.window.id == initial.window.id }) else {
-                return ["id": id, "event": "closed", "sequence": .int(sequence + 1)]
-            }
-            guard limit?.admits(tab) ?? true else { throw CLIControlLimit.denied }
-            var fields: [String: CLIControlJSONValue] = ["id": id, "live": false]
-            if let surface = tab.window.session.surface(for: tab.occurrenceID) {
-                fields = Self.pageSummary(tab, surface).objectValue ?? fields
-                fields["live"] = true
-                if withNetwork, surface.cliAccess == .allowed, !surface.navigationState.isLoading {
-                    fields["network"] = try await timing(tab, surface)
-                }
-            }
-            if withDownloads { fields["downloads"] = downloads(tab)["downloads"] }
-            try Task.checkCancellation()
-            guard limit?.admits(tab) ?? true else { throw CLIControlLimit.denied }
-            if previous != .object(fields) {
-                sequence += 1
-                previous = .object(fields)
-                fields["sequence"] = .int(sequence)
-                fields["event"] = sequence == 1 ? "initial" : "changed"
-                guard let send = CLIControlStream.emit, await send(.object(fields)) else { throw CancellationError() }
-            }
-            try await Task.sleep(until: min(deadline, .now.advanced(by: .milliseconds(250))), clock: .continuous)
-        } while .now < deadline
-        return ["id": id, "event": "done", "sequence": .int(sequence + 1)]
-    }
 }

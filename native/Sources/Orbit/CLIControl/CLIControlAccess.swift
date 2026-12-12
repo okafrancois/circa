@@ -51,7 +51,7 @@ struct CLIControlLimit: Sendable {
             guard origin == nil else { throw Self.denied }
         case .tabsOpen:
             guard !readOnly, occurrence == nil, origin == nil else { throw Self.denied }
-        case .tabsClick, .tabsFill, .tabsType, .tabsPress, .tabsReload, .tabsNavigate, .tabsActivate, .tabsClose:
+        case .tabsDialog, .tabsClick, .tabsFill, .tabsType, .tabsPress, .tabsReload, .tabsNavigate, .tabsActivate, .tabsClose:
             guard !readOnly, origin == nil else { throw Self.denied }
         default: throw Self.denied
         }

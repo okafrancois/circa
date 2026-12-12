@@ -43,7 +43,17 @@ public struct CircaCLIRunner {
 
     /// The enclosing app's version when the CLI runs from `Contents/MacOS`, else "development".
     public static func bundleVersion() -> String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
+        if let executable = Bundle.main.executableURL ?? CommandLine.arguments.first.map({ URL(fileURLWithPath: $0) }),
+           let version = enclosingVersion(of: executable) { return version }
+        return Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
+    }
+
+    static func enclosingVersion(of executable: URL) -> String? {
+        let directory = executable.resolvingSymlinksInPath().deletingLastPathComponent()
+        let contents = directory.deletingLastPathComponent()
+        guard directory.lastPathComponent == "MacOS", contents.lastPathComponent == "Contents",
+              let bundle = Bundle(url: contents.deletingLastPathComponent()) else { return nil }
+        return bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     }
 
     public func run(_ arguments: [String]) -> Int32 {
@@ -95,11 +105,15 @@ public struct CircaCLIRunner {
         let hello = try client.hello(clientVersion: version)
         // Earlier v1 servers silently ignore unknown parameters. Never report a successful
         // wait or a filtered inventory unless the running browser supports the condition.
-        let condition = invocation.params["strict"] != nil ? "strict" :
-            ["tabs.wait": "state", "tabs.list": "search", "tabs.snapshot": "diff"][invocation.method]
-        if let condition, invocation.params[condition] != nil {
+        var conditions = ["strict", "networkIdle", "console"]
+        if invocation.method == "tabs.click" { conditions.append("role") }
+        if let key = ["tabs.wait": "state", "tabs.list": "search", "tabs.snapshot": "diff"][invocation.method] {
+            conditions.append(key)
+        }
+        let requested = conditions.filter { invocation.params[$0] != nil }
+        if !requested.isEmpty {
             let catalog = try client.call("methods", params: ["name": .string(invocation.method)])
-            guard catalog["methods"]?[0]?["params"]?["properties"]?[condition] != nil else {
+            if let condition = requested.first(where: { catalog["methods"]?[0]?["params"]?["properties"]?[$0] == nil }) {
                 throw CircaCLIClientError.localFailure("The running Circa does not support \(invocation.method) with \(condition). Update Circa.")
             }
         }

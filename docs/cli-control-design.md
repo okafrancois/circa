@@ -53,6 +53,8 @@ circa (CLI) ──NDJSON JSON-RPC──▶ <dataRoot>/CircaControl.sock ──�
 - The router reserves a separate range of element numbers for each snapshot before evaluation. Each range has room for `maxElements` new refs per frame. Existing elements keep their refs. Replacing a document resets its registry and does not recycle earlier numbers while the controller lives. A same-document URL change can retain refs.
 - After a document replacement, an old ref fails with a clear "stale ref, take a new snapshot" error instead of hitting the wrong element.
 
+Chromium `find` requests the accessibility tree of the main frame and eligible same-origin descendants. Only role/name matches are resolved into DOM objects. The renderer verifies document ownership, open roots, frame ancestry and visibility before registering the node. Temporary DevTools handles are released. Role clicks use the mutating `tabs.click` method. Two consecutive probes must agree on ref, generation and geometry before the action is dispatched.
+
 ### Same-origin frame refs
 
 - The snapshot walks into same-origin `<iframe>` and `<frame>` elements, up to 4 levels deep. Each frame document gets a frame number (`f1`, `f2`, …) and its elements get refs such as `@f1e1`. Main-document refs keep the `@e1` form.
@@ -67,7 +69,7 @@ Several agents can share one Circa without stepping on each other or on the user
 
 - A session is a caller-chosen name: 1 to 64 ASCII letters, digits, `.`, `_` or `-`. The CLI sends it from `--session` or `$CIRCA_SESSION`.
 - `tabs.open` with a session claims the new tab for it. `tabs.claim` claims an existing tab (`force` takes it over from another session); `tabs.release` releases it.
-- With a session, `tabs.navigate`, `tabs.reload`, `tabs.back`, `tabs.forward`, `tabs.click`, `tabs.fill`, `tabs.type`, `tabs.press` and `tabs.eval` refuse a tab claimed by another session, with error code `tabClaimed` naming the owner. Unclaimed tabs stay usable.
+- With a session, `tabs.navigate`, `tabs.reload`, `tabs.back`, `tabs.forward`, `tabs.click`, `tabs.fill`, `tabs.type`, `tabs.press`, `tabs.dialog` and `tabs.eval` refuse a tab claimed by another session, with error code `tabClaimed` naming the owner. Unclaimed tabs stay usable.
 - With a session, `tabs.close` closes only a tab that session claimed, unless `force` is set. A session therefore never closes the user's tabs by accident.
 - `tabs.list` reports each claimed tab's `session` and filters on `session`. `sessions.list` lists sessions and their tabs. `sessions.close` closes only the tabs the session claimed, then forgets the session.
 - Claims live in memory in the app. They are dropped when their tab closes, including when the user closes it, and when Circa quits.
@@ -158,7 +160,7 @@ The shared catalog validates request types, keys, bounds, enums and target combi
 
 `access.limit` is one-way for all admitted clients. The router requires exclusive access when installing it, resolves occurrence and Space identifiers, and tracks expiry with a monotonic clock. The browser writes a marker with no page or scope data. A restart with this marker denies tab access until control is reset in Settings. Scoped operations pin the occurrence. The engine receives a task-local URL check for pending and committed documents and the Chromium main frame. Session names never widen access. The policy governs API requests, including raw calls. It cannot revoke effects already dispatched, constrain unrelated local processes or isolate subresources.
 
-`tabs.watch` sends intermediate result envelopes without a request ID followed by a normal correlated response. Writes are awaited with a two-second deadline. There is no unbounded event queue. Sampling coalesces intermediate changes. The first event has sequence 1. The client can cancel by disconnecting. Snapshot differences keep up to 16 baselines of up to 256 KiB each in memory and discard them on Stop or access restriction.
+`tabs.watch` sends intermediate result envelopes without a request ID followed by a normal correlated response. Writes are awaited with a two-second deadline. There is no unbounded event queue. Live Chromium surfaces deliver navigation and load transitions, console severity and network metadata through a subscriber registry. The bridge projects only resource type, phase, status and a correlation key before forwarding network notifications. Only an explicit network consumer enables the DevTools Network domain. The last consumer disables it even on cancellation. The download coordinator provides transfer changes. Per-reader streams keep the newest 64 updates and count discarded items. Periodic inventory checks catch closure, replacement and expired scopes. Development surfaces without native events retain a sampled fallback. The first event has sequence 1. The client can cancel by disconnecting. Snapshot differences keep up to 16 baselines of up to 256 KiB each in memory and discard them on Stop or access restriction.
 
 `tabs.pdf` uses CEF printing into a random private temporary directory. The browser checks the document before and after printing and removes the temporary output. Only the CLI writes the caller-selected destination.
 
@@ -175,9 +177,11 @@ Included:
 - Background operation without changing the visible Space.
 - A **Controlled by <caller>** indicator with a Stop button.
 - A Settings button that installs `~/.local/bin/circa`.
-- Click, fill, type, press. The CLI accepts standard input for fill, type and evaluation.
-- JavaScript evaluation.
-- PNG screenshots and PDF export.
+- Click, fill, type, press. The CLI accepts standard input for fill, type, prompt replies and evaluation.
+- JavaScript evaluation with a renderer-side execution budget. The browser passes `timeout` to `Runtime.evaluate` as well as bounding the Swift wait. This interrupts synchronous loops without terminating unrelated work when a client disconnects.
+- JavaScript dialog status and replies. The shell checks the active dialog on the specified surface and only answers alerts, confirmations, prompts and before-unload requests. A pending dialog releases CLI waiters with `dialogOpen`. Permission, authentication, upload and other native prompts cannot be answered through this method.
+- Background links preserve selection. A newly adopted tab inherits a session claim only if the opener still holds it on publication.
+- PNG screenshots with compositor-side scaling for tall pages, and PDF export.
 - Role/name targeting, unique CSS checks, open shadow roots, field inspection and predicates.
 - Browser-wide limits, isolated persistent profiles, snapshot deltas and tab watches with optional resource and download summaries.
 - Generic `call` plus `methods` introspection.
@@ -185,7 +189,7 @@ Included:
 
 ## Known limits and future work
 
-- Tab observation samples state. Console messages and complete network traces are unavailable.
+- Event subscriptions report console severity and network metadata. Full console text and complete network traces are unavailable.
 - Session claims are advisory and in memory only: callers that send no session or pass `force` are not restricted, and claims do not survive a restart.
 - No refs inside cross-origin frames (out-of-process frames would need their own DevTools session); they are only noted in the outline.
 - Closed shadow roots are inaccessible.

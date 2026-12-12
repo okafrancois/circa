@@ -22,6 +22,7 @@ public enum CLIControlMethod: String, Sendable, CaseIterable {
     case tabsFill = "tabs.fill"
     case tabsType = "tabs.type"
     case tabsPress = "tabs.press"
+    case tabsDialog = "tabs.dialog"
     case tabsEval = "tabs.eval"
     case tabsScreenshot = "tabs.screenshot"
     case tabsClaim = "tabs.claim"
@@ -124,9 +125,9 @@ public enum CLIControlCatalog {
               params: schema(["tab": tab, "wait": wait, "timeoutMs": timeoutMs, "session": session]), result: pageResult),
         .init(.tabsForward, "forward", pageData: true, area: "tabs", mutates: true, description: "Goes forward in a tab's history. Refused when that page is restricted.",
               params: schema(["tab": tab, "wait": wait, "timeoutMs": timeoutMs, "session": session]), result: pageResult),
-        .init(.tabsWait, "wait [--load] [--selector <css> [--state attached|detached|visible|hidden]] [--text <str>] [--ms <n>]", pageData: true, area: "tabs", mutates: false,
+        .init(.tabsWait, "wait [--load] [--network-idle] [--selector <css> [--state attached|detached|visible|hidden]] [--text <str>] [--ms <n>]", pageData: true, area: "tabs", mutates: false,
               description: "Waits until the page loaded, a selector matches or a text appears; or waits a fixed time.",
-              params: schema(["tab": tab, "load": boolean("Wait for the document to finish loading (default when nothing else is given)."),
+              params: schema(["tab": tab, "networkIdle": boolean("Wait for 500 ms without observed network traffic or loading."), "load": boolean("Wait for the document to finish loading (default when nothing else is given)."),
                               "selector": selector, "text": string("Text the page must contain."),
                               "state": ["type": "string", "default": "attached",
                                         "description": "Requires selector. Hidden includes a missing element.",
@@ -145,8 +146,9 @@ public enum CLIControlCatalog {
                               "maxElements": integer("Most elements returned (default 500).", minimum: 1, maximum: 5_000), "timeoutMs": timeoutMs]),
               result: "{ id, url, title, generation, text, elements: [{ ref, frame, role, tag, name, type, value, placeholder, href, disabled, checked, crossOrigin, src }], truncated, kind?, revision?, baseRevision?, start?, removed?, inserted? }"),
         .init(.tabsClick, "click <@ref|selector> [--strict] | --x <n> --y <n>", pageData: true, area: "page", mutates: true,
-              description: "Clicks an element (ref or selector) at its center, or a viewport point.",
+              description: "Waits for a stable, unobstructed target and clicks once. A role always requires a unique match.",
               params: schema(["tab": tab, "ref": ref, "selector": selector, "strict": boolean("Require exactly one CSS match."), "generation": generation,
+                              "role": string("Unique accessible role."), "name": string("Accessible name for role."),
                               "x": number("Viewport x in CSS pixels."), "y": number("Viewport y in CSS pixels."), "timeoutMs": timeoutMs, "session": session]),
               result: "{ id, url, title, loading, clicked, x, y }"),
         .init(.tabsFill, "fill <@ref|selector> <value|--stdin> [--strict]", pageData: true, area: "page", mutates: true,
@@ -168,6 +170,11 @@ public enum CLIControlCatalog {
                               "timeoutMs": timeoutMs, "session": session],
                              required: ["key"]),
               result: "{ id, url, title, loading, key, modifiers }"),
+        .init(.tabsDialog, "dialog [status|accept|dismiss] [--stdin]", pageData: true, area: "page", mutates: true,
+              description: "Inspects or answers the tab's JavaScript dialog. Supply prompt text on stdin with accept.",
+              params: schema(["tab": tab, "action": ["type": "string", "enum": ["status", "accept", "dismiss"]],
+                              "text": string("Prompt reply."), "session": session], required: ["tab", "action"]),
+              result: "{ id, open, kind?, message?, accepted? }"),
         .init(.tabsEval, "eval <expression|--stdin> [--no-await]", pageData: true, area: "page", mutates: true,
               description: "Evaluates a JavaScript expression in the page. The value is untrusted page content and is not masked.",
               params: schema(["tab": tab, "expression": string("JavaScript expression."),
@@ -195,8 +202,8 @@ public enum CLIControlCatalog {
               description: "Closes only the tabs the session claimed, then forgets the session.",
               params: schema(["session": string("Session name.")], required: ["session"]),
               result: "{ session, closedTabIDs, closedCount }"),
-        .init(.tabsFind, "find role <role> [--name <text>] [--strict]", pageData: true, area: "page", mutates: false,
-              description: "Find visible elements by exact role and optional accessible name, including open shadow roots.",
+        .init(.tabsFind, "find role <role> [--name <text>] [--strict] [--click]", pageData: true, area: "page", mutates: false,
+              description: "Find visible elements by role and accessible name. The --click shortcut dispatches tabs.click and requires one match.",
               params: schema(["tab": tab, "role": string("Role."), "name": string("Accessible name."),
                               "strict": boolean("Require a single match."), "timeoutMs": timeoutMs], required: ["role"]),
               result: "{ id, generation, text, elements: [{ ref, role, name }], truncated }"),
@@ -213,9 +220,9 @@ public enum CLIControlCatalog {
         .init(.tabsPdf, "pdf -o <path>", pageData: true, area: "page", mutates: false,
               description: "Print a web page to PDF. The output is unmasked.",
               params: schema(["tab": tab, "timeoutMs": timeoutMs]), result: "{ id, mimeType, byteCount, dataBase64 }"),
-        .init(.tabsWatch, "watch --tab <id> [--network] [--downloads]", pageData: true, area: "page", mutates: false,
-              description: "Stream document, load and close events for one tab. Optionally include resource timing and download progress.",
-              params: schema(["tab": tab, "network": boolean("Include resource timing."), "downloads": boolean("Include downloads."),
+        .init(.tabsWatch, "watch --tab <id> [--network] [--downloads] [--console]", pageData: true, area: "page", mutates: false,
+              description: "Stream navigation and load events with optional network phases, console levels and download progress.",
+              params: schema(["tab": tab, "network": boolean("Include network activity."), "console": boolean("Include console levels only."), "downloads": boolean("Include downloads."),
                               "timeoutMs": timeoutMs], required: ["tab"]), result: "{ id, event, sequence }"),
         .init(.tabsDownloads, "downloads", pageData: true, area: "page", mutates: false,
               description: "Download progress attributed to the selected tab. No paths or addresses.",
@@ -254,7 +261,9 @@ public extension CLIControlMethodDescriptor {
             guard let field = fields[key] else { throw invalid("Unknown parameter for \(name). Check methods \(name).") }
             guard Self.accepts(value, field) else { throw invalid("Invalid \(key) for \(name).") }
         }
-        let targets = ["ref", "selector"].filter { values[$0] != nil }.count
+        let roleTarget = name == "tabs.click" && values["role"] != nil
+        if name == "tabs.click", values["name"] != nil && !roleTarget { throw invalid("A name requires a role.") }
+        let targets = ["ref", "selector"].filter { values[$0] != nil }.count + (roleTarget ? 1 : 0)
         let point = values["x"] != nil || values["y"] != nil
         guard targets <= 1, !point || (targets == 0 && values["x"] != nil && values["y"] != nil),
               values["strict"] == nil || targets == 1 || name == "tabs.find",
@@ -328,12 +337,13 @@ extension CLIControlMethod {
         case .tabsRead: return object("id title url text", ["truncated": flag])
         case .tabsSnapshot, .tabsFind:
             let element = object("ref frame role tag name type value placeholder href src", ["disabled": flag, "checked": flag, "crossOrigin": flag])
-            return object("id url title text kind", ["generation": nullable, "truncated": flag, "elements": array(element),
+            return object("id url title text kind source", ["generation": nullable, "truncated": flag, "elements": array(element),
                 "revision": integer, "baseRevision": integer, "start": integer, "removed": integer, "inserted": integer])
         case .tabsClick: return page(["clicked": flag, "x": number, "y": number])
         case .tabsFill: return page(["filled": flag])
         case .tabsType: return page(["typedLength": integer])
         case .tabsPress: return page(["key": text, "modifiers": array(text)])
+        case .tabsDialog: return object("id kind message", ["open": flag, "accepted": flag])
         case .tabsEval: return object("id url", ["value": [:]])
         case .tabsGet: return object("id", ["value": nullable])
         case .tabsIs: return object("id", ["value": flag])
@@ -344,7 +354,9 @@ extension CLIControlMethod {
         case .sessionsClose: return object("session", ["closedCount": integer, "closedTabIDs": array(text)])
         case .tabsDownloads: return object("id", ["downloads": download])
         case .tabsNetwork: return timing
-        case .tabsWatch: return page(["live": flag, "event": text, "sequence": integer, "downloads": download, "network": timing])
+        case .tabsWatch: return page(["live": flag, "event": text, "sequence": integer, "downloads": download,
+            "network": object("phase type request", ["status": integer, "resources": array(resource), "truncated": flag]),
+            "navigation": text, "console": object("level"), "dropped": integer, "source": text])
         case .accessLimit, .accessStatus:
             return object("", ["limited": flag, "expired": flag, "readOnly": flag, "remainingSeconds": integer, "tab": nullable,
                                "space": nullable, "origin": nullable])

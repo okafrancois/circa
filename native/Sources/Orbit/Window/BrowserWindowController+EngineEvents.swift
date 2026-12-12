@@ -223,7 +223,13 @@ extension BrowserWindowController: BrowserEngineSurfaceDelegate {
                                                                       isUserGesture: request.isUserGesture), from: source)
             return nil
         }
-        if case .handled(let routed) = engineEventHooks.routeNewTarget(from: source, request: request, make: make) {
+        // A background opener must not pull the user into a new tab or Peek.
+        // Capture the claim before adoption yields, then recheck it on publication.
+        let backgroundOpener = session.selectedSurface !== source
+        let claims = (NSApp.delegate as? OrbitApplication)?.cliControl?.router.sessions
+        let opener = session.tabID(for: sourceOccurrence)?.rawValue
+        let owner = opener.flatMap { claims?.owner(of: $0) }
+        if !backgroundOpener, case .handled(let routed) = engineEventHooks.routeNewTarget(from: source, request: request, make: make) {
             return routed
         }
         let surface = make()
@@ -231,7 +237,7 @@ extension BrowserWindowController: BrowserEngineSurfaceDelegate {
         let key = ObjectIdentifier(surface)
         let previous = session.captureContextInCommandOrder()
         let adoption = session.adoptSurface(surface, from: source, profileID: source.profileID, url: url, isLink: true)
-        let background = (request.modifiers.contains(.command) && !request.modifiers.contains(.shift))
+        let background = backgroundOpener || (request.modifiers.contains(.command) && !request.modifiers.contains(.shift))
             || request.buttonNumber == 2
         nativeCreations[key] = NativeCreation(surface: surface, adoption: adoption, previousContext: previous,
             sourceOccurrenceID: sourceOccurrence, foreground: !background, inputToken: explicitInputToken)
@@ -247,6 +253,10 @@ extension BrowserWindowController: BrowserEngineSurfaceDelegate {
                 self?.provisionalDownloads.removeValue(forKey: key)
                 surface.dispose()
                 return
+            }
+            if let occurrence, let opener, let owner, let claims, claims.owner(of: opener) == owner,
+               let child = self?.session.tabID(for: occurrence)?.rawValue {
+                try? claims.claim(tabID: child, session: owner, force: false)
             }
             self?.reconcileProvisionalEvents(of: surface, recordedAs: occurrence)
         }

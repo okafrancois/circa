@@ -158,7 +158,12 @@ enum CLIControlPageScripts {
       const aria = el.getAttribute("aria-label");
       if (clean(aria)) return clean(aria);
       if (el.labels && el.labels.length) {
-        const text = Array.from(el.labels).map((l) => l.innerText).join(" ");
+        const text = Array.from(el.labels).map((label) => {
+          if (!label.contains(el)) return label.innerText;
+          const copy = label.cloneNode(true);
+          copy.querySelectorAll("input,textarea,select,button").forEach(control => control.remove());
+          return copy.textContent;
+        }).join(" ");
         if (clean(text)) return clean(text);
       }
       const tag = el.tagName.toLowerCase();
@@ -242,20 +247,29 @@ enum CLIControlPageScripts {
         try { host.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" }); } catch (_) {}
       }
     };
-    // Viewport position in the top document: each host frame's content offset is added.
+    // Transform point and size into the enclosing viewport, including scaled iframe borders and padding.
+    const project = (host, point) => {
+      const box = host.getBoundingClientRect();
+      const style = viewOf(host).getComputedStyle(host);
+      const sx = box.width / (host.offsetWidth || box.width);
+      const sy = box.height / (host.offsetHeight || box.height);
+      return {
+        x: box.left + sx * (host.clientLeft + (parseFloat(style.paddingLeft) || 0) + point.x),
+        y: box.top + sy * (host.clientTop + (parseFloat(style.paddingTop) || 0) + point.y),
+        width: point.width * sx, height: point.height * sy,
+      };
+    };
+    const position = (el) => {
+      const rect = el.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width, height: rect.height };
+    };
     const describe = (found) => {
       const el = found.el;
-      const rect = el.getBoundingClientRect();
-      let left = rect.left, top = rect.top;
-      for (const host of found.chain) {
-        const box = host.getBoundingClientRect();
-        const style = viewOf(host).getComputedStyle(host);
-        left += box.left + host.clientLeft + (parseFloat(style.paddingLeft) || 0);
-        top += box.top + host.clientTop + (parseFloat(style.paddingTop) || 0);
-      }
+      let point = position(el);
+      for (const host of found.chain) point = project(host, point);
       const tag = el.tagName.toLowerCase();
       const result = {
-        x: left + rect.width / 2, y: top + rect.height / 2, width: rect.width, height: rect.height,
+        ...point,
         tag, role: roleOf(el), name: nameOf(el),
         isInput: tag === "input" || tag === "textarea", isSelect: tag === "select",
         isContentEditable: !!el.isContentEditable,
@@ -266,6 +280,28 @@ enum CLIControlPageScripts {
     """#
 
     /// Elements of the page as `@eN` refs, plus a compact agent-readable outline.
+    static let registerAccessibleNode = """
+    function(candidate) {
+      if (this.nodeType !== 1 || !this.isConnected) return null;
+      const window = this.ownerDocument.defaultView.top;
+      let document;
+      try { document = window.document; } catch (_) { return null; }
+      \(prelude)
+      const chain = frameChain(this);
+      if (!chain || chain.length > \(maximumFrameDepth)) return null;
+      for (const element of [this, ...chain]) {
+        if (!visible(element)) return null;
+        for (let root = element.getRootNode(); root.host; root = root.host.getRootNode()) {
+          if (root.mode !== "open") return null;
+        }
+      }
+      const r = registry();
+      const frame = chain.length ? frameFor(r, chain[0], this.ownerDocument) : null;
+      return { ref: "@" + refFor(r, this, frame, new Map(), candidate),
+               frame: frame?.id, generation: r.generation };
+    }
+    """
+
     static func snapshotScript(interactive: Bool, selector: String?, maxElements: Int, firstElementID: Int, role: String? = nil, name: String? = nil) -> String {
         let query = interactive ? interactiveSelector : interactiveSelector + "," + semanticSelector
         return """
@@ -369,7 +405,8 @@ enum CLIControlPageScripts {
 
     /// Resolves a ref or selector, scrolls it (and any host frame) into view, focuses it and returns
     /// its center in top-level viewport coordinates, frame offsets included.
-    static func resolveElementScript(ref: String?, selector: String?, expectedGeneration: String? = nil, focus: Bool = true, requireFocus: Bool = false, strict: Bool = false, click: Bool = false) -> String {
+    static func resolveElementScript(ref: String?, selector: String?, expectedGeneration: String? = nil, focus: Bool = true, requireFocus: Bool = false, strict: Bool = false, click: Bool = false,
+                                     probeID: Int? = nil, writing: Bool = false) -> String {
         """
         (() => {
         \(prelude)
@@ -377,24 +414,38 @@ enum CLIControlPageScripts {
           if (found.error) return found;
           const el = found.el;
           reveal(found);
-          if (\(click)) {
+          const probe = \(probeID ?? 0);
+          if (probe || \(click)) {
             const blocked = { error: "not_found", message: "The element is hidden, disabled or covered." };
-            if (!visible(el) || disabled(el)) return blocked;
-            const rect = el.getBoundingClientRect();
-            let x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+            if (\(writing) && el.tagName === "INPUT" && (el.type === "hidden" || el.type === "file"))
+              return { error: "invalid_params", message: "Hidden and file inputs cannot be filled." };
+            if (\(writing) && (el.readOnly || el.getAttribute("aria-readonly") === "true")) return blocked;
+            let point = position(el);
             for (const target of [el, ...found.chain]) {
+              if (!visible(target) || disabled(target)) return blocked;
+              for (let ancestor = target; ancestor; ancestor = ancestor.parentElement || ancestor.getRootNode().host) {
+                if (viewOf(ancestor).getComputedStyle(ancestor).opacity === "0") return blocked;
+                if (ancestor.getAnimations?.().some(a => a.playState === "running" &&
+                    Number.isFinite(a.effect?.getComputedTiming().endTime) &&
+                    a.effect.getKeyframes().some(k => ["transform","translate","scale","rotate","width","height","left","top","opacity"]
+                      .some(key => key in k)))) return blocked;
+              }
+              if (!\(click)) continue;
               let node = target;
               while (node) {
                 const tree = node.getRootNode();
-                const hit = tree.elementFromPoint(x, y);
+                const hit = tree.elementFromPoint(point.x, point.y);
                 if (!hit || !node.contains(hit)) return blocked;
                 node = tree.host;
               }
               const host = target.ownerDocument.defaultView.frameElement;
-              if (host) {
-                const box = host.getBoundingClientRect();
-                x += box.left + host.clientLeft; y += box.top + host.clientTop;
-              }
+              if (host) point = project(host, point);
+            }
+            if (probe) {
+              const r = registry();
+              const frame = found.frame ? r.frames.get(found.frame) : null;
+              const ref = "@" + refFor(r, el, frame, new Map(), probe);
+              return { ...describe(found), ref, generation: r.generation };
             }
           }
           if (\(focus ? "true" : "false") && typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch (_) {} }
@@ -447,9 +498,21 @@ enum CLIControlPageScripts {
           if (tag === "input" || tag === "textarea") {
             const proto = tag === "textarea" ? view.HTMLTextAreaElement.prototype : view.HTMLInputElement.prototype;
             const setter = Object.getOwnPropertyDescriptor(proto, "value").set;
-            if (nativeSetter) {
+            const constrained = tag === "input" && ["number","date","month","week","time","datetime-local","range","color"].includes(type);
+            if (nativeSetter || constrained) {
+              // Let the same native setter validate on a detached control before
+              // touching the live value or dispatching page events.
+              const rejected = { error: "invalid_params", message: "The control rejected the value." };
+              if (constrained) {
+                const probe = el.cloneNode(false);
+                setter.call(probe, value);
+                if (probe.value !== value) return rejected;
+              }
+              const previous = el.value;
               setter.call(el, value);
+              if (el.value !== value) { setter.call(el, previous); return rejected; }
               fire("input"); fire("change");
+              if (el.value !== value) return rejected;
               return { filled: true, kind: "text", needsInsert: false };
             }
             setter.call(el, "");

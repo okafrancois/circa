@@ -142,6 +142,8 @@ bool PostUI(std::function<void()> function) {
 }
 
 struct Host {
+  bool cli_network = false;
+  bool cli_console = false;
   std::shared_ptr<std::atomic<int>> uploads;
   orbit_bridge::FaviconReceipt favicon;
   uint64_t token = 0;
@@ -710,6 +712,39 @@ class DevToolsObserver final : public CefDevToolsMessageObserver {
         fputc('\n', file);
         fclose(file);
       }
+    }
+    // Reduce DevTools notifications before they cross the bridge. No payload, URL, request
+    // identifier or console text is forwarded. Only a local correlation key survives.
+    if (g_state && name.starts_with("Network.")) {
+      const auto* host = g_state->Find(token_);
+      if (!host || !host->cli_network) return;
+      const char* phase = name == "Network.requestWillBeSent" ? "cli.started" :
+                          name == "Network.responseReceived" ? "cli.response" :
+                          name == "Network.loadingFinished" ? "cli.finished" :
+                          name == "Network.loadingFailed" ? "cli.failed" : nullptr;
+      if (!phase) return;
+      auto event = g_state->Event(ACR_EVENT_MEDIA_ACTIVITY, token_);
+      event.detail = "cli.gap";
+      auto json = params_size <= 1024 * 1024 ? CefParseJSON(params, params_size, JSON_PARSER_RFC) : nullptr;
+      auto dict = json && json->GetType() == VTYPE_DICTIONARY ? json->GetDictionary() : nullptr;
+      if (dict && dict->GetType("requestId") == VTYPE_STRING) {
+        event.detail = phase;
+        event.request_id = std::hash<std::string>{}(dict->GetString("requestId").ToString());
+        if (dict->GetType("type") == VTYPE_STRING) {
+          static const char* const types[] = {"Document", "Stylesheet", "Image", "Media", "Font",
+              "Script", "XHR", "Fetch", "EventSource", "WebSocket", "Manifest", "Preflight"};
+          const auto type = dict->GetString("type").ToString();
+          for (const auto* label : types) {
+            if (type == label) event.title = label;
+          }
+        }
+        if (dict->GetType("response") == VTYPE_DICTIONARY) {
+          auto response = dict->GetDictionary("response");
+          if (response->GetType("status") == VTYPE_INT) event.value = response->GetInt("status");
+        }
+      }
+      g_state->Send(event);
+      return;
     }
     if (!g_state || (name != "WebAudio.contextCreated" && name != "WebAudio.contextChanged"
                      && name != "WebAudio.contextWillBeDestroyed" && name != "Media.playerEventsAdded"
@@ -1443,6 +1478,18 @@ class Client final : public CefClient, public CefLifeSpanHandler, public CefDisp
       found->second.load_start_reported = false;
     }
     g_state->Send(event);
+  }
+  bool OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t level, const CefString&,
+                        const CefString&, int) override {
+    const auto* host = g_state ? g_state->Find(token_) : nullptr;
+    if (host && host->cli_console) {
+      auto event = g_state->Event(ACR_EVENT_MEDIA_ACTIVITY, token_);
+      event.detail = level >= LOGSEVERITY_ERROR ? "cli.error" :
+                     level == LOGSEVERITY_WARNING ? "cli.warning" :
+                     level == LOGSEVERITY_VERBOSE ? "cli.debug" : "cli.info";
+      g_state->Send(event);
+    }
+    return false;
   }
   void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) override {
     if (!g_state) return;
@@ -3865,6 +3912,13 @@ extern "C" int32_t ACRPrintPDF(uint64_t token, const char* path, ACRPDFCallback 
   CefPdfPrintSettings settings;
   settings.print_background = true;
   host->browser->GetHost()->PrintToPDF(path, settings, reply);
+  return 1;
+}
+
+extern "C" int32_t ACRSetCLIObservation(uint64_t token, int32_t network, int32_t console) {
+  ACR_HOST(token);
+  host->cli_network = network != 0;
+  host->cli_console = console != 0;
   return 1;
 }
 

@@ -187,6 +187,42 @@ struct CLIControlSafetyTests {
         }
     }
 
+    @Test("CLI dialog answers respect claims and cannot resolve native security prompts")
+    func dialogScope() async throws {
+        let bench = try await Bench()
+        defer { bench.app.windows.shutdown() }
+        let server = try LocalFixtureServer()
+        let port = try await server.start()
+        defer { server.stop() }
+        let (tab, surface) = try await bench.open("http://127.0.0.1:\(port)/first")
+        let ready = await bench.call("tabs.wait", ["tab": tab])
+        try #require(ready.error == nil)
+        let center = BrowserPageDialogCenter.shared
+        let key = ObjectIdentifier(surface)
+        defer { center.dismissAll(for: key) }
+        _ = await bench.call("tabs.claim", ["tab": tab, "session": "agent"])
+        for kind in [BrowserPageDialogSpec.Kind.authentication, .externalProtocol, .folderUpload, .unresponsive, .prompt] {
+            let result = Task { @MainActor in
+                await center.present(.init(kind: kind, title: "Test", primary: "OK"),
+                                     on: surface.documentView, surface: key)
+            }
+            try #require(await Self.waitUntil { center.presentedDialog(for: key)?.kind == kind })
+            let denied = await bench.call("tabs.dialog", ["tab": tab, "action": "accept", "session": "other"])
+            #expect(denied.error?.knownCode == .tabClaimed)
+            let answer = await bench.call("tabs.dialog", ["tab": tab, "action": "accept", "session": "agent", "text": "test"])
+            if kind == .prompt {
+                #expect(answer.result?["accepted"] == true)
+                try #require(center.pendingCount(for: key) == 0)
+                #expect(await result.value.fieldValues == ["test"])
+            } else {
+                #expect(answer.error?.knownCode == .notFound)
+                #expect(center.pendingCount(for: key) == 1)
+                center.dismissAll(for: key)
+                #expect(await result.value.accepted == false)
+            }
+        }
+    }
+
     // MARK: Page text in errors
 
     @Test("Page exceptions have their own code, and page scripts cannot put words in Circa's mouth")
