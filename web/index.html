@@ -24,10 +24,11 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <script src="assets/clock.js"></script>
   <link rel="preload" href="assets/fonts/dm-sans-400-700.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="assets/landing.css">
-  <link rel="stylesheet" href="assets/preview.css">
+  <link rel="stylesheet" href="assets/landing.css?v=2">
+  <link rel="stylesheet" href="assets/preview.css?v=2">
   <script src="assets/reflections.js" defer></script>
-  <script src="assets/landing.js" defer></script>
+  <script src="assets/preview-model.js" defer></script>
+  <script src="assets/landing.js?v=2" defer></script>
 </head>
 <body>
   <a class="skip" href="#spaces" data-fr="Découvrir Circa">Skip to the browser</a>
@@ -39,7 +40,6 @@
       <canvas class="water" width="1440" height="810" aria-hidden="true"></canvas>
       <nav class="links" aria-label="Main" data-fr-label="Navigation principale">
         <a href="#spaces" data-fr="Espaces">Spaces</a>
-        <a href="#benchmarks">Benchmarks</a>
         <a href="changelog.html" data-fr="Nouveautés">Changelog</a>
         <a href="https://github.com/okafrancois/circa" class="external">GitHub</a>
       </nav>
@@ -58,51 +58,69 @@
           <p class="eyebrow" data-fr="Le navigateur natif pour Mac">A native Mac browser</p>
           <h2 id="spaces-title"><span data-fr="Changez de sujet.">Switch tasks.</span><br><span data-fr="Gardez le fil.">Keep your place.</span></h2>
         </div>
-        <p data-fr="Passez de la revue de code aux billets de train du week-end en un geste. Chaque espace garde ses onglets, ses dossiers et ses épingles.">Swipe from a code review to train tickets for the weekend. Each Space keeps its own tabs, folders and pins.</p>
+        <p data-fr="Essayez Circa ici. Saisissez une adresse, ouvrez un onglet ou passez de Studio à Maison. Chaque espace garde ses onglets et ses épingles.">Try Circa right here. Type an address, open a tab or switch from Studio to Home. Each Space keeps its own tabs and pins.</p>
       </div>
 
-      <figure class="demo" aria-label="Interactive Spaces preview" data-fr-label="Aperçu interactif des espaces">
-        <div class="switcher" role="group" aria-label="Preview a Space" data-fr-label="Afficher un espace" hidden>
-          <button type="button" data-space="studio" aria-pressed="true" data-fr="Studio">Studio</button>
-          <button type="button" data-space="home" aria-pressed="false" data-fr="Maison">Home</button>
-          <button type="button" data-space="reading" aria-pressed="false" data-fr="Lecture">Reading</button>
-          <button type="button" data-space="side" aria-pressed="false" data-fr="Projet perso">Side project</button>
-        </div>
-        <div class="browser" role="img" aria-label="A Mac window with the Studio Space open in the sidebar" data-fr-label="Fenêtre Mac avec l’espace Studio ouvert dans la barre latérale">
-          <div class="sidebar" aria-hidden="true">
+      <noscript><img src="assets/bay/studio.png" width="2048" height="1280" alt="Circa for Mac"></noscript>
+      <figure class="demo" aria-label="Interactive Spaces preview" data-fr-label="Aperçu interactif des espaces" hidden>
+        <div class="switcher" role="group" aria-label="Preview a Space" data-fr-label="Afficher un espace"></div>
+        <div class="browser" role="group" aria-label="Circa">
+          <div class="sidebar">
             <div class="tools">
-              <i></i><i></i><i></i>
-              <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 3v10M3.3 5.5h.7m-.7 2H4"/></svg>
-              <svg viewBox="0 0 16 16"><path d="M10 2.5 4.5 8l5.5 5.5"/></svg>
-              <svg viewBox="0 0 16 16"><path d="M6 2.5 11.5 8 6 13.5"/></svg>
-              <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-4-4.9h2M9 .8l2.5 2.5L9 6"/></svg>
+              <button type="button" class="light" id="close-tab" aria-label="Close tab" data-fr-label="Fermer l’onglet"></button>
+              <button type="button" class="light" id="minimize" aria-label="Minimize" data-fr-label="Réduire"></button>
+              <button type="button" class="light" id="expand" aria-label="Enlarge preview" data-fr-label="Agrandir l’aperçu" aria-pressed="false"></button>
+              <button type="button" id="sidebar-toggle" aria-label="Toggle sidebar" data-fr-label="Afficher ou masquer la barre latérale" aria-controls="sidebar-list" aria-expanded="true">
+                <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 3v10M3.3 5.5h.7m-.7 2H4"/></svg>
+              </button>
+              <button type="button" id="back" aria-label="Back" data-fr-label="Précédent">
+                <svg viewBox="0 0 16 16"><path d="M10 2.5 4.5 8l5.5 5.5"/></svg>
+              </button>
+              <button type="button" id="forward" aria-label="Forward" data-fr-label="Suivant">
+                <svg viewBox="0 0 16 16"><path d="M6 2.5 11.5 8 6 13.5"/></svg>
+              </button>
+              <button type="button" id="reload" aria-label="Reload" data-fr-label="Actualiser">
+                <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-4-4.9h2M9 .8l2.5 2.5L9 6"/></svg>
+              </button>
             </div>
-            <div class="location"><span id="host">localhost:4321</span></div>
-            <div class="pins"><span></span><span></span><span></span><span></span></div>
-            <div class="space-name"><img src="assets/bay/mark.svg" alt=""><span id="space-emoji" hidden></span><b id="space-title">Studio</b></div>
-            <div class="preview-tabs" id="pins">
-              <div><i></i><span data-fr="Références">References</span></div>
-              <div><i>◈</i><span>atelier / formes</span></div>
+            <form class="location" autocomplete="off">
+              <input id="host" type="text" inputmode="url" enterkeyhint="go" aria-label="Search or enter an address" data-fr-label="Rechercher ou saisir une adresse" autocapitalize="off" spellcheck="false">
+              <button type="button" id="pin-tab" aria-label="Pin tab" data-fr-label="Épingler l’onglet" aria-pressed="false">
+                <svg viewBox="0 0 16 16"><path d="m8 1.6 2 4.1 4.6.7-3.3 3.2.8 4.6L8 12l-4.1 2.2.8-4.6-3.3-3.2 4.6-.7Z"/></svg>
+              </button>
+            </form>
+            <button type="button" id="quick-new" aria-label="New tab" data-fr-label="Nouvel onglet">＋</button>
+            <div id="sidebar-list">
+              <div class="tab-scroll">
+                <div class="pins"></div>
+                <button type="button" class="space-name"><img src="assets/bay/mark.svg" alt=""><span id="space-emoji" hidden></span><b id="space-title"></b></button>
+                <div class="preview-tabs" id="pins"></div>
+                <button type="button" class="new-tab"><i>＋</i><span data-fr="Nouvel onglet">New tab</span></button>
+                <div class="preview-tabs" id="tabs"></div>
+              </div>
+              <div class="dock">
+                <button type="button" id="archive" aria-label="Recently closed tabs" data-fr-label="Onglets récemment fermés"></button>
+                <div id="space-dots"></div>
+                <button type="button" id="add-space" aria-label="New Space" data-fr-label="Nouvel espace">＋</button>
+              </div>
             </div>
-            <div class="new-tab"><i>＋</i><span data-fr="Nouvel onglet">New Tab</span></div>
-            <div class="preview-tabs" id="tabs">
-              <div><i>✳</i><span data-fr="Courbes de Bézier">Bézier curves</span></div>
-              <div><i>◒</i><span>Apple Design</span></div>
-              <div><i>▤</i><span data-fr="Notes de conception">Design notes</span></div>
-              <div><i>▲</i><span data-fr="Déploiements">Deployments</span></div>
-            </div>
-            <div class="dock"><span></span><span>●</span><span>●</span><span>●</span><span>●</span><span>＋</span></div>
           </div>
-          <div class="sheet" aria-hidden="true">
+          <div class="sheet">
             <div class="studio-page" data-page="studio">
-              <img src="assets/bay/studio.png" width="2048" height="1280" alt="" loading="lazy">
-              <div class="compact-article">
-                <b>✳  Formes</b>
-                <span data-fr="03  /  Mouvement">03  /  Motion</span>
+              <div class="article-bar"><b>✳  Formes</b><button type="button" data-go="index">Index</button><button type="button" data-go="about" data-fr="À propos">About</button></div>
+              <div class="article-body">
+                <span data-fr="03   /   Mouvement">03   /   Motion</span>
                 <strong data-fr="Courbes de Bézier">Bézier curves</strong>
-                <p data-fr="Déplacez les deux points pour ajuster l’accélération.">Move the two points to adjust the timing.</p>
-                <div class="curve"></div>
-                <code>cubic-bezier(0.42, 0, 0.58, 1)</code>
+                <p data-fr="Déplacez les deux points pour ajuster l’accélération.">Drag the two points to adjust the timing.</p>
+                <div class="curve">
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                    <path id="guides" d="M0 100H42 M100 0H58"/>
+                    <path id="bezier" d="M0 100C42 100 58 0 100 0"/>
+                  </svg>
+                  <button type="button" aria-label="First control point" data-fr-label="Premier point de contrôle"></button>
+                  <button type="button" aria-label="Second control point" data-fr-label="Deuxième point de contrôle"></button>
+                </div>
+                <button type="button" id="copy-curve" aria-label="Copy CSS" data-fr-label="Copier le CSS"><code>cubic-bezier(0.42, 0, 0.58, 1)</code><span>⧉</span></button>
               </div>
             </div>
             <div class="field-notes" data-page="home" hidden>
@@ -117,10 +135,20 @@
               <img src="assets/bay/night.webp" alt="" width="1672" height="941" loading="lazy">
             </div>
             <div class="side-page" data-page="side" hidden><img class="landscape" src="assets/bay/dusk.webp" width="1672" height="941" alt=""><img src="assets/bay/circa.svg" alt="" width="370" height="100"></div>
+            <div id="web-page" hidden></div>
           </div>
+          <div class="palette" hidden>
+            <form autocomplete="off">
+              <img src="assets/bay/mark.svg" width="20" height="20" alt="">
+              <input type="text" id="query" enterkeyhint="go" aria-label="New tab address or search" data-fr-label="Adresse ou recherche du nouvel onglet" autocapitalize="off" spellcheck="false">
+              <button type="button" id="dismiss" aria-label="Close" data-fr-label="Fermer">×</button>
+            </form>
+            <div id="results"></div>
+          </div>
+          <div class="sr" id="preview-status" role="status"></div>
         </div>
         <figcaption>
-          <div class="try" hidden>
+          <div class="try">
             <div class="identity">
               <label>
                 <span class="sr" data-fr="Icône de l’espace">Space icon</span>
@@ -143,9 +171,10 @@
               <label><input type="radio" name="color" value="sunset"><span class="sr" data-fr="Soleil">Sun</span></label>
               <label><input type="radio" name="color" value="lilac"><span class="sr" data-fr="Lilas">Lilac</span></label>
             </fieldset>
+            <button type="button" id="remove-space" data-fr="Supprimer" hidden>Remove</button>
             <button type="button" id="reset-space" data-fr="Réinitialiser">Reset</button>
           </div>
-          <p data-fr="Chaque espace a son nom, son icône et sa couleur. Dans Circa, ouvrez Espaces → Modifier le thème… pour mélanger les couleurs et régler le grain.">Give each Space a name, an icon and a color. In Circa, open Spaces → Edit Theme… to mix colors and adjust the grain.</p>
+          <p data-fr="Personnalisez le nom, l’icône et la couleur de chaque espace. Certaines pages demandent à être ouvertes dans un autre onglet.">Give each Space a name, an icon and a color. Some sites need to open in a separate tab.</p>
         </figcaption>
       </figure>
     </section>
@@ -161,9 +190,9 @@
           <div><dt data-fr="Masquer la barre latérale">Hide the sidebar</dt><dd><kbd>⌘</kbd> <kbd>S</kbd></dd></div>
         </dl>
       </div>
-      <figure class="command">
+      <a class="command" href="#spaces" aria-label="Try the Command Bar" data-fr-label="Essayer la barre de commandes">
         <img src="assets/bay/command.png" data-fr-alt="La barre de commandes de Circa affiche les actions de fenêtre, les extensions et les onglets ouverts." alt="The Command Bar showing window actions, extensions and open tabs in a French-language Circa window." width="2048" height="1280" loading="lazy" decoding="async">
-      </figure>
+      </a>
     </section>
 
     <div class="wrap gestures">
@@ -172,36 +201,6 @@
       <div><h3>Little Circa</h3><p data-fr="Ouvrez un lien dans une petite fenêtre. S’il mérite un onglet, envoyez-le dans votre espace.">Open a link in a small window. If it’s worth keeping, move it into your Space.</p></div>
       <div><h3>Boosts</h3><p data-fr="Agrandissez le texte, masquez une bannière ou ajoutez vos propres styles et scripts à un site.">Make the type bigger, hide a banner or write your own CSS and JavaScript for a site.</p></div>
     </div>
-
-    <section class="bench block" id="benchmarks" aria-labelledby="timing-title">
-      <div class="wrap performance">
-        <div>
-          <p class="eyebrow">Benchmarks · Circa 0.75.0</p>
-          <h2 id="timing-title"><span data-fr="200 000 visites.">200,000 visits.</span><br><span data-fr="0,8 ms.">0.8 ms.</span></h2>
-          <p data-fr="Retrouver un site par son nom dans un historique de cette taille prenait 62 ms. La même recherche prend désormais moins d’une milliseconde.">Searching a history that large for a site name took 62 ms. After the update, the same search finished in under a millisecond.</p>
-          <a class="text-link" href="changelog/0.75.0/#faster" data-fr="Voir les mesures de la version 0.75.0">Read the 0.75.0 measurements</a>
-        </div>
-        <figure class="timings">
-          <figcaption data-fr="Temps par opération, en millisecondes">Time per operation in milliseconds</figcaption>
-          <div class="measure" style="--before: 62; --after: 0.8">
-            <h3 data-fr="Historique · nom de site">History · site name</h3>
-            <div><span data-fr="Avant">Before</span><i></i><b>62 ms</b></div>
-            <div><span data-fr="Après">After</span><i></i><b data-fr="0,8 ms">0.8 ms</b></div>
-          </div>
-          <div class="measure" style="--before: 18.5; --after: 1.8">
-            <h3 data-fr="Historique · mot courant">History · common word</h3>
-            <div><span data-fr="Avant">Before</span><i></i><b data-fr="18,5 ms">18.5 ms</b></div>
-            <div><span data-fr="Après">After</span><i></i><b data-fr="1,8 ms">1.8 ms</b></div>
-          </div>
-          <div class="measure" style="--before: 3; --after: 0.1">
-            <h3 data-fr="Barre latérale · actualisation de 100 lignes">Sidebar · refresh 100 rows</h3>
-            <div><span data-fr="Avant">Before</span><i></i><b>3 ms</b></div>
-            <div><span data-fr="Après">After</span><i></i><b data-fr="0,1 ms">0.1 ms</b></div>
-          </div>
-          <p data-fr="Mesures internes avant et après les optimisations de Circa 0.75.0. Les deux recherches portent sur 200 000 visites. Les icônes de la barre latérale ne sont pas en cache. Chaque paire a sa propre échelle.">Internal timings before and after the optimizations in Circa 0.75.0. Both searches covered 200,000 visits. Sidebar icons were uncached. Each pair has its own scale.</p>
-        </figure>
-      </div>
-    </section>
 
     <section class="wrap block move" id="move" aria-labelledby="move-title">
       <div>

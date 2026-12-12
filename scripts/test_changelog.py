@@ -237,25 +237,14 @@ class SiteTests(unittest.TestCase):
                       changelog.page('<meta property="og:description" content="{{DESCRIPTION}}">',
                                      '', description='A & B "test"'))
 
-    def test_homepage_timings_match_the_linked_release(self):
+    def test_site_navigation_targets_live_sections(self):
         home = (notes.ROOT / 'web/index.html').read_text()
-        link = re.search(r'href="changelog/([\d.]+)/#faster"', home)
-        self.assertIsNotNone(link)
-        version = link[1]
-        source = (notes.ROOT / f'release/notes/{version}.md').read_text()
-        faster = source.split('## Faster', 1)[1].split('## ', 1)[0]
-        self.assertIn('200,000 visits', faster)
-        self.assertIn('200,000 visits', home)
-        self.assertIn('100 sidebar rows without a cached icon', faster)
-        # Verify the chart geometry and both sets of visible labels against the same source.
-        rows = re.findall(r'--before: ([\d.]+); --after: ([\d.]+)">(.*?)</div>\s*</div>', home, re.S)
-        self.assertEqual(len(rows), 3)
-        for before, after, row in rows:
-            self.assertIn(f'{before} ms → {after} ms', faster)
-            labels = re.findall(r'<b(?: data-fr="([^"]+)")?>([^<]+)</b>', row)
-            self.assertEqual([en for _, en in labels], [before + ' ms', after + ' ms'])
-            self.assertEqual([fr or en for fr, en in labels],
-                             [value.replace('.', ',') + ' ms' for value in (before, after)])
+        targets = set(re.findall(r'id="([^"]+)"', home))
+        pages = [home, *changelog.outputs(self.root).values()]
+        for page in pages:
+            self.assertNotIn('#benchmarks', page)
+            for anchor in re.findall(r'href="(?:\.\./)*index.html#([^"]+)"', page):
+                self.assertIn(anchor, targets)
 
     def test_repository_outputs_are_current(self):
         result = subprocess.run([sys.executable, str(notes.ROOT / 'scripts/changelog.py'), 'check'], capture_output=True, text=True)

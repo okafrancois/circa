@@ -114,12 +114,10 @@ a {
   text-decoration: none;
 }
 a:hover,
-.text-link,
 #reset-space {
   text-decoration: underline;
   text-underline-offset: 0.26em;
 }
-.text-link:hover,
 #reset-space:hover {
   text-decoration-thickness: 2px;
 }
@@ -465,7 +463,6 @@ p {
 }
 .intro,
 .actions,
-.performance,
 .move {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
@@ -548,75 +545,16 @@ kbd {
   color: var(--muted);
   font-size: 1.0625rem;
 }
-.bench {
-  background: var(--tint);
-}
-.performance,
 .move {
   align-items: start;
   gap: clamp(3rem, 8vw, 8rem);
+  border-top: 1px solid var(--rule);
 }
-.performance h2 {
-  font-variant-numeric: lining-nums;
-}
-.performance h2 span:last-child {
-  color: var(--circa-coast);
-}
-[data-sky='night'] .performance h2 span:last-child {
-  color: var(--circa-moon);
-}
-.text-link {
-  display: inline-block;
-  font-weight: 550;
-}
-.timings {
-  font-variant-numeric: tabular-nums;
-}
-.timings figcaption,
-.timings p,
 .move small,
 .foot small {
   color: var(--muted);
   font-size: 0.9rem;
   line-height: 1.55;
-}
-.measure {
-  padding-block: 1.18rem;
-  border-bottom: 1px solid var(--rule);
-}
-.measure h3 {
-  margin-bottom: 0.6rem;
-  font-size: 1.15rem;
-  letter-spacing: -0.025em;
-}
-.measure > div {
-  display: grid;
-  grid-template-columns: 3.1rem minmax(0, 1fr) 4.7rem;
-  align-items: center;
-  gap: 0.75rem;
-  font-size: 0.9rem;
-  line-height: 1.85;
-}
-.measure i {
-  display: block;
-  width: 100%;
-  height: 0.57rem;
-  background: var(--ink);
-  border-radius: 0.5rem;
-  opacity: 0.46;
-}
-.measure > div:last-child i {
-  width: calc(100% * var(--after) / var(--before));
-  opacity: 1;
-  background: var(--accent);
-}
-.measure b {
-  text-align: right;
-  font: 0.9rem/1.5 var(--mono);
-  white-space: nowrap;
-}
-.timings p {
-  margin-top: 1.1rem;
 }
 .move small {
   display: block;
@@ -656,7 +594,6 @@ kbd {
 @media (max-width: 800px) {
   .intro,
   .actions,
-  .performance,
   .move {
     grid-template-columns: 1fr;
     gap: 2.35rem;

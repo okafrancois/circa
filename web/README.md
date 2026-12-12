@@ -8,9 +8,9 @@ Vercel serves this directory directly, with no build step. The home page, change
 - Keep import wording and trademark attribution in `copy/reference.json`. The shared `assets/site.js` loads those strings as plain text over HTTP. Opening the page from disk uses generic import copy.
 - `assets/clock.js` reads local time before first paint. Day starts at 07:00, dusk at 18:00 and night at 21:00. The clock resyncs on tab return. The site has no appearance control or location lookup.
 - `assets/reflections.js` draws the water and sky only while the scene is visible. Reduced motion disables the canvas and the circular transition. Artwork lives in `assets/bay/`.
-- `assets/landing.js` keeps each sample Space’s name, icon and color in page memory. Edits never reach the network or change the sky. The sidebar is a demonstration, independent of the installed app.
-- The only external request is for optional stable version metadata from the GitHub API. Both download buttons link directly to the latest stable `Circa.dmg` and keep working without the API.
-- Benchmark labels and bar widths come from the release linked in the benchmark section. Each pair uses its own baseline. Keep the two languages, CSS values and measurement conditions in sync when changing the source.
+- `assets/preview-model.js` manages the tabs, history and recently closed tabs for each Space in page memory. `assets/landing.js` renders the demo, including the editable Bézier example. Run `node --test scripts/test_web_preview.mjs` from the repository root.
+- A submitted public HTTPS address loads directly in a sandboxed iframe with no referrer. Sites can disallow framing, so keep the separate-tab link available. Searches filter the demo first. Only the explicit web search link sends a query to the search provider. The demo has no URL proxy or profile storage.
+- The initial page requests optional stable version metadata from GitHub. Both download buttons link directly to the latest stable `Circa.dmg` and keep working without the API.
 
 ## Release pages
 
