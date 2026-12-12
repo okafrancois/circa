@@ -52,7 +52,7 @@ extension BrowserEnvironment {
         scheduleSave()
     }
 
-    func removeSpaceFromSettings(_ id: SpaceID, expectedProfileID: ProfileID? = nil) async throws {
+    func removeSpaceFromSettings(_ id: SpaceID, expectedProfileID: ProfileID? = nil, isolation: BrowserCLIIsolation? = nil) async throws {
         guard !settingsRemovalIsRunning else { throw BrowserSettingsError.profileBeingDeleted }
         guard !isFinalizing else { throw BrowserTerminationPreparationError.commandsDidNotSettle }
         guard !settings.isUnavailable else { throw BrowserSettingsError.unavailable }
@@ -60,7 +60,11 @@ extension BrowserEnvironment {
         defer { settingsRemovalIsRunning = false }
         // Settle existing native adoptions before revoking the Space's occurrence leases.
         for controller in liveControllers { await controller.session.waitForPendingCommands() }
-        try await store.removeSettingsSpace(id, expectedProfileID: expectedProfileID)
+        if let isolation {
+            try requireNoSettingsProfileSurfaces(isolation.profileID)
+            guard engine.capabilities.contains(.profileRemoval) else { throw BrowserEngineError.unsupportedOperation }
+        }
+        try await store.removeSettingsSpace(id, expectedProfileID: expectedProfileID, isolation: isolation)
         for little in Array(quickWindows.values) where little.sourceSpaceID == id {
             if let surface = little.surface { captureQuickWindowForReopening(little, surface: surface) }
             little.retire()

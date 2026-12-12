@@ -1,5 +1,5 @@
 import CLIControlCore
-import CircaCLICore
+@testable import CircaCLICore
 import Darwin
 import Foundation
 import ImageIO
@@ -39,6 +39,76 @@ struct CircaCLIParserTests {
         #expect(usageError(["dialog", "dismiss", "--tab", "42", "--stdin"]) != nil)
         #expect(usageError(["dialog", "accept", "unsafe", "--tab", "42"]) != nil)
         #expect(try invocation(["eval", "1", "--timeout", "3"]).params["timeoutMs"] == 2000)
+    }
+
+    @Test("Space destruction requires two full identifiers and temporary sessions are explicit")
+    func isolationArguments() throws {
+        let space = UUID().uuidString, profile = UUID().uuidString
+        #expect(try invocation(["isolate", "Demo"]).params == ["name": "Demo", "activate": false])
+        #expect(try invocation(["isolate", "Demo", "--foreground"]).params["activate"] == true)
+        #expect(usageError(["isolate", "destroy", space]) != nil)
+        #expect(usageError(["isolate", "destroy", "Demo", "--confirm", profile]) != nil)
+        let request = try invocation(["isolate", "destroy", space, "--confirm", profile])
+        #expect(request.method == "spaces.destroyIsolation" && request.params["profileID"] == .string(profile))
+        #expect(usageError(["sessions", "create", "work"]) != nil)
+        #expect(try invocation(["sessions", "create", "work", "--temporary"]).params == ["session": "work", "temporary": true])
+        #expect(usageError(["upload", "input", "doc.txt", "--tab", space]) != nil)
+        let upload = try invocation(["upload", "input", "/tmp/file.txt", "--tab", space, "--origin", "https://example.test"])
+        #expect(upload.params["filename"] == "file.txt" && upload.params["path"] == nil)
+        #expect(usageError(["mcp", "--tab", "active"]) != nil)
+        #expect(try invocation(["trace", "--tab", space, "-o", "log"]).params["console"] == true)
+    }
+
+    @Test("File input rejects links and oversized data, traces exclude page fields and never replace files")
+    func fileIO() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("file")
+        let link = folder.appendingPathComponent("link")
+        try Data([0, 1, 255]).write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        #expect(try CircaCLIFileInput.read(file.path) == Data([0, 1, 255]))
+        #expect(throws: CircaCLIClientError.self) { try CircaCLIFileInput.read(link.path) }
+        try Data(count: 524289).write(to: file)
+        #expect(throws: CircaCLIClientError.self) { try CircaCLIFileInput.read(file.path) }
+        let log = folder.appendingPathComponent("events")
+        let trace = try CircaCLITrace(path: log.path)
+        try trace.append(["event": "network", "url": "secret", "title": "secret", "network": ["phase": "finished", "url": "secret"]])
+        try trace.finish()
+        let text = try String(contentsOf: log, encoding: .utf8)
+        #expect(text.contains("elapsedMs") && text.contains("finished") && !text.contains("secret"))
+        #expect(throws: CircaCLIClientError.self) { try CircaCLITrace(path: log.path) }
+    }
+
+    @Test("MCP is pinned to one tab, read-only by default and never exposes raw RPC")
+    func mcpTools() throws {
+        typealias J = CLIControlJSONValue
+        let tab = UUID().uuidString
+        for actions in [false, true] {
+            var peer = CircaCLIMCP(tab: tab, session: "demo", version: "1", actions: actions)
+            var calls = 0
+            func send(_ method: String, _ parameters: J = [:], notify: Bool = false) throws -> J? {
+                var message: [String: J] = ["jsonrpc": "2.0", "method": .string(method), "params": parameters]
+                if !notify { message["id"] = 1 }
+                return peer.respond(try CLIControlWire.encodeLine(J.object(message))) { _, args in
+                    calls += 1
+                    #expect(args["tab"] == .string(tab))
+                    return ["text": "web"]
+                }
+            }
+            #expect(try send("tools/list")?["error"] != nil)
+            _ = try send("initialize", ["protocolVersion": "2025-11-25", "capabilities": [:], "clientInfo": ["name": "test", "version": "1"]])
+            #expect(try send("notifications/initialized", notify: true) == nil)
+            let tools = try #require(try send("tools/list")?["result"]?["tools"]?.arrayValue)
+            let names = tools.compactMap { $0["name"]?.stringValue }
+            #expect(names.contains("circa_click") == actions)
+            #expect(!names.contains("circa_eval") && !names.contains("circa_upload"))
+            #expect(try send("tools/call", ["name": "circa_read", "arguments": ["tab": "other"]])?["error"] != nil)
+            #expect(try send("tools/call", ["name": "circa_eval"])?["error"] != nil)
+            #expect(try send("tools/call", ["name": "circa_read"])?["result"]?["isError"] == false)
+            #expect(calls == 1)
+        }
     }
 
     @Test("Global flags are accepted before and after the subcommand")

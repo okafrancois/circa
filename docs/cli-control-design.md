@@ -45,7 +45,7 @@ circa (CLI) ──NDJSON JSON-RPC──▶ <dataRoot>/CircaControl.sock ──�
 
 - `tabs.open` opens in the background by default, and page operations on a tab in another Space or an unloaded tab create its surface off-screen. The window's visible Space and selected tab do not change, so the user never sees a Space-switch flash while an agent works.
 - A tab that was never loaded, or was put to sleep to save memory, is brought back first. Page operations wait for it to finish loading, within the request's timeout; the blank document a new surface starts with never counts as the page.
-- Selection commands including `tabs.activate`, `spaces.activate`, `spaces.isolate` and `open --foreground` change what the user sees.
+- Selection commands including `tabs.activate`, `spaces.activate`, `isolate --foreground` and `open --foreground` change what the user sees.
 
 ### Element refs
 
@@ -161,6 +161,10 @@ The shared catalog validates request types, keys, bounds, enums and target combi
 `access.limit` is one-way for all admitted clients. The router requires exclusive access when installing it, resolves occurrence and Space identifiers, and tracks expiry with a monotonic clock. The browser writes a marker with no page or scope data. A restart with this marker denies tab access until control is reset in Settings. Scoped operations pin the occurrence. The engine receives a task-local URL check for pending and committed documents and the Chromium main frame. Session names never widen access. The policy governs API requests, including raw calls. It cannot revoke effects already dispatched, constrain unrelated local processes or isolate subresources.
 
 `tabs.watch` sends intermediate result envelopes without a request ID followed by a normal correlated response. Writes are awaited with a two-second deadline. There is no unbounded event queue. Live Chromium surfaces deliver navigation and load transitions, console severity and network metadata through a subscriber registry. The bridge projects only resource type, phase, status and a correlation key before forwarding network notifications. Only an explicit network consumer enables the DevTools Network domain. The last consumer disables it even on cancellation. The download coordinator provides transfer changes. Per-reader streams keep the newest 64 updates and count discarded items. Periodic inventory checks catch closure, replacement and expired scopes. Development surfaces without native events retain a sampled fallback. The first event has sequence 1. The client can cancel by disconnecting. Snapshot differences keep up to 16 baselines of up to 256 KiB each in memory and discard them on Stop or access restriction.
+
+`spaces.isolate` records a fresh Space and profile pair under the data root before publishing it. Neither the name nor the fact that a profile is empty proves ownership. Durable records identify pairs after restart. `spaces.destroyIsolation` requires both full IDs and rejects every access limit. The store checks the captured identities and contents at removal. Profile deletion uses the Settings removal journal. Temporary session bindings live in memory and opt in to the same cleanup at session close.
+
+`trace` projects the existing watch stream onto a fixed diagnostic field list. The MCP stdio adapter exposes a subset of the shared catalog, removes routing fields from each input schema, validates every call and injects the launch-time tab and session. The receiving router still applies the current access policy. Uploads use bounded inline bytes so no browser API can be used to read arbitrary local paths.
 
 `tabs.pdf` uses CEF printing into a random private temporary directory. The browser checks the document before and after printing and removes the temporary output. Only the CLI writes the caller-selected destination.
 

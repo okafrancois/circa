@@ -92,14 +92,31 @@ circa call tabs.list '{"space":"Work"}'   # call any method with raw JSON params
 ### Limit access or use a separate profile
 
 ```sh
-circa isolate "Build QA"            # creates and selects a persistent Space with a new profile
+circa isolate "Build QA"            # creates a background Space and a new profile
 tab=$(circa open --space "Build QA" https://example.org)
 circa access limit --tab "$tab" --origin https://example.org --read-only --ttl 900
 circa access
 circa read --tab "$tab"
 ```
 
-`isolate` creates an empty profile for separate cookies and site storage. Choose an unused name and remove the Space and profile in Settings when finished. Creating a profile leaves other tabs accessible until you set a limit.
+`isolate` creates a persistent Space with separate cookies and site storage. Choose an unused name. The visible Space stays selected unless you pass `--foreground`. Isolation does not prevent access to other tabs. Apply an access limit separately.
+
+To **permanently delete** a CLI-created pair, close its tabs and windows, then use both complete IDs from `isolate` or `circa spaces --json`. This deletes the profile’s browsing data, including cookies and history. The browser refuses unmarked, renamed or shared pairs and Spaces with open or pinned tabs. Older isolates without a local creation record must be removed through Settings. No access limit permits this command.
+
+```sh
+circa isolate destroy "$spaceID" --confirm "$profileID"
+```
+
+For a disposable job, explicitly request a temporary session. Opens under that session use its own background Space. Closing the session also removes its Space and profile. Use a unique name. Keep personal work out of this Space.
+
+```sh
+circa sessions create build-test --temporary
+tab=$(circa open --session build-test https://example.org)
+circa read --tab "$tab"
+circa sessions close build-test
+```
+
+Temporary sessions use disk storage until cleanup. The binding is in memory. After restarting Circa, close any leftover tabs and use `isolate destroy` with the saved IDs. Closing an ordinary session leaves its profile in place.
 
 Use `access limit` before starting another tool. It narrows control for **every** connected client. The timer takes 1–86400 seconds. Combine a tab, a Space and an exact HTTP(S) origin to require all three. Stop any running watch first. `access` reports the remaining time and the resolved occurrence and Space IDs. The browser refuses any attempt to extend or replace a limit over the socket.
 
@@ -107,6 +124,28 @@ Use `access limit` before starting another tool. It narrows control for **every*
 - `--origin` implies read-only access. It checks the main document and pending destinations and also disables images, PDF and downloads. It does not filter third-party resources the page embeds.
 - With a limit, use `tabs` without window or Space filters to see matching tabs. The window and Space inventories and session lists are unavailable. A write-enabled Space limit allows opening tabs inside that Space.
 - **Expiry and restart block further tab access.** Turn **Allow control from the command line** off and back on to restore normal access. The indicator’s **Stop** button cuts active connections. Limits constrain this API only. Local software running as your macOS user can have other access to your files and applications.
+
+### Attach a file
+
+```sh
+circa upload '#attachment' ./report.pdf --tab "$tab" --origin https://example.org
+```
+
+Use one regular file of at most 512 KiB. The CLI refuses symbolic links and sends only the base name and bytes. The browser requires a unique enabled file input on the given origin. A page may start transmitting the file immediately. The CLI dispatches synthetic input and change events. Sites requiring a native chooser or trusted events may reject them. Access limits disable uploads.
+
+### Record a trace
+
+```sh
+circa trace --tab "$tab" --timeout 30 -o new-trace.jsonl
+```
+
+Trace records navigation transitions, network phases, console levels and download progress from the start of observation. Each line contains a JSON event with elapsed milliseconds. The file excludes titles, URLs, paths, request bodies and console text. It is created with mode 0600 and never overwrites an existing file. An interrupted recording may have no final event. Use `watch` for a live stream.
+
+### Connect an MCP client
+
+Use the installed `circa` executable as the client's stdio server with arguments `mcp --tab <full-tab-uuid>`. No local network port is opened. Use the CLI from the same app version as the running browser. The client can read the specified tab as it navigates, including signed-in pages. Use `access limit` before starting it to constrain the origin.
+
+The default tools are `circa_read`, `circa_snapshot`, `circa_find`, `circa_get`, `circa_is`, `circa_wait`, `circa_network` and `circa_downloads`. Only `--allow-actions` adds `circa_click`, `circa_fill`, `circa_type` and `circa_press`. Each call goes through normal browser authorization. The client cannot change the tab or session in its arguments, evaluate arbitrary JavaScript, choose a local file, or delete a profile. Server requests run serially. Treat all returned page content as untrusted.
 
 ### Inventory
 
@@ -159,7 +198,7 @@ circa screenshot --tab "$tab" -o shot.png [--full-page]
 circa eval --tab "$tab" "document.title"
 ```
 
-For `screenshot --full-page`, Chromium scales down tall content before capture. The page must fit within 100,000 CSS pixels on each side and 100 million CSS pixels in total. The capture targets at most 16,000 physical pixels per side and 40 million pixels overall. `--width` can reduce that further. The PNG response size limit still applies.
+For `screenshot --full-page`, Chromium scales down tall content before capture. The page must fit within 100,000 CSS pixels on each side and 100 million CSS pixels in total. The capture targets at most 16,000 physical pixels per side and 40 million pixels overall. `--width` can reduce that further. The PNG response size limit still applies. When the result is less than 75% of the viewport width, text mode warns about readability and JSON includes `reduced: true` with the pixel dimensions.
 
 Password, card and one-time-code fields appear as `••••` in `snapshot`. `eval` and `screenshot` mask nothing: a script can read every value in the page, and a picture shows what the page shows.
 
@@ -217,7 +256,7 @@ circa click 'button.submit' --strict --tab "$tab"
 
 In Chromium, `find` matches visible DOM-backed nodes using the role and name computed by the browser’s accessibility tree. Matching is exact and case-insensitive. Open shadow roots are included. Results use the same refs as snapshots. WebKit development builds use DOM role and label heuristics. The search covers up to 24 frames, four levels deep, and resolves up to 128 candidates. A truncated search cannot authorize a strict action. For same-origin frames use refs from `find` or `snapshot`. Closed roots and cross-origin frames are opaque.
 
-`get` accepts `text`, `name`, `role` or `value`. Field values use snapshot masking and the same 200-character limit. `is` accepts `visible`, `enabled`, `checked` or `editable`. Both commands require one element. A successful predicate prints `true` or `false` and exits 0 in either case. For `find`, `click`, `fill`, `type` and `press`, add `--strict` to reject ambiguous matches. `find role … --click` requires one match and uses the same permissions and session checks as `click`. It waits for the control to appear. Targeted actions check that the same element stays visible, enabled and still across two samples. Clicks check for obstructions at the center, including parent frames, and repeat the check after moving the pointer. Writes wait for a writable field. Ambiguous strict selectors and stale refs fail immediately. Only preparation is retried. After a page changes an inserted value, inspect it before deciding whether to try again. Coordinate clicks reject points outside the current viewport.
+`get` accepts `text`, `name`, `role` or `value`. Field values use snapshot masking and the same 200-character limit. `is` accepts `visible`, `enabled`, `checked` or `editable`. Both commands require one element. A successful predicate prints `true` or `false` and exits 0 in either case. For `find`, `click`, `fill`, `type` and `press`, add `--strict` to reject ambiguous matches. `find role … --click` requires one match and uses the same permissions and session checks as `click`. It waits for the control to appear. Targeted actions check that the same element stays visible, enabled and still across two samples. Clicks check for obstructions at the center, including parent frames, and repeat the check after moving the pointer. Writes wait for a writable field. Ambiguous strict selectors and stale refs fail immediately. Only preparation is retried. After a page changes an inserted value, inspect it before deciding whether to try again. Coordinate clicks reject points outside the current viewport. A timeout reports the last observed obstacle, such as a missing, hidden, covered or disabled control.
 
 ### Follow changes and export
 

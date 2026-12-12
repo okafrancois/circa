@@ -540,6 +540,12 @@ struct CLIControlServerTests {
         #expect(denied.error?.knownCode == .unauthorized)
         let answer = await router.handle(.init(id: .int(5), method: "tabs.dialog", params: ["tab": "1", "action": "accept"]))
         #expect(answer.error?.knownCode == .unauthorized)
+        for (method, params) in [("spaces.destroyIsolation", ["spaceID": "1", "profileID": "2"]),
+            ("sessions.create", ["session": "temp", "temporary": true]),
+            ("tabs.upload", ["tab": "id", "selector": "input", "origin": "https://example.test", "filename": "test", "dataBase64": ""])] as [(String, [String: CLIControlJSONValue])] {
+            let refused = await router.handle(.init(id: .int(6), method: method, params: params))
+            #expect(refused.error?.knownCode == .unauthorized)
+        }
         let extend = await router.handle(.init(id: .int(3), method: "access.limit", params: ["ttl": 1000]))
         #expect(extend.error?.knownCode == .unauthorized)
         let controller = CLIControlController(app: nil, locator: .init(dataRoot: root), appVersion: "1", bundleID: "test.circa")
@@ -578,7 +584,7 @@ struct CLIControlServerTests {
         for await update in queue.stream {
             if case .engine(let event) = update { events.append(event) }
         }
-        #expect(events == [.network(.response, 10, "Fetch", 204), .network(.finished, 10, "Other", 0)])
+        #expect(events == [.network(.response, 10, "Fetch", 204), .network(.finished, 10, "Fetch", 0)])
     }
 
     @Test("Network idle waits for all observed requests and a continuous quiet window")
@@ -635,6 +641,47 @@ struct CLIControlServerTests {
         let script = CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 10, firstElementID: 1)
         let elements = try #require(try await page.run(script)["elements"] as? [[String: Any]])
         #expect(elements.last?["name"] as? String == "Country")
+    }
+
+    @Test("A CLI isolation is a fresh, durable pair that cannot authorize a different or shared profile")
+    func isolationProof() async throws {
+        let root = URL(fileURLWithPath: "/private/tmp", isDirectory: true).appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BrowserStore()
+        let profile = await store.createProfile(name: "Main")
+        let main = try await store.createSpace(name: "Main", profileID: profile)
+        let window = try await store.createWindow(activeSpaceID: main)
+        let pair = try await store.createCLIIsolation(name: "Test", root: root)
+        #expect(try BrowserCLIIsolation.load(pair.spaceID, root: root.standardizedFileURL) == pair)
+        try pair.markRemoval(in: root)
+        #expect(try BrowserCLIIsolation.load(pair.spaceID, root: root)?.removalStarted == true)
+        #expect(try BrowserCLIIsolation.load(main, root: root) == nil)
+        #expect(try await store.captureWindowState(in: window).snapshot.activeSpaceID == main)
+        await #expect(throws: BrowserStoreError.self) { try await store.createCLIIsolation(name: "TEST", root: root) }
+        await #expect(throws: BrowserStoreError.self) {
+            try await store.removeSettingsSpace(main, expectedProfileID: profile, isolation: pair)
+        }
+        _ = try await store.createSpace(name: "Other", profileID: pair.profileID)
+        await #expect(throws: BrowserSettingsError.self) {
+            try await store.removeSettingsSpace(pair.spaceID, expectedProfileID: pair.profileID, isolation: pair)
+        }
+        let fresh = try await store.createCLIIsolation(name: "Fresh", root: root)
+        try await store.removeSettingsSpace(fresh.spaceID, expectedProfileID: fresh.profileID, isolation: fresh)
+        try await store.removeSettingsProfile(fresh.profileID)
+        try fresh.forget(in: root)
+        #expect(try BrowserCLIIsolation.load(fresh.spaceID, root: root) == nil)
+    }
+
+    @Test("End events retain their resource type, then forget the correlation")
+    func terminalResourceType() {
+        let hub = BrowserCLIObservers()
+        var received: [BrowserCLIEvent] = []
+        hub.add(UUID(), network: true, console: false) { received.append($0) }
+        hub.send(.network(.started, 11, "Fetch", 0))
+        hub.send(.network(.finished, 11, "Other", 0))
+        hub.send(.network(.failed, 11, "Other", 0))
+        #expect(received[1] == .network(.finished, 11, "Fetch", 0))
+        #expect(received[2] == .network(.failed, 11, "Other", 0))
     }
 
     @Test("Readiness probes wait for writable, visible controls without focusing or changing them")

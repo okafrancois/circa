@@ -109,22 +109,81 @@ extension CLIControlRouter {
                 "origin": limit.origin.map { .string($0) } ?? .null]
     }
 
-    func isolate(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
-        let name = try params.required("name").trimmingCharacters(in: .whitespacesAndNewlines)
-        let before = try await makeInventory()
-        let window = try before.window(nil)
-        guard !window.isStandalone, !name.isEmpty, name.count <= 64,
-              !before.spaces.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }),
-              !before.profiles.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
-            throw CLIControlErrorBody(.invalidParams, "Use a regular window and a new Space and profile name (1–64 characters).")
+    func isolationRecord(_ id: SpaceID) -> BrowserCLIIsolation? {
+        guard let root = limitMarker?.deletingLastPathComponent() else { return nil }
+        return try? BrowserCLIIsolation.load(id, root: root)
+    }
+
+    func isolate(_ params: CLIControlParams, temporary: Bool = false) async throws -> CLIControlJSONValue {
+        let name = try params.required(temporary ? "session" : "name").trimmingCharacters(in: .whitespacesAndNewlines)
+        let activate = try params.bool("activate") ?? false
+        guard !changingIsolation, let root = limitMarker?.deletingLastPathComponent(), let environment = app?.environment else {
+            throw CLIControlErrorBody(.invalidRequest, "Cannot create an isolated Space right now.")
         }
-        window.session.createSpace(name: name, newProfileName: name)
-        await window.session.waitForPendingCommands()
-        let after = try await makeInventory()
-        guard let created = after.spaces.first(where: { $0.name == name }),
-              !before.profiles.contains(where: { $0.id == created.profileID }) else {
-            throw CLIControlErrorBody(.internalError, "Could not create an isolated Space.")
+        changingIsolation = true
+        defer { changingIsolation = false }
+        let inventory = try await makeInventory()
+        let window = try inventory.window(nil)
+        guard !window.isStandalone else { throw CLIControlErrorBody(.invalidParams, "Use a regular window.") }
+        if temporary {
+            _ = try CLIControlSessionRegistry.validate(name)
+            guard temporarySessions[name] == nil, sessions.claimedTabs(for: name).isEmpty else {
+                throw CLIControlErrorBody(.invalidParams, "This session is already in use.")
+            }
         }
-        return ["spaceID": .string(created.id.rawValue.uuidString), "profileID": .string(created.profileID.rawValue.uuidString)]
+        let pair: BrowserCLIIsolation
+        do { pair = try await environment.store.createCLIIsolation(name: name, root: root) }
+        catch BrowserStoreError.invalidSpaceName {
+            throw CLIControlErrorBody(.invalidParams, "Use a new Space and profile name (1–64 characters).")
+        }
+        if temporary { temporarySessions[name] = pair }
+        await environment.refreshSettingsCatalog()
+        try Task.checkCancellation()
+        if activate { await window.session.showForControl(spaceID: pair.spaceID) }
+        var result: [String: CLIControlJSONValue] = ["spaceID": .string(pair.spaceID.rawValue.uuidString),
+            "profileID": .string(pair.profileID.rawValue.uuidString), "active": .bool(window.session.snapshot?.activeSpaceID == pair.spaceID)]
+        if temporary { result["session"] = .string(name); result["temporary"] = true }
+        return .object(result)
+    }
+
+    func destroyIsolation(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
+        guard !changingIsolation, let id = UUID(uuidString: try params.required("spaceID")),
+              let profile = UUID(uuidString: try params.required("profileID")),
+              let pair = isolationRecord(SpaceID(id)), pair.profileID.rawValue == profile else {
+            throw CLIControlErrorBody(.invalidParams, "Use both full IDs of a Space created by this version of isolate.")
+        }
+        changingIsolation = true
+        defer { changingIsolation = false }
+        try await removeIsolation(pair)
+        temporarySessions = temporarySessions.filter { $0.value.spaceID != pair.spaceID }
+        return ["spaceID": .string(id.uuidString), "profileID": .string(profile.uuidString), "destroyed": true]
+    }
+
+    func removeIsolation(_ pair: BrowserCLIIsolation) async throws {
+        guard limit == nil, let root = limitMarker?.deletingLastPathComponent(),
+              let record = isolationRecord(pair.spaceID), record.profileID == pair.profileID, record.name == pair.name,
+              let environment = app?.environment else { throw CLIControlLimit.denied }
+        let inventory = try await makeInventory()
+        guard inventory.profiles.contains(where: { $0.id == pair.profileID && $0.name == pair.name }),
+              !inventory.spaces.contains(where: { $0.profileID == pair.profileID && $0.id != pair.spaceID }) else {
+            throw CLIControlErrorBody(.invalidRequest, "The isolated profile changed or is shared. Use Settings.")
+        }
+        if inventory.spaces.contains(where: { $0.id == pair.spaceID }) {
+            do {
+                try await environment.store.validateCLIIsolation(pair)
+                try Task.checkCancellation()
+                try record.markRemoval(in: root)
+                try await environment.removeSpaceFromSettings(pair.spaceID, expectedProfileID: pair.profileID, isolation: pair)
+            } catch {
+                throw CLIControlErrorBody(.invalidRequest, "Close tabs and windows in this Space first. Renamed or shared profiles require Settings.")
+            }
+        } else if !record.removalStarted {
+            throw CLIControlErrorBody(.invalidRequest, "The original Space is gone. Use Settings to manage this profile.")
+        }
+        // If a previous attempt removed the Space, resume only the recorded profile.
+        try Task.checkCancellation()
+        do { try await environment.removeProfileFromSettings(pair.profileID) }
+        catch { throw CLIControlErrorBody(.invalidRequest, "The Space was removed. Retry profile removal or use Settings.") }
+        try pair.forget(in: root)
     }
 }

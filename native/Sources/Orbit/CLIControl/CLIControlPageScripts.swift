@@ -416,26 +416,27 @@ enum CLIControlPageScripts {
           reveal(found);
           const probe = \(probeID ?? 0);
           if (probe || \(click)) {
-            const blocked = { error: "not_found", message: "The element is hidden, disabled or covered." };
+            const blocked = message => ({ error: "not_found", message });
             if (\(writing) && el.tagName === "INPUT" && (el.type === "hidden" || el.type === "file"))
               return { error: "invalid_params", message: "Hidden and file inputs cannot be filled." };
-            if (\(writing) && (el.readOnly || el.getAttribute("aria-readonly") === "true")) return blocked;
+            if (\(writing) && (el.readOnly || el.getAttribute("aria-readonly") === "true")) return blocked("The element is read-only.");
             let point = position(el);
             for (const target of [el, ...found.chain]) {
-              if (!visible(target) || disabled(target)) return blocked;
+              if (!visible(target)) return blocked("The element is hidden.");
+              if (disabled(target)) return blocked("The element is disabled.");
               for (let ancestor = target; ancestor; ancestor = ancestor.parentElement || ancestor.getRootNode().host) {
-                if (viewOf(ancestor).getComputedStyle(ancestor).opacity === "0") return blocked;
+                if (viewOf(ancestor).getComputedStyle(ancestor).opacity === "0") return blocked("The element is hidden.");
                 if (ancestor.getAnimations?.().some(a => a.playState === "running" &&
                     Number.isFinite(a.effect?.getComputedTiming().endTime) &&
                     a.effect.getKeyframes().some(k => ["transform","translate","scale","rotate","width","height","left","top","opacity"]
-                      .some(key => key in k)))) return blocked;
+                      .some(key => key in k)))) return blocked("The element is animating.");
               }
               if (!\(click)) continue;
               let node = target;
               while (node) {
                 const tree = node.getRootNode();
                 const hit = tree.elementFromPoint(point.x, point.y);
-                if (!hit || !node.contains(hit)) return blocked;
+                if (!hit || !node.contains(hit)) return blocked("The element is covered.");
                 node = tree.host;
               }
               const host = target.ownerDocument.defaultView.frameElement;
@@ -451,6 +452,35 @@ enum CLIControlPageScripts {
           if (\(focus ? "true" : "false") && typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch (_) {} }
           if (\(requireFocus) && (!focused(found) || disabled(el))) return lostFocus;
           return describe(found);
+        })()
+        """
+    }
+
+    /// Deliver only explicitly supplied bytes. The browser never opens a peer-supplied path.
+    static func attachFile(ref: String?, selector: String?, generation: String?, origin: String, name: String, data: String) -> String {
+        """
+        (() => {
+        \(prelude)
+          const found = resolve(\(literal(ref)), \(literal(selector)), \(literal(generation)), true);
+          if (found.error) return found;
+          const el = found.el, view = viewOf(el);
+          const { protocol, hostname, port } = view.location;
+          if (protocol + "//" + hostname + ":" + (port || (protocol === "https:" ? "443" : "80")) !== \(literal(origin)))
+            return {error:"invalid_params", message:"The page origin changed."};
+          if (el.tagName !== "INPUT" || el.type !== "file" || el.webkitdirectory || disabled(el))
+            return {error:"invalid_params", message:"Choose an enabled file input."};
+          const name = \(literal(name));
+          const types = {txt:"text/plain",csv:"text/csv",json:"application/json",pdf:"application/pdf",
+                         png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp"};
+          const type = types[name.split(".").pop().toLowerCase()] || "application/octet-stream";
+          const transfer = new view.DataTransfer();
+          const bytes = Uint8Array.from(atob(\(literal(data))), c => c.charCodeAt(0));
+          transfer.items.add(new view.File([bytes], name, {type}));
+          el.files = transfer.files;
+          if (el.files.length !== 1 || el.files[0].size !== bytes.length)
+            return {error:"invalid_params", message:"The file input rejected the attachment."};
+          for (const event of ["input", "change"]) el.dispatchEvent(new view.Event(event, {bubbles:true}));
+          return {attached:true};
         })()
         """
     }

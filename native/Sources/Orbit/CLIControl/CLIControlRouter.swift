@@ -30,6 +30,8 @@ final class CLIControlRouter {
     // Reserve disjoint ranges before crossing into a renderer. Concurrent snapshots, even in
     // different tabs, cannot reissue a previous document's refs during this controller's lifetime.
     private var nextElementID = 1
+    var temporarySessions: [String: BrowserCLIIsolation] = [:]
+    var changingIsolation = false
     var limitMarker: URL?
     var limit: CLIControlLimit?
     var activeRequests = 0
@@ -136,6 +138,9 @@ final class CLIControlRouter {
         case .accessLimit: return try await limitAccess(params)
         case .accessStatus: return accessStatus()
         case .spacesIsolate: return try await isolate(params)
+        case .sessionsCreate: return try await isolate(params, temporary: true)
+        case .spacesDestroyIsolation: return try await destroyIsolation(params)
+        case .tabsUpload: return try await upload(params)
         }
     }
 
@@ -190,6 +195,7 @@ final class CLIControlRouter {
             [
                 "id": .string(space.id.rawValue.uuidString), "name": .string(space.name),
                 "profileID": .string(space.profileID.rawValue.uuidString),
+                "isolated": .bool(isolationRecord(space.id)?.profileID == space.profileID),
                 "profileName": .string(inventory.profiles.first { $0.id == space.profileID }?.name ?? ""),
                 "active": .bool(space.id == activeSpaceID),
                 "tabCount": .int(Int64(inventory.tabs.filter { $0.spaceID == space.id }.count)),
@@ -299,9 +305,16 @@ final class CLIControlRouter {
         let url = try Self.validateNavigationURL(try params.required("url"))
         let session = try sessionName(params)
         let inventory = try await makeInventory()
+        if session != nil, changingIsolation { throw CLIControlErrorBody(.invalidRequest, "Wait for the Space change to finish.") }
         let window = try inventory.window(try params.string("window"))
         let space: CLIControlInventory.Space
-        if let spaceRef = try params.string("space") { space = try inventory.space(spaceRef) }
+        if let session, let pair = temporarySessions[session] {
+            guard let target = inventory.spaces.first(where: { $0.id == pair.spaceID && $0.profileID == pair.profileID }),
+                  try params.string("space").map({ try inventory.space($0).id == pair.spaceID }) ?? true else {
+                throw CLIControlErrorBody(.invalidParams, "This temporary session requires its own Space.")
+            }
+            space = target
+        } else if let spaceRef = try params.string("space") { space = try inventory.space(spaceRef) }
         else if let active = inventory.spaces.first(where: { $0.id == window.activeSpaceID }) { space = active }
         else { throw CLIControlErrorBody(.notFound, "The window has no active Space.") }
         if let scope = limit?.space, scope != space.id.rawValue { throw CLIControlLimit.denied }
@@ -390,6 +403,9 @@ final class CLIControlRouter {
     private func claimTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let session = try CLIControlSessionRegistry.validate(try params.required("session"))
         let (tab, _) = try await resolveTab(params)
+        if let pair = temporarySessions[session], pair.spaceID != tab.spaceID || pair.profileID != tab.profileID {
+            throw CLIControlErrorBody(.invalidParams, "Temporary sessions cannot claim tabs in another Space.")
+        }
         let previous = sessions.owner(of: tab.tabID.rawValue)
         try sessions.claim(tabID: tab.tabID.rawValue, session: session, force: try params.bool("force") ?? false)
         return ["id": .string(tab.tabID.rawValue.uuidString), "session": .string(session),
@@ -409,11 +425,17 @@ final class CLIControlRouter {
 
     private func listSessions() async throws -> CLIControlJSONValue {
         _ = try await makeInventory()
-        return ["sessions": .array(sessions.listSessions().map { session in
-            [
-                "name": .string(session.name), "tabIDs": .array(session.tabIDs.map { .string($0.uuidString) }),
-                "tabCount": .int(Int64(session.tabIDs.count)),
-            ]
+        let names = Set(sessions.listSessions().map(\.name)).union(temporarySessions.keys)
+        return ["sessions": .array(names.sorted().map { name in
+            let ids = sessions.claimedTabs(for: name)
+            var row: [String: CLIControlJSONValue] = ["name": .string(name), "tabCount": .int(Int64(ids.count)),
+                "tabIDs": .array(ids.map { .string($0.uuidString) })]
+            if let pair = temporarySessions[name] {
+                row["temporary"] = true
+                row["spaceID"] = .string(pair.spaceID.rawValue.uuidString)
+                row["profileID"] = .string(pair.profileID.rawValue.uuidString)
+            }
+            return .object(row)
         })]
     }
 
@@ -422,6 +444,14 @@ final class CLIControlRouter {
     private func closeSession(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let session = try CLIControlSessionRegistry.validate(try params.required("session"))
         let inventory = try await makeInventory()
+        let temporary = temporarySessions[session]
+        if let temporary {
+            guard !changingIsolation, inventory.tabs.allSatisfy({ entry in
+                sessions.owner(of: entry.tabID.rawValue) != session || entry.spaceID == temporary.spaceID
+            }) else { throw CLIControlErrorBody(.invalidRequest, "Release tabs outside this temporary Space first.") }
+            changingIsolation = true
+        }
+        defer { if temporary != nil { changingIsolation = false } }
         var closedTabIDs: [UUID] = []
         for tabID in sessions.claimedTabs(for: session) {
             // Re-check ownership: a claim may have moved while earlier tabs closed.
@@ -436,9 +466,15 @@ final class CLIControlRouter {
             }
         }
         try Task.checkCancellation()
+        var result: [String: CLIControlJSONValue] = ["session": .string(session),
+            "closedTabIDs": .array(closedTabIDs.map { .string($0.uuidString) }), "closedCount": .int(Int64(closedTabIDs.count))]
+        if let temporary {
+            try await removeIsolation(temporary)
+            temporarySessions[session] = nil
+            result["destroyed"] = true
+        }
         sessions.removeSession(session)
-        return ["session": .string(session), "closedTabIDs": .array(closedTabIDs.map { .string($0.uuidString) }),
-                "closedCount": .int(Int64(closedTabIDs.count))]
+        return .object(result)
     }
 
     private func navigateTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
@@ -616,8 +652,13 @@ final class CLIControlRouter {
         let data = try await surface.cliCapturePNGScreenshot(fullPage: try params.bool("fullPage") ?? false, width: width)
         try Self.check(surface)
         let state = surface.navigationState
+        guard data.count >= 24 else { throw BrowserCLIControlError.screenshotFailed("Invalid PNG.") }
+        let pixels = data[16..<20].reduce(Int64(0)) { $0 * 256 + Int64($1) }
+        let height = data[20..<24].reduce(Int64(0)) { $0 * 256 + Int64($1) }
+        let reduced = try params.bool("fullPage") == true && Double(pixels) < surface.documentView.bounds.width * 0.75
         return [
             "id": .string(tab.tabID.rawValue.uuidString), "url": .string(surface.currentURL?.absoluteString ?? ""),
+            "width": .int(pixels), "height": .int(height), "reduced": .bool(reduced),
             "title": .string(state.title ?? ""), "mimeType": "image/png", "byteCount": .int(Int64(data.count)),
             "dataBase64": .string(data.base64EncodedString()),
         ]
@@ -700,6 +741,27 @@ final class CLIControlRouter {
         result["x"] = .number(x)
         result["y"] = .number(y)
         return .object(result)
+    }
+
+    private func upload(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
+        let origin = try CLIControlLimit.parseOrigin(params.required("origin"))
+        let name = try params.required("filename")
+        let bytes = try params.required("dataBase64")
+        guard !name.isEmpty, name != ".", name != "..", name.utf8.count <= 255,
+              !name.contains("/"), !name.contains("\\"), name.rangeOfCharacter(from: .controlCharacters) == nil,
+              let data = Data(base64Encoded: bytes), data.count <= 524288 else {
+            throw CLIControlErrorBody(.invalidParams, "Supply a base name and at most 512 KiB of file data.")
+        }
+        let (tab, surface) = try await resolveTabSurface(params, enforceClaim: true)
+        guard let url = surface.navigationState.committedURL, CLIControlLimit.webOrigin(url) == origin else {
+            throw CLIControlErrorBody(.invalidParams, "The page origin changed.")
+        }
+        try checkClaim(tab, params)
+        let result = try await runScript(surface, CLIControlPageScripts.attachFile(
+            ref: params.string("ref"), selector: params.string("selector"), generation: params.string("generation"),
+            origin: origin, name: name, data: bytes), ref: params.string("ref"))
+        guard result["attached"] == true else { throw CLIControlErrorBody(.invalidRequest, "Attachment failed.") }
+        return ["id": .string(tab.tabID.rawValue.uuidString), "byteCount": .int(Int64(data.count)), "attached": true]
     }
 
     private func fillTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
@@ -786,6 +848,7 @@ final class CLIControlRouter {
         var expected = try params.string("generation")
         var previous: CLIControlJSONValue?
         var pointer: Target?
+        var reason = "The target is moving."
         while ContinuousClock.now < deadline {
             try Self.check(surface)
             guard surface.documentGeneration == generation, tab.window.session.surface(for: tab.occurrenceID) === surface else {
@@ -827,13 +890,15 @@ final class CLIControlRouter {
                     try await surface.cliPositionPointer(x: x, y: y)
                     pointer = target
                 }
+                reason = "The target is moving."
                 previous = value
             } catch let error as CLIControlErrorBody where error.knownCode == .notFound {
+                reason = error.message
                 previous = nil
             }
             try await Task.sleep(until: min(deadline, .now.advanced(by: .milliseconds(previous == nil ? 100 : 45))), clock: .continuous)
         }
-        throw CLIControlErrorBody(.timeout, "The target did not become visible, enabled and stable before the timeout.")
+        throw CLIControlErrorBody(.timeout, "Timed out waiting for the target. \(reason)")
     }
 
     // MARK: Helpers
@@ -863,6 +928,9 @@ final class CLIControlRouter {
     private static let scriptMessages: Set<String> = [
         "Refs look like @e3, or @f1e2 inside a frame.", "Give a ref or a selector.", "No element matches the selector.",
         "The element did not keep focus.", "More than one element matches.", "The element is hidden, disabled or covered.",
+        "The element is hidden.", "The element is covered.", "The element is disabled.",
+        "The element is read-only.", "The element is animating.", "Choose an enabled file input.",
+        "The file input rejected the attachment.", "The page origin changed.",
         "Hidden and file inputs cannot be filled.", "The control rejected the value.",
         "The element is disabled or read-only.", "No option matches the value.",
         "The element is not a form control or editable region.", "Invalid CSS selector",

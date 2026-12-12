@@ -4,7 +4,12 @@ public extension BrowserStore {
     /// Removes one captured identity, closing every occurrence across windows. Favorites belong
     /// to the profile and stay shared; Pinned and Today tabs remain recoverable in its archive.
     /// The final global Space is protected, even when other profiles have no Spaces.
-    func removeSettingsSpace(_ id: SpaceID, expectedProfileID: ProfileID? = nil) throws {
+    func removeSettingsSpace(_ id: SpaceID, expectedProfileID: ProfileID? = nil,
+                             isolation: BrowserCLIIsolation? = nil) throws {
+        if let isolation {
+            guard isolation.spaceID == id, isolation.profileID == expectedProfileID else { throw BrowserStoreError.staleContext }
+            try validateCLIIsolation(isolation)
+        }
         guard let space = spaces[id] else { throw BrowserStoreError.spaceMissing }
         if let expectedProfileID, expectedProfileID != space.profileID { throw BrowserStoreError.staleContext }
         try requireAvailableProfile(space.profileID)

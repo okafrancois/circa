@@ -19,6 +19,7 @@ public final class BrowserCLIObservers {
         let console: Bool
         let receive: @MainActor (BrowserCLIEvent) -> Void
     }
+    private var resourceTypes: [UInt64: String] = [:]
     private var listeners: [UUID: Listener] = [:]
     public init() {}
     public var network: Bool { listeners.values.contains { $0.network } }
@@ -29,9 +30,19 @@ public final class BrowserCLIObservers {
         listeners[id] = Listener(network: network, console: console, receive: receive)
     }
 
-    public func remove(_ id: UUID) { listeners[id] = nil }
+    public func remove(_ id: UUID) {
+        listeners[id] = nil
+        if !network { resourceTypes.removeAll() }
+    }
 
     public func send(_ event: BrowserCLIEvent) {
+        var event = event
+        if case .network(let phase, let key, let type, let status) = event {
+            let known = type == "Other" ? resourceTypes[key] ?? type : type
+            event = .network(phase, key, known, status)
+            if phase == .finished || phase == .failed { resourceTypes[key] = nil }
+            else if resourceTypes.count < 4096 { resourceTypes[key] = known }
+        }
         for listener in listeners.values {
             switch event {
             case .network, .gap: guard listener.network else { continue }

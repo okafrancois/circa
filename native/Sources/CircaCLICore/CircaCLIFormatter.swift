@@ -51,7 +51,7 @@ public struct CircaCLIFormatter {
         case .opened:
             if let id = result["id"] ?? result["tab"]?["id"], let shown = Self.scalar(id) { text = shown }
             else { text = Self.action(result) }
-        case .action: text = Self.action(result)
+        case .action, .upload, .trace, .mcp: text = Self.action(result)
         case .pageText: text = pageText(result)
         case .snapshot: text = snapshot(result)
         case .eval: text = eval(result)
@@ -182,10 +182,10 @@ public struct CircaCLIFormatter {
     }
 
     static let inventoryColumns: [CircaCLIInventory: [String]] = [
-        .spaces: ["id", "name", "profileName", "active", "tabCount"],
+        .spaces: ["id", "name", "profileName", "active", "tabCount", "isolated"],
         .windows: ["id", "active", "activeSpaceName", "restricted", "title", "tabCount"],
         .tabs: ["id", "spaceName", "session", "active", "pinned", "loading", "restricted", "title", "url"],
-        .sessions: ["name", "tabCount", "tabIDs"],
+        .sessions: ["name", "tabCount", "tabIDs", "temporary", "spaceID"],
     ]
 
     static func inventory(_ kind: CircaCLIInventory, _ result: CLIControlJSONValue) -> String {
@@ -284,7 +284,7 @@ public enum CircaCLIScreenshot {
             throw CircaCLIClientError.localFailure("Cannot write the screenshot to \(url.path): \(error.localizedDescription)")
         }
         var summary: [String: CLIControlJSONValue] = ["path": .string(url.path), "byteCount": .int(Int64(data.count))]
-        for key in ["id", "url", "title", "width", "height"] { if let value = result[key] { summary[key] = value } }
+        for key in ["id", "url", "title", "width", "height", "reduced"] { if let value = result[key] { summary[key] = value } }
         if rawBase64 { summary["dataBase64"] = .string(encoded) }
         return .object(summary)
     }

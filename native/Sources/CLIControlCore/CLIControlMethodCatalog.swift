@@ -38,6 +38,9 @@ public enum CLIControlMethod: String, Sendable, CaseIterable {
     case tabsNetwork = "tabs.network"
     case accessLimit = "access.limit"
     case accessStatus = "access.status"
+    case spacesDestroyIsolation = "spaces.destroyIsolation"
+    case sessionsCreate = "sessions.create"
+    case tabsUpload = "tabs.upload"
     case spacesIsolate = "spaces.isolate"
 }
 
@@ -237,9 +240,23 @@ public enum CLIControlCatalog {
                              required: ["ttl"]), result: "{ limited, expired, readOnly, remainingSeconds, tab, space, origin }"),
         .init(.accessStatus, "access", area: "access", mutates: false,
               description: "Show the current browser-wide command limits.", result: "{ limited, expired, readOnly, remainingSeconds, tab, space, origin }"),
-        .init(.spacesIsolate, "isolate <name>", area: "spaces", mutates: true,
-              description: "Create and select a persistent Space with its own new profile.",
-              params: schema(["name": string("New Space and profile name.")], required: ["name"]), result: "{ spaceID, profileID }"),
+        .init(.spacesIsolate, "isolate <name> [--foreground]", area: "spaces", mutates: true,
+              description: "Create a persistent Space and new profile in the background. Use --foreground to select it.",
+              params: schema(["name": string("New Space and profile name."), "activate": boolean("Select the new Space.")],
+                             required: ["name"]), result: "{ spaceID, profileID, active }"),
+        .init(.spacesDestroyIsolation, "isolate destroy <space-id> --confirm <profile-id>", area: "spaces", mutates: true,
+              description: "Permanently remove an empty CLI-created Space and its profile. Requires both full IDs.",
+              params: schema(["spaceID": string("Full Space UUID."), "profileID": string("Confirm the full profile UUID.")],
+                             required: ["spaceID", "profileID"]), result: "{ spaceID, profileID, destroyed }"),
+        .init(.sessionsCreate, "sessions create <name> --temporary", area: "sessions", mutates: true,
+              description: "Route session opens to a new background Space. Closing this session deletes its temporary profile.",
+              params: schema(["session": session, "temporary": ["type": "boolean", "enum": [true]]],
+                             required: ["session", "temporary"]), result: "{ session, spaceID, profileID, active, temporary }"),
+        .init(.tabsUpload, "upload <@ref|selector> <file> --tab <id> --origin <origin>", pageData: true, area: "page", mutates: true,
+              description: "Attach one regular file of up to 512 KiB to a unique file input. A site may immediately send it.",
+              params: schema(["tab": tab, "selector": selector, "ref": ref, "generation": generation, "session": session,
+                              "origin": string("Intended HTTP(S) origin."), "filename": string("Base name only."), "dataBase64": string("File contents.")],
+                             required: ["tab", "origin", "filename", "dataBase64"]), result: "{ id, byteCount, attached }"),
     ]
 
     private static func choice(_ values: [String]) -> CLIControlJSONValue {
@@ -271,7 +288,7 @@ public extension CLIControlMethodDescriptor {
               values["state"] == nil || values["selector"] != nil else {
             throw invalid("Conflicting or incomplete target.")
         }
-        if ["tabs.get", "tabs.is", "tabs.click", "tabs.fill"].contains(name), targets == 0 && !point {
+        if ["tabs.get", "tabs.is", "tabs.click", "tabs.fill", "tabs.upload"].contains(name), targets == 0 && !point {
             throw invalid("A target is required.")
         }
         for key in ["tab", "window", "space", "selector", "ref", "role", "generation", "search"] where values[key] == "" {
@@ -322,9 +339,11 @@ extension CLIControlMethod {
         case .methods:
             return object("", ["methods": array(object("name usage area description result", [
                 "mutates": flag, "pageData": flag, "raisesIndicator": flag, "params": ["type": "object"], "resultSchema": ["type": "object"]]))])
-        case .spacesList: return object("", ["spaces": array(object("id name profileID profileName", ["active": flag, "tabCount": integer]))])
+        case .spacesList: return object("", ["spaces": array(object("id name profileID profileName", ["isolated": flag, "active": flag, "tabCount": integer]))])
         case .spacesActivate: return object("windowID spaceID spaceName")
-        case .spacesIsolate: return object("spaceID profileID")
+        case .spacesIsolate, .sessionsCreate: return object("spaceID profileID session", ["active": flag, "temporary": flag])
+        case .spacesDestroyIsolation: return object("spaceID profileID", ["destroyed": flag])
+        case .tabsUpload: return object("id", ["attached": flag, "byteCount": integer])
         case .windowsList: return object("", ["windows": array(object("id title activeSpaceID activeSpaceName", ["active": flag, "tabCount": integer, "restricted": flag]))])
         case .tabsList, .tabsOpen:
             let row = object("id occurrenceID windowID spaceID spaceName profileID title url", [
@@ -347,11 +366,12 @@ extension CLIControlMethod {
         case .tabsEval: return object("id url", ["value": [:]])
         case .tabsGet: return object("id", ["value": nullable])
         case .tabsIs: return object("id", ["value": flag])
-        case .tabsScreenshot, .tabsPdf: return object("id url title mimeType dataBase64", ["byteCount": integer])
+        case .tabsScreenshot: return object("id url title mimeType dataBase64", ["byteCount": integer, "width": integer, "height": integer, "reduced": flag])
+        case .tabsPdf: return object("id url title mimeType dataBase64", ["byteCount": integer])
         case .tabsClaim: return object("id session", ["previousSession": nullable])
         case .tabsRelease: return object("id", ["released": flag, "previousSession": nullable])
-        case .sessionsList: return object("", ["sessions": array(object("name", ["tabCount": integer, "tabIDs": array(text)]))])
-        case .sessionsClose: return object("session", ["closedCount": integer, "closedTabIDs": array(text)])
+        case .sessionsList: return object("", ["sessions": array(object("name spaceID profileID", ["temporary": flag, "tabCount": integer, "tabIDs": array(text)]))])
+        case .sessionsClose: return object("session", ["destroyed": flag, "closedCount": integer, "closedTabIDs": array(text)])
         case .tabsDownloads: return object("id", ["downloads": download])
         case .tabsNetwork: return timing
         case .tabsWatch: return page(["live": flag, "event": text, "sequence": integer, "downloads": download,

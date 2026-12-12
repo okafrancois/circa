@@ -98,6 +98,10 @@ public struct CircaCLIRunner {
     }
 
     func execute(_ invocation: CircaCLIInvocation) throws {
+        if case .mcp(let actions) = invocation.output {
+            try serveMCP(invocation.options, actions: actions)
+            return
+        }
         let socketPath = try resolveSocket(invocation.options)
         let client = CircaCLIClient(socketPath: socketPath, timeout: invocation.options.timeout)
         defer { client.close() }
@@ -106,6 +110,7 @@ public struct CircaCLIRunner {
         // Earlier v1 servers silently ignore unknown parameters. Never report a successful
         // wait or a filtered inventory unless the running browser supports the condition.
         var conditions = ["strict", "networkIdle", "console"]
+        if invocation.method == "spaces.isolate" { conditions.append("activate") }
         if invocation.method == "tabs.click" { conditions.append("role") }
         if let key = ["tabs.wait": "state", "tabs.list": "search", "tabs.snapshot": "diff"][invocation.method] {
             conditions.append(key)
@@ -118,7 +123,19 @@ public struct CircaCLIRunner {
             }
         }
         let formatter = CircaCLIFormatter(json: invocation.options.json, makeNonce: makeNonce)
-        var result = try client.call(invocation.method, params: invocation.params) { event in
+        var params = invocation.params
+        if case .upload(let path) = invocation.output {
+            params["dataBase64"] = .string(try CircaCLIFileInput.read(absolute(path)).base64EncodedString())
+        }
+        if case .trace(let path) = invocation.output {
+            let trace = try CircaCLITrace(path: absolute(path))
+            let end = try client.call(invocation.method, params: params) { try trace.append($0) }
+            try trace.append(end)
+            try trace.finish()
+            writeOutput(formatter.render(invocation, result: ["path": .string(path), "events": .int(trace.count)]))
+            return
+        }
+        var result = try client.call(invocation.method, params: params) { event in
             writeOutput(formatter.render(invocation, result: event))
         }
         if invocation.method == "status", var fields = result.objectValue {
@@ -143,7 +160,11 @@ public struct CircaCLIRunner {
         }
         if case .screenshot(let outputPath, let rawBase64) = invocation.output {
             let path = outputPath.map(absolute) ?? CircaCLIScreenshot.defaultPath(temporaryDirectory: temporaryDirectory)
+            let reduced = result["reduced"] == true
             result = try CircaCLIScreenshot.save(result, to: path, rawBase64: rawBase64)
+            if reduced && !invocation.options.json {
+                writeError("circa: Full-page image is much narrower than the viewport. Use a viewport screenshot for readable detail.\n")
+            }
         }
         if case .pdf(let output) = invocation.output {
             let path = absolute(output)
