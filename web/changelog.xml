@@ -4,10 +4,78 @@
   <title>Circa releases</title>
   <link href="https://circabrowser.com/changelog.xml" rel="self" />
   <link href="https://circabrowser.com/changelog" rel="alternate" />
-  <updated>2026-12-12T00:00:00Z</updated>
+  <updated>2026-12-13T00:00:00Z</updated>
   <author>
     <name>Circa</name>
   </author>
+  <entry>
+    <id>https://circabrowser.com/changelog/0.77.0-nightly.4/</id>
+    <title>0.77.0-nightly.4 — Circa keeps isolated work in the background and can clean up a temporary profile when you finish.</title>
+    <link href="https://circabrowser.com/changelog/0.77.0-nightly.4/" />
+    <updated>2026-12-13T00:00:00Z</updated>
+    <published>2026-12-13T00:00:00Z</published>
+    <category term="nightly" />
+    <summary>Circa keeps isolated work in the background and can clean up a temporary profile when you finish.
+
+5 new · 2 fixed
+
+## New
+
+- `circa isolate QA` creates a separate Space and profile in the background. Add `--foreground` to switch to it. After closing its tabs, permanently remove the pair with `circa isolate destroy SPACE_ID --confirm PROFILE_ID`. Both full IDs are required.
+- `circa sessions create QA --temporary` routes `open --session QA` to its own background Space. `circa sessions close QA` closes its claimed tabs and deletes its temporary Space and profile.
+- Attach one file of up to 512 KiB with `circa upload '#file' report.pdf --tab ID --origin https://example.org`. The page can send the file immediately.
+- Save a local timeline with `circa trace --tab ID -o new.jsonl`. It includes navigation, request phases, console levels and download progress without page titles, URLs or console text.
+- Connect an MCP client over standard input and output with `circa mcp --tab FULL_ID`. The tools are read-only by default. Add `--allow-actions` to enable click, fill, type and press for that tab.
+
+## Fixed
+
+- A timeout now reports the last obstacle, including missing, hidden, disabled, moving or covered controls. Network completion events retain the resource type seen earlier in the request.
+- Full-page screenshots report pixel dimensions and warn when the image is much narrower than the viewport.
+
+## Known limits
+
+- Only pairs recorded by this version or later are eligible for CLI removal. Renamed or shared profiles need Settings. Access limits disable creation, deletion and file attachment.
+- Temporary profiles use disk storage until cleanup. Session bindings expire on browser restart. Use the saved IDs with `isolate destroy` for any remaining pair.
+- Uploads use synthetic input and change events. Sites requiring a native chooser can reject them.
+</summary>
+    <content type="html">&lt;article class="release" id="v0.77.0-nightly.4" data-version="0.77.0-nightly.4" data-channel="nightly" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.77.0-nightly.4" aria-label="Link to version 0.77.0-nightly.4"&gt;0.77.0-nightly.4&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-13"&gt;December 13, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Nightly&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Circa keeps isolated work in the background and can clean up a temporary profile when you finish.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;5 new · 2 fixed&lt;/p&gt;
+  &lt;h4&gt;New&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;&lt;code&gt;circa isolate QA&lt;/code&gt; creates a separate Space and profile in the background. Add &lt;code&gt;--foreground&lt;/code&gt; to switch to it. After closing its tabs, permanently remove the pair with &lt;code&gt;circa isolate destroy SPACE_ID --confirm PROFILE_ID&lt;/code&gt;. Both full IDs are required.&lt;/li&gt;
+    &lt;li&gt;&lt;code&gt;circa sessions create QA --temporary&lt;/code&gt; routes &lt;code&gt;open --session QA&lt;/code&gt; to its own background Space. &lt;code&gt;circa sessions close QA&lt;/code&gt; closes its claimed tabs and deletes its temporary Space and profile.&lt;/li&gt;
+    &lt;li&gt;Attach one file of up to 512 KiB with &lt;code&gt;circa upload &amp;#x27;#file&amp;#x27; report.pdf --tab ID --origin https://example.org&lt;/code&gt;. The page can send the file immediately.&lt;/li&gt;
+    &lt;li&gt;Save a local timeline with &lt;code&gt;circa trace --tab ID -o new.jsonl&lt;/code&gt;. It includes navigation, request phases, console levels and download progress without page titles, URLs or console text.&lt;/li&gt;
+    &lt;li&gt;Connect an MCP client over standard input and output with &lt;code&gt;circa mcp --tab FULL_ID&lt;/code&gt;. The tools are read-only by default. Add &lt;code&gt;--allow-actions&lt;/code&gt; to enable click, fill, type and press for that tab.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;A timeout now reports the last obstacle, including missing, hidden, disabled, moving or covered controls. Network completion events retain the resource type seen earlier in the request.&lt;/li&gt;
+    &lt;li&gt;Full-page screenshots report pixel dimensions and warn when the image is much narrower than the viewport.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Known limits&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Only pairs recorded by this version or later are eligible for CLI removal. Renamed or shared profiles need Settings. Access limits disable creation, deletion and file attachment.&lt;/li&gt;
+    &lt;li&gt;Temporary profiles use disk storage until cleanup. Session bindings expire on browser restart. Use the saved IDs with &lt;code&gt;isolate destroy&lt;/code&gt; for any remaining pair.&lt;/li&gt;
+    &lt;li&gt;Uploads use synthetic input and change events. Sites requiring a native chooser can reject them.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.77.0-nightly.4/sessions.jpg" aria-label="Open a tab in a temporary Space and remove the session while the current Space stays selected."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.77.0-nightly.4/sessions.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.77.0-nightly.4/sessions.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Open a tab in a temporary Space and remove the session while the current Space stays selected.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.77.0-nightly.4/tools.jpg" aria-label="Attach a test file, find and click Review through MCP and record the request in a local trace."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.77.0-nightly.4/tools.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.77.0-nightly.4/tools.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Attach a test file, find and click Review through MCP and record the request in a local trace.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.77.0-nightly.4/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
   <entry>
     <id>https://circabrowser.com/changelog/0.77.0-nightly.3/</id>
     <title>0.77.0-nightly.3 — Circa waits for controls to be ready and lets you answer page dialogs from the terminal.</title>

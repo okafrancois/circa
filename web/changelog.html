@@ -53,7 +53,8 @@
 <p class="mono vn-title">Releases</p>
 <label for="release-search" hidden id="search-label">Find a release</label>
 <input id="release-search" type="search" placeholder="Find a release" aria-label="Find a release" hidden>
-<nav aria-label="Versions" id="versions"><a href="#v0.77.0-nightly.3" data-channel="nightly" data-version="0.77.0-nightly.3">0.77.0-nightly.3</a>
+<nav aria-label="Versions" id="versions"><a href="#v0.77.0-nightly.4" data-channel="nightly" data-version="0.77.0-nightly.4">0.77.0-nightly.4</a>
+<a href="#v0.77.0-nightly.3" data-channel="nightly" data-version="0.77.0-nightly.3">0.77.0-nightly.3</a>
 <a href="#v0.77.0-nightly.2" data-channel="nightly" data-version="0.77.0-nightly.2">0.77.0-nightly.2</a>
 <a href="#v0.77.0-nightly.1" data-channel="nightly" data-version="0.77.0-nightly.1">0.77.0-nightly.1</a>
 <a href="#v0.76.0" data-channel="stable" data-version="0.76.0">0.76.0</a>
@@ -259,7 +260,44 @@
 <a href="#v0.1.0" data-channel="stable" data-version="0.1.0">0.1.0</a></nav>
 <a class="archive-link" href="changelog.xml">Subscribe via Atom ↗</a>
 </aside>
-<div class="timeline"><div id="releases"><article class="release" id="v0.77.0-nightly.3" data-version="0.77.0-nightly.3" data-channel="nightly" data-latest="false">
+<div class="timeline"><div id="releases"><article class="release" id="v0.77.0-nightly.4" data-version="0.77.0-nightly.4" data-channel="nightly" data-latest="false">
+  <div class="release-meta"><h2><a href="#v0.77.0-nightly.4" aria-label="Link to version 0.77.0-nightly.4">0.77.0-nightly.4</a></h2>
+  <time datetime="2026-12-13">December 13, 2026</time><span class="release-channel">Nightly</span></div>
+  <div class="release-copy"><h3>Circa keeps isolated work in the background and can clean up a temporary profile when you finish.</h3>
+  <p class="release-counts">5 new · 2 fixed</p>
+  <h4>New</h4>
+  <ul>
+    <li><code>circa isolate QA</code> creates a separate Space and profile in the background. Add <code>--foreground</code> to switch to it. After closing its tabs, permanently remove the pair with <code>circa isolate destroy SPACE_ID --confirm PROFILE_ID</code>. Both full IDs are required.</li>
+    <li><code>circa sessions create QA --temporary</code> routes <code>open --session QA</code> to its own background Space. <code>circa sessions close QA</code> closes its claimed tabs and deletes its temporary Space and profile.</li>
+    <li>Attach one file of up to 512 KiB with <code>circa upload &#x27;#file&#x27; report.pdf --tab ID --origin https://example.org</code>. The page can send the file immediately.</li>
+    <li>Save a local timeline with <code>circa trace --tab ID -o new.jsonl</code>. It includes navigation, request phases, console levels and download progress without page titles, URLs or console text.</li>
+    <li>Connect an MCP client over standard input and output with <code>circa mcp --tab FULL_ID</code>. The tools are read-only by default. Add <code>--allow-actions</code> to enable click, fill, type and press for that tab.</li>
+  </ul>
+  <h4>Fixed</h4>
+  <ul>
+    <li>A timeout now reports the last obstacle, including missing, hidden, disabled, moving or covered controls. Network completion events retain the resource type seen earlier in the request.</li>
+    <li>Full-page screenshots report pixel dimensions and warn when the image is much narrower than the viewport.</li>
+  </ul>
+  <h4>Known limits</h4>
+  <ul>
+    <li>Only pairs recorded by this version or later are eligible for CLI removal. Renamed or shared profiles need Settings. Access limits disable creation, deletion and file attachment.</li>
+    <li>Temporary profiles use disk storage until cleanup. Session bindings expire on browser restart. Use the saved IDs with <code>isolate destroy</code> for any remaining pair.</li>
+    <li>Uploads use synthetic input and change events. Sites requiring a native chooser can reject them.</li>
+  </ul>
+  <figure class="release-media">
+    <video muted loop playsinline controls preload="none" poster="assets/releases/0.77.0-nightly.4/sessions.jpg" aria-label="Open a tab in a temporary Space and remove the session while the current Space stays selected.">
+      <source src="assets/releases/0.77.0-nightly.4/sessions.mp4" type="video/mp4">
+      <a href="assets/releases/0.77.0-nightly.4/sessions.mp4">Download the clip</a>
+    </video><figcaption>Open a tab in a temporary Space and remove the session while the current Space stays selected.</figcaption></figure>
+  <figure class="release-media">
+    <video muted loop playsinline controls preload="none" poster="assets/releases/0.77.0-nightly.4/tools.jpg" aria-label="Attach a test file, find and click Review through MCP and record the request in a local trace.">
+      <source src="assets/releases/0.77.0-nightly.4/tools.mp4" type="video/mp4">
+      <a href="assets/releases/0.77.0-nightly.4/tools.mp4">Download the clip</a>
+    </video><figcaption>Attach a test file, find and click Review through MCP and record the request in a local trace.</figcaption></figure>
+  <a class="release-source" href="changelog/0.77.0-nightly.4/">Release permalink ↗</a>
+  </div>
+</article>
+<article class="release" id="v0.77.0-nightly.3" data-version="0.77.0-nightly.3" data-channel="nightly" data-latest="false">
   <div class="release-meta"><h2><a href="#v0.77.0-nightly.3" aria-label="Link to version 0.77.0-nightly.3">0.77.0-nightly.3</a></h2>
   <time datetime="2026-12-12">December 12, 2026</time><span class="release-channel">Nightly</span></div>
   <div class="release-copy"><h3>Circa waits for controls to be ready and lets you answer page dialogs from the terminal.</h3>
