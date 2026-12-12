@@ -84,7 +84,7 @@ Several agents can share one Circa without stepping on each other or on the user
 
 - Off by default: `allowCommandLineControl = false` in `BrowserSettingsDocument`.
 - Exposed in Settings › Advanced (**Allow control from the command line**) and in the Developer menu.
-- Settings › Advanced also has an **Install circa Command** button. It links `~/.local/bin/circa` to the bundled binary (symlinks only; it never overwrites a regular file) and warns when `~/.local/bin` is not on `PATH`.
+- Settings › Advanced also has an **Install circa Command** button. It links `~/.local/bin/circa` to the bundled binary (symlinks only; it never overwrites a regular file) and warns, with a line to copy, when the login shell's `PATH` lacks `~/.local/bin`. The app's own `PATH` is not used: an app opened from the Dock does not get the shell's.
 - The socket exists only while the setting is on. Turning it off closes the listener, drops open connections and removes the socket at once.
 - No RPC method can change this setting. Only the user can turn it on.
 

@@ -51,6 +51,45 @@ struct CLIControlCommandInstallerTests {
         #expect(box.installer(path: "").status() == .installed(onPath: false))
     }
 
+    /// A stand-in login shell that prints a greeting, then runs the request with its own PATH.
+    private func shell(_ box: Sandbox, path: String, timeout: TimeInterval = 5, before: String = "echo hello") throws -> CLIControlShellPath {
+        let url = box.root.appendingPathComponent("zsh")
+        try Data("#!/bin/sh\n\(before)\nPATH='\(path)'; export PATH\neval \"$4\"\n".utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return CLIControlShellPath(shell: url.path, timeout: timeout)
+    }
+
+    @Test("The login shell's PATH decides the warning, not the app's")
+    func shellPathDecides() async throws {
+        let box = try Sandbox()
+        let installer = box.installer(path: "/usr/bin:/bin")
+        try installer.install()
+        let present = try shell(box, path: "/usr/bin:\(box.bin.path)")
+        #expect(await installer.terminalStatus(shell: present) == .installed(onPath: true))
+        let absent = try shell(box, path: "/usr/bin:/bin")
+        #expect(await installer.terminalStatus(shell: absent) == .installed(onPath: false))
+    }
+
+    @Test("A shell that is missing or never answers raises no warning")
+    func shellUnavailable() async throws {
+        let box = try Sandbox()
+        let installer = box.installer(path: "/usr/bin:/bin")
+        try installer.install()
+        #expect(await installer.terminalStatus(shell: CLIControlShellPath(shell: "/nonexistent/zsh")) == .installed(onPath: true))
+        let stuck = try shell(box, path: "/usr/bin", timeout: 0.3, before: "exec sleep 20")
+        let start = Date()
+        #expect(await installer.terminalStatus(shell: stuck) == .installed(onPath: true))
+        #expect(Date().timeIntervalSince(start) < 10)
+    }
+
+    @Test("The fix matches the shell and is absent for an unknown one")
+    func shellFix() {
+        #expect(CLIControlShellPath(shell: "/bin/zsh").fixCommand?.hasSuffix(">> ~/.zshrc") == true)
+        #expect(CLIControlShellPath(shell: "/bin/bash").fixCommand?.hasSuffix(">> ~/.bash_profile") == true)
+        #expect(CLIControlShellPath(shell: "/opt/homebrew/bin/fish").fixCommand == "fish_add_path ~/.local/bin")
+        #expect(CLIControlShellPath(shell: "/bin/tcsh").fixCommand == nil)
+    }
+
     @Test("A regular file at the link path is a conflict and is never overwritten or removed")
     func regularFileConflict() throws {
         let box = try Sandbox()

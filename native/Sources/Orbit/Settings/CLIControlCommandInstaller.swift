@@ -1,3 +1,4 @@
+import AppKit
 import BrowserCore
 import Darwin
 import Foundation
@@ -66,8 +67,17 @@ struct CLIControlCommandInstaller {
             guard Self.resolved(target, relativeTo: installDirectory) == Self.resolved(binary) else {
                 return .conflict(existingTarget: target)
             }
-            return .installed(onPath: isInstallDirectoryOnPath)
+            return .installed(onPath: isInstallDirectory(onPath: pathEnvironment))
         }
+    }
+
+    /// `status()`, but a link missing from the app's own `PATH` is checked against the login shell's.
+    /// When the shell cannot answer, no problem is reported.
+    func terminalStatus(shell: CLIControlShellPath = .user) async -> Status {
+        let status = status()
+        guard status == .installed(onPath: false) else { return status }
+        guard let path = await shell.searchPath() else { return .installed(onPath: true) }
+        return .installed(onPath: isInstallDirectory(onPath: path))
     }
 
     @discardableResult
@@ -139,7 +149,7 @@ struct CLIControlCommandInstaller {
         }
     }
 
-    private var isInstallDirectoryOnPath: Bool {
+    private func isInstallDirectory(onPath pathEnvironment: String?) -> Bool {
         guard let pathEnvironment else { return false }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let wanted = Self.resolved(installDirectory.path)
@@ -164,12 +174,20 @@ struct BrowserCLICommandSettingsRow: View {
     var installer = CLIControlCommandInstaller()
     @State private var status: CLIControlCommandInstaller.Status = .notInstalled
     @State private var failure: String?
+    @State private var copied = false
+    private let shell = CLIControlShellPath.user
 
     var body: some View {
         HStack(spacing: 12) {
             SettingsRowLabel(title: uiText("circa command in Terminal"), subtitle: failure ?? Self.caption(for: status))
                 .accessibilityIdentifier("settings-circa-command-status")
             Spacer(minLength: 8)
+            if status == .installed(onPath: false), let fix = shell.fixCommand {
+                Button(copied ? uiText("Copied") : uiText("Copy Fix")) { copy(fix) }
+                    .controlSize(.small)
+                    .help(fix)
+                    .accessibilityIdentifier("settings-circa-command-copy-fix")
+            }
             if let action = Self.actionTitle(for: status) {
                 Button(action) { run() }
                     .controlSize(.small)
@@ -177,13 +195,36 @@ struct BrowserCLICommandSettingsRow: View {
             }
         }
         .padding(.horizontal, 13).padding(.vertical, 9).frame(minHeight: 38)
-        .onAppear { status = installer.status() }
+        .task { await refresh() }
+        // Coming back from Terminal after applying the fix clears the warning.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard status == .installed(onPath: false) else { return }
+            Task { await refresh() }
+        }
+    }
+
+    private func refresh() async {
+        let immediate = installer.status()
+        // The link itself shows at once; the warning waits for the shell's answer.
+        if immediate != .installed(onPath: false) { status = immediate }
+        else if status != immediate { status = .installed(onPath: true) }
+        let checked = await installer.terminalStatus(shell: shell)
+        // The link may have been installed or removed while the shell was starting.
+        guard installer.status() == immediate else { return }
+        status = checked
+        if checked != .installed(onPath: false) { copied = false }
+    }
+
+    private func copy(_ command: String) {
+        NSPasteboard.general.clearContents()
+        copied = NSPasteboard.general.setString(command, forType: .string)
     }
 
     private func run() {
         do {
-            if case .installed = status { status = try installer.uninstall() } else { status = try installer.install() }
+            if case .installed = status { try installer.uninstall() } else { try installer.install() }
             failure = nil
+            Task { await refresh() }
         } catch {
             status = installer.status()
             failure = Self.message(for: error)
@@ -196,7 +237,9 @@ struct BrowserCLICommandSettingsRow: View {
         case .binaryMissing: uiText("Not available in this build.")
         case .notInstalled: uiText("Adds a link at ~/.local/bin/circa so you can run circa from Terminal.")
         case .installed(onPath: true): uiText("Installed at ~/.local/bin/circa.")
-        case .installed(onPath: false): uiText("Installed at ~/.local/bin/circa, but ~/.local/bin is not in your PATH.")
+        case .installed(onPath: false): CLIControlShellPath.user.fixCommand == nil
+            ? uiText("Installed, but your shell does not look in ~/.local/bin. Add that folder to its PATH.")
+            : uiText("Installed, but Terminal does not look in ~/.local/bin yet. Copy the fix, run it in Terminal, then open a new window.")
         case .conflict(existingTarget: .some): uiText("~/.local/bin/circa links to another program. Reinstalling replaces that link.")
         case .conflict(existingTarget: nil): uiText("Another file already exists at ~/.local/bin/circa. Remove it to install the command.")
         }

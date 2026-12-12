@@ -1831,7 +1831,9 @@
 "Not available in this build." = "Indisponible dans cette version.";
 "Adds a link at ~/.local/bin/circa so you can run circa from Terminal." = "Ajoute un lien dans ~/.local/bin/circa pour lancer circa depuis le Terminal.";
 "Installed at ~/.local/bin/circa." = "Installée dans ~/.local/bin/circa.";
-"Installed at ~/.local/bin/circa, but ~/.local/bin is not in your PATH." = "Installée dans ~/.local/bin/circa, mais ~/.local/bin n’est pas dans votre PATH.";
+"Installed, but Terminal does not look in ~/.local/bin yet. Copy the fix, run it in Terminal, then open a new window." = "Installée, mais le Terminal ne cherche pas encore dans ~/.local/bin. Copiez la correction, exécutez-la dans le Terminal, puis ouvrez une nouvelle fenêtre.";
+"Installed, but your shell does not look in ~/.local/bin. Add that folder to its PATH." = "Installée, mais votre shell ne cherche pas dans ~/.local/bin. Ajoutez ce dossier à son PATH.";
+"Copy Fix" = "Copier la correction";
 "~/.local/bin/circa links to another program. Reinstalling replaces that link." = "~/.local/bin/circa pointe vers un autre programme. Réinstaller remplace ce lien.";
 "Another file already exists at ~/.local/bin/circa. Remove it to install the command." = "Un autre fichier existe déjà dans ~/.local/bin/circa. Supprimez-le pour installer la commande.";
 "Install circa Command" = "Installer la commande circa";
