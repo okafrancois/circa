@@ -50,6 +50,7 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_engine_r31.py'
           python3 -m unittest discover -s scripts -p 'test_engine_r32.py'
           python3 -m unittest discover -s scripts -p 'test_engine_r33.py'
+          python3 -m unittest discover -s scripts -p 'test_engine_r34.py'
           python3 -m unittest discover -s scripts -p 'test_engine_milestone_migrate.py'
           python3 -m unittest discover -s scripts -p 'test_orbit_app.py'
           python3 -m unittest discover -s scripts -p 'test_orbit_chromium_cli.py'

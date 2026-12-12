@@ -1,0 +1,51 @@
+{
+  "chromium_tag": "160.0.8195.39",
+  "chromium_commit": "c0082437934650c4860a9b12171b2e352d09a9ca",
+  "previous_chromium_tag": "160.0.8195.39",
+  "previous_flavor": "orbit-engine-extensions-r33",
+  "flavor": "orbit-engine-extensions-r34",
+  "cef_branch": "8195",
+  "cef_base": "958fac9a68048a8118ca45c1781a6ad8d163fc04",
+  "cef_commit": "5741fcbb4292dc20eb924c4347fb20ebed1559f3",
+  "cef_tree": "b64cef005280f31256b5ad78e820373b68ef1c5d",
+  "side_api_version": 19,
+  "wrapper_api_version": "15600",
+  "depot_tools": "2e69d2953ddf4a4c671c701773991ff68475db00",
+  "dependencies": {
+    "third_party/angle": "13067911ee6f424c65b31ee781791a28c3916569",
+    "third_party/dawn": "d195fcfa0b5296b99a633407130ab37472d0fd9e",
+    "third_party/devtools-frontend/src": "270fa6a37f4ee99aa88c18b72065a7fae50073d0",
+    "third_party/icu": "d3c612f4414600bd06a68db89944df130b5bc248",
+    "third_party/leveldatabase/src": "29465588d3dfdc80fba5e198037582b8fdb5dd60",
+    "third_party/libaom/source/libaom": "93f371ba7baebeb7086aed440996274e6dc020a6",
+    "third_party/libvpx/source/libvpx": "4996f2c6ba04209d282da47460e244053d55679e",
+    "third_party/pdfium": "2fa2c9379bbb8842a626b7a4e90c85c0742df8bc",
+    "third_party/skia": "02ef1ed07282ca4fcc0a0651e867b95efa18e963",
+    "third_party/webrtc": "af168e84bf68c2224eb4646cb142d0552276cf8e",
+    "v8": "32da251c3c5a98bfba4c47447a1635764e56dcd2"
+  },
+  "dependency_patches": {
+    "third_party/angle": {
+      "patch": "third_party_angle.patch",
+      "sha256": "2eb6f6aaf3c7c8470a03e76f10c62c8bc4ec3d9fc7f6b799ab8a36b20f428951"
+    },
+    "third_party/dawn": {
+      "patch": "third_party_dawn.patch",
+      "sha256": "e57f363b47dc8bc6f96d90fa8457fe0eed6246154b61de4d5653d30884d50fb5"
+    },
+    "third_party/depot_tools": {
+      "patch": "third_party_depot_tools.patch",
+      "sha256": "253c75c527a0efb32d0fce85706cf6fd0679fd663cf5ff000472207d0dfacf1c"
+    },
+    "v8": {
+      "patch": "v8.patch",
+      "sha256": "7bb056c71f328f62bcb5087aa3fb9f43f41e3905234fae339751f3ff2de5dc7a"
+    }
+  },
+  "cef_patch_sha256": "d6f883f9c0055ea01cbcb08edad3a5cfeb5d01918398bcae34aee5c053b35288",
+  "chromium_patch_sha256": "8e8d0b8df116d50ee166a6dcc6efb08dbb01f49c5e188f9279a7c3abf3253102",
+  "chromium_direct_patch_sha256": "5489f4ecb759a4897b4a03b8eae2c42787cb88406080656b876b7db5bd223815",
+  "webauthn_keychain_access_group": "5Y39TTNCM7.io.github.okatech.orbit.webauthn",
+  "patch_composition": "Complete r33 CEF8195/Chromium160.0.8195.39 composition with side API19 and wrapper15600, plus a native hosted context menu guard that avoids creating Views toasts without a Views browser window.",
+  "views_toast_patch_sha256": "615ba57dec67a69e08c4ef2dbde17b345b407448428e0fa8d7f32cdba0bdfe88"
+}

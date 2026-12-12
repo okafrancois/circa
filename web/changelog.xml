@@ -34,7 +34,7 @@
 - While command line control is on, any program running under your macOS account can use `circa` without asking.
 - Command line control cannot access private windows, browser pages such as the password manager, local files or elements inside frames from another site.
 
-Engine / bundled components: Chromium 160.0.8195.39; maintained engine r33; EasyList / EasyPrivacy pin cef5e835195039b409669d4a438a4950811268c6
+Engine / bundled components: Chromium 160.0.8195.39; maintained engine r34; EasyList / EasyPrivacy pin cef5e835195039b409669d4a438a4950811268c6
 </summary>
     <content type="html">&lt;article class="release" id="v0.76.0" data-version="0.76.0" data-channel="stable" data-latest="false"&gt;
   &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.76.0" aria-label="Link to version 0.76.0"&gt;0.76.0&lt;/a&gt;&lt;/h2&gt;
@@ -56,7 +56,7 @@ Engine / bundled components: Chromium 160.0.8195.39; maintained engine r33; Easy
     &lt;li&gt;While command line control is on, any program running under your macOS account can use &lt;code&gt;circa&lt;/code&gt; without asking.&lt;/li&gt;
     &lt;li&gt;Command line control cannot access private windows, browser pages such as the password manager, local files or elements inside frames from another site.&lt;/li&gt;
   &lt;/ul&gt;
-  &lt;p class="release-engine"&gt;Engine / bundled components: Chromium 160.0.8195.39; maintained engine r33; EasyList / EasyPrivacy pin cef5e835195039b409669d4a438a4950811268c6&lt;/p&gt;
+  &lt;p class="release-engine"&gt;Engine / bundled components: Chromium 160.0.8195.39; maintained engine r34; EasyList / EasyPrivacy pin cef5e835195039b409669d4a438a4950811268c6&lt;/p&gt;
   &lt;a class="release-source" href="https://circabrowser.com/changelog/0.76.0/"&gt;Release permalink ↗&lt;/a&gt;
   &lt;/div&gt;
 &lt;/article&gt;</content>

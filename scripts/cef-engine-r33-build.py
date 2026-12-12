@@ -72,10 +72,10 @@ def check_pins(pins):
             raise SystemExit('Dependency patch composition mismatch: ' + name)
 
 
-def main():
+def main(default_logs=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jobs', type=int, choices=range(1, 9), default=8)
-    parser.add_argument('--logs', type=Path, default=Path('/tmp/circa-maintenance-2026-12-12/engine'))
+    parser.add_argument('--logs', type=Path, default=default_logs or Path('/tmp/circa-maintenance-2026-12-12/engine'))
     parser.add_argument('--keep-going', action='store_true', help='Report every independent compile failure in one pass')
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
