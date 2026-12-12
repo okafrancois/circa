@@ -9,6 +9,72 @@
     <name>Circa</name>
   </author>
   <entry>
+    <id>https://circabrowser.com/changelog/0.77.0-nightly.2/</id>
+    <title>0.77.0-nightly.2 — Find page controls, follow tab changes and limit command-line access in Circa.</title>
+    <link href="https://circabrowser.com/changelog/0.77.0-nightly.2/" />
+    <updated>2026-12-12T00:00:00Z</updated>
+    <published>2026-12-12T00:00:00Z</published>
+    <category term="nightly" />
+    <summary>Find page controls, follow tab changes and limit command-line access in Circa.
+
+5 new · 2 fixed
+
+## New
+
+- Use `circa find role button --name Publish --strict`, `get` and `is` to locate and inspect controls, including those inside open shadow roots. Use `snapshot --diff` to see what changed.
+- Search tabs by title or URL with `tabs --search`. Wait for a selector to be attached, detached, visible or hidden with `wait --state`. Pipe input to `fill`, `type` and `eval` with `--stdin`.
+- Follow a tab with `watch --tab`. Use `network` for recent resource timing, `downloads` for transfer progress and `pdf -o report.pdf` for a print copy.
+- `circa isolate` creates a Space with a new persistent profile. `access limit` restricts every client by time, tab, Space, origin or read-only mode. After expiry or restart, toggle command-line control off and on in Settings to restore access.
+- Check compatibility with `circa doctor`. Explore commands with `help`, machine-readable method schemas, JSON errors and completion for Zsh, Bash and Fish.
+
+## Fixed
+
+- A version check cannot accidentally run a command. The CLI shows the requested method’s parameters and reports invalid selectors immediately.
+- Old element references no longer point to new controls after navigation. Targeted clicks check for disabled, covered and moving elements.
+
+## Known limits
+
+- Tab watching samples changes and can miss brief transitions. Network summaries use the page’s resource timing buffer. Closed shadow roots and cross-origin frames remain inaccessible.
+- Origin limits are read-only and cover the main document. PDF exports include unmasked page content.
+</summary>
+    <content type="html">&lt;article class="release" id="v0.77.0-nightly.2" data-version="0.77.0-nightly.2" data-channel="nightly" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.77.0-nightly.2" aria-label="Link to version 0.77.0-nightly.2"&gt;0.77.0-nightly.2&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-12"&gt;December 12, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Nightly&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Find page controls, follow tab changes and limit command-line access in Circa.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;5 new · 2 fixed&lt;/p&gt;
+  &lt;h4&gt;New&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Use &lt;code&gt;circa find role button --name Publish --strict&lt;/code&gt;, &lt;code&gt;get&lt;/code&gt; and &lt;code&gt;is&lt;/code&gt; to locate and inspect controls, including those inside open shadow roots. Use &lt;code&gt;snapshot --diff&lt;/code&gt; to see what changed.&lt;/li&gt;
+    &lt;li&gt;Search tabs by title or URL with &lt;code&gt;tabs --search&lt;/code&gt;. Wait for a selector to be attached, detached, visible or hidden with &lt;code&gt;wait --state&lt;/code&gt;. Pipe input to &lt;code&gt;fill&lt;/code&gt;, &lt;code&gt;type&lt;/code&gt; and &lt;code&gt;eval&lt;/code&gt; with &lt;code&gt;--stdin&lt;/code&gt;.&lt;/li&gt;
+    &lt;li&gt;Follow a tab with &lt;code&gt;watch --tab&lt;/code&gt;. Use &lt;code&gt;network&lt;/code&gt; for recent resource timing, &lt;code&gt;downloads&lt;/code&gt; for transfer progress and &lt;code&gt;pdf -o report.pdf&lt;/code&gt; for a print copy.&lt;/li&gt;
+    &lt;li&gt;&lt;code&gt;circa isolate&lt;/code&gt; creates a Space with a new persistent profile. &lt;code&gt;access limit&lt;/code&gt; restricts every client by time, tab, Space, origin or read-only mode. After expiry or restart, toggle command-line control off and on in Settings to restore access.&lt;/li&gt;
+    &lt;li&gt;Check compatibility with &lt;code&gt;circa doctor&lt;/code&gt;. Explore commands with &lt;code&gt;help&lt;/code&gt;, machine-readable method schemas, JSON errors and completion for Zsh, Bash and Fish.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;A version check cannot accidentally run a command. The CLI shows the requested method’s parameters and reports invalid selectors immediately.&lt;/li&gt;
+    &lt;li&gt;Old element references no longer point to new controls after navigation. Targeted clicks check for disabled, covered and moving elements.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Known limits&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Tab watching samples changes and can miss brief transitions. Network summaries use the page’s resource timing buffer. Closed shadow roots and cross-origin frames remain inaccessible.&lt;/li&gt;
+    &lt;li&gt;Origin limits are read-only and cover the main document. PDF exports include unmasked page content.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.77.0-nightly.2/cli.jpg" aria-label="Fill a form, find Publish by role and inspect the change with a snapshot diff."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.77.0-nightly.2/cli.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.77.0-nightly.2/cli.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Fill a form, find Publish by role and inspect the change with a snapshot diff.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.77.0-nightly.2/tab-search.jpg" aria-label="Find a report tab and wait for the preview to become visible."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.77.0-nightly.2/tab-search.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.77.0-nightly.2/tab-search.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Find a report tab and wait for the preview to become visible.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.77.0-nightly.2/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
+  <entry>
     <id>https://circabrowser.com/changelog/0.77.0-nightly.1/</id>
     <title>0.77.0-nightly.1 — Start browsing in one click with a new look for Circa.</title>
     <link href="https://circabrowser.com/changelog/0.77.0-nightly.1/" />
