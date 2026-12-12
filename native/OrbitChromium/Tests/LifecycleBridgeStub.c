@@ -261,6 +261,7 @@ int32_t ACRCloseDevTools(uint64_t token) { return 0; }
 int32_t ACRHasDevTools(uint64_t token) { return -1; }
 int32_t ACRExecuteChromeCommand(uint64_t token, const char *name) { return 0; }
 int32_t ACRPrint(uint64_t token) { return 0; }
+int32_t ACRPrintPDF(uint64_t token, const char *path, ACRPDFCallback callback, void *context) { return 0; }
 static int32_t request_close_result = 2;
 void ACRStubSetRequestCloseResult(int32_t result) { request_close_result = result; }
 int32_t ACRRequestClose(uint64_t token) {
