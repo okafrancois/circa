@@ -237,6 +237,21 @@ class SiteTests(unittest.TestCase):
                       changelog.page('<meta property="og:description" content="{{DESCRIPTION}}">',
                                      '', description='A & B "test"'))
 
+    def test_site_favicons_include_a_raster_first_choice_and_root_fallbacks(self):
+        web = notes.ROOT / 'web'
+        files = changelog.outputs(self.root)
+        for page in [(web / 'index.html').read_text(), files['web/changelog.html'], files['web/changelog/1.2.3/index.html']]:
+            icons = re.findall(r'<link rel="icon" [^>]+>', page)
+            # Circa reads the first declaration and its favicon decoder requires a raster image.
+            self.assertIn('type="image/png"', icons[0])
+            self.assertIn('favicon.png', icons[0])
+            self.assertIn('favicon-night.png', icons[0])
+            self.assertIn('favicon-night.svg', icons[1])
+        for name, size in [('favicon.png', 64), ('favicon-night.png', 64), ('apple-touch-icon.png', 180)]:
+            data = (web / name).read_bytes()
+            self.assertEqual(struct.unpack_from('>II', data, 16), (size, size))
+        self.assertEqual((web / 'favicon.ico').read_bytes(), (web / 'assets/favicon.ico').read_bytes())
+
     def test_site_navigation_targets_live_sections(self):
         home = (notes.ROOT / 'web/index.html').read_text()
         targets = set(re.findall(r'id="([^"]+)"', home))
