@@ -87,7 +87,8 @@ class DevToolsAllowlistTests(unittest.TestCase):
 
     def test_every_engine_swift_file_is_classified(self):
         classified = set(swift_files(PRODUCT)) | set(swift_files(LABORATORY))
-        everything = {path for path in CHROMIUM.rglob('*.swift') if '/.build' not in str(path)}
+        everything = {path for path in CHROMIUM.rglob('*.swift') if '/.build' not in str(path)
+                      and CHROMIUM / 'build' not in path.parents}
         unrelated = {path for directory in UNRELATED for path in directory.rglob('*.swift')}
         stray = sorted(str(path.relative_to(ROOT)) for path in everything - classified - unrelated)
         self.assertEqual(stray, [])

@@ -1,0 +1,37 @@
+diff --git a/gclient.py b/gclient.py
+index 275f1c917b2b8c3d3f956dd001c25368ec8fd1f5..f6943e31aff27a955875a4275f678b8826f8742a 100755
+--- a/gclient.py
++++ b/gclient.py
+@@ -1330,7 +1330,8 @@ class Dependency(gclient_utils.WorkItem, DependencySettings):
+         if self.git_dependencies_state == gclient_eval.SUBMODULES:
+             deps.update(self.ParseGitSubmodules())
+ 
+-        if self.git_dependencies_state != gclient_eval.DEPS:
++        if not self.get_vars().get('source_tarball', False) and \
++           self.git_dependencies_state != gclient_eval.DEPS:
+             # Git submodules are used - get their state.
+             self._known_dependency_diff = self.CreateSCM().GetSubmoduleDiff()
+             self._dependency_index_state = (
+@@ -1573,7 +1574,7 @@ class Dependency(gclient_utils.WorkItem, DependencySettings):
+             self.CheckPathHasNoLinks()
+             if self.url and isinstance(self, GitDependency):
+                 self._CheckNoRunningDependencyInside(work_queue)
+-        if run_scm and self.url:
++        if not self.get_vars().get('source_tarball', False) and run_scm and self.url:
+             # Create a shallow copy to mutate revision.
+             options = copy.copy(options)
+             options.revision = revision_override
+@@ -4276,7 +4277,12 @@ class CipdDependency(Dependency):
+             fp = os.path.join(
+                 parent.root.root_dir, parent.name, dep_value["version_file"]
+             )
+-            version = gclient_utils.FileRead(fp).strip()
++            if os.path.isfile(fp):
++                version = gclient_utils.FileRead(fp).strip()
++            elif not should_process:
++                version = 'unknown'
++            else:
++                raise FileNotFoundError(fp)
+         else:
+             version = dep_value["version"]
+         url = urllib.parse.urljoin(
