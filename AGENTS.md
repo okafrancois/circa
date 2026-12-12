@@ -1,6 +1,6 @@
-# Orbit — working agreement for agents
+# Circa — working agreement for agents
 
-Orbit is a native macOS browser: Swift/AppKit shell (`native/Sources/Orbit`) on a maintained CEF/Chromium 160 engine (`native/OrbitChromium`). Releases ship through GitHub with Sparkle automatic updates (`docs/release/pipeline.md`).
+Circa is a native macOS browser: Swift/AppKit shell (`native/Sources/Orbit`) on a maintained CEF/Chromium 160 engine (`native/OrbitChromium`). Releases ship through GitHub with Sparkle automatic updates (`docs/release/pipeline.md`).
 
 ## Roles and definition of done
 - The PM (Claude) splits work, writes briefs, decides and merges into `main`. Implementation agents work in their own worktree and branch; only the PM merges and pushes.
@@ -32,6 +32,9 @@ Orbit is a native macOS browser: Swift/AppKit shell (`native/Sources/Orbit`) on 
 - Signing: release builds use the Developer ID configured in `release/config.json`; test bundles use `scripts/local_signing.py`. Never change Keychain ACLs or delete Safe Storage keys to work around prompts.
 
 ## Motion and design
+- Before editing a visible surface, read [Circa design rules](docs/brand/README.md). Identify the surface and its approved asset or control. Use the existing implementation for dimensions, states and motion.
+- On macOS, use system type and semantic colors. Keep chrome neutral by default and preserve each person's Space names, icons and themes. Reserve the landscape palette for brand artwork.
+- On the website, keep the automatic local sky, interactive browser and natural scrolling. Keep text and controls stable. Respect reduced motion. Run `node --test tools/brand.test.mjs scripts/test_web_preview.mjs` for website changes.
 - No reference, no design. A visible surface or transition is built only from real evidence of the reference: a capture or recording of it, or values recovered from its binary or resources. When that evidence is missing, stop that part and ask the PM for the exact capture you need. Never ship a plausible-looking reconstruction and list it under limits.
 - Animated surfaces must match the design reference in curve, duration, direction, sequencing and the elements that appear during the transition. A static capture does not validate a transition: compare frame by frame and deliver side-by-side videos against the real reference.
 - Known data (cached favicons, titles, URLs) renders without flicker.

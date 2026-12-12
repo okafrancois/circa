@@ -1,10 +1,10 @@
 name: Static changelog
 on:
   pull_request:
-    paths: ['web/**', 'release/notes/**', 'scripts/changelog.py', 'scripts/release_notes.py', 'scripts/test_changelog.py', 'scripts/templates/**', 'scripts/fixtures/release-notes/**', '.github/workflows/changelog.yml']
+    paths: ['web/**', 'tools/brand.test.mjs', 'scripts/test_web_preview.mjs', 'release/notes/**', 'scripts/changelog.py', 'scripts/release_notes.py', 'scripts/test_changelog.py', 'scripts/templates/**', 'scripts/fixtures/release-notes/**', '.github/workflows/changelog.yml']
   push:
     branches: [main]
-    paths: ['web/**', 'release/notes/**', 'scripts/changelog.py', 'scripts/release_notes.py', 'scripts/test_changelog.py', 'scripts/templates/**', 'scripts/fixtures/release-notes/**', '.github/workflows/changelog.yml']
+    paths: ['web/**', 'tools/brand.test.mjs', 'scripts/test_web_preview.mjs', 'release/notes/**', 'scripts/changelog.py', 'scripts/release_notes.py', 'scripts/test_changelog.py', 'scripts/templates/**', 'scripts/fixtures/release-notes/**', '.github/workflows/changelog.yml']
 permissions: {}
 jobs:
   check:
@@ -18,5 +18,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      - name: Check Circa artwork, local appearance and interactive Spaces
+        run: node --test tools/brand.test.mjs scripts/test_web_preview.mjs
       - run: python3 -m unittest discover -s scripts -p 'test_changelog.py'
       - run: python3 scripts/changelog.py check
