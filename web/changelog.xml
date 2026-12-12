@@ -9,6 +9,43 @@
     <name>Circa</name>
   </author>
   <entry>
+    <id>https://circabrowser.com/changelog/0.77.0-nightly.1/</id>
+    <title>0.77.0-nightly.1 — Start browsing in one click with a new look for Circa.</title>
+    <link href="https://circabrowser.com/changelog/0.77.0-nightly.1/" />
+    <updated>2026-12-12T00:00:00Z</updated>
+    <published>2026-12-12T00:00:00Z</published>
+    <category term="nightly" />
+    <summary>Start browsing in one click with a new look for Circa.
+
+3 new
+
+## New
+
+- On a fresh install, **Get Started** opens the first tab with the search field ready. You can import your data, choose favorites, set up iCloud and make Circa your default browser later.
+- Circa has a new shoreline icon. Choose **Day** or **Night** in **Settings → Appearance**. An existing custom Dock icon stays selected until you change it.
+- Settings now follows your Mac’s appearance. The first Space starts in neutral colors, and you can still choose a name, icon and theme for each Space. Existing Spaces keep their look.
+</summary>
+    <content type="html">&lt;article class="release" id="v0.77.0-nightly.1" data-version="0.77.0-nightly.1" data-channel="nightly" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.77.0-nightly.1" aria-label="Link to version 0.77.0-nightly.1"&gt;0.77.0-nightly.1&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-12"&gt;December 12, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Nightly&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Start browsing in one click with a new look for Circa.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;3 new&lt;/p&gt;
+  &lt;h4&gt;New&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;On a fresh install, &lt;strong&gt;Get Started&lt;/strong&gt; opens the first tab with the search field ready. You can import your data, choose favorites, set up iCloud and make Circa your default browser later.&lt;/li&gt;
+    &lt;li&gt;Circa has a new shoreline icon. Choose &lt;strong&gt;Day&lt;/strong&gt; or &lt;strong&gt;Night&lt;/strong&gt; in &lt;strong&gt;Settings → Appearance&lt;/strong&gt;. An existing custom Dock icon stays selected until you change it.&lt;/li&gt;
+    &lt;li&gt;Settings now follows your Mac’s appearance. The first Space starts in neutral colors, and you can still choose a name, icon and theme for each Space. Existing Spaces keep their look.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.77.0-nightly.1/welcome.jpg" aria-label="Choose Get Started to type straight into your first tab."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.77.0-nightly.1/welcome.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.77.0-nightly.1/welcome.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Choose Get Started to type straight into your first tab.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.77.0-nightly.1/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
+  <entry>
     <id>https://circabrowser.com/changelog/0.76.0/</id>
     <title>0.76.0 — Control Circa from the terminal with an updated browser engine.</title>
     <link href="https://circabrowser.com/changelog/0.76.0/" />
