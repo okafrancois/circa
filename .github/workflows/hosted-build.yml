@@ -45,6 +45,7 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p 'test_ci_engine.py'
           python3 -m unittest discover -s scripts -p 'test_owned_process_drain.py'
+          python3 -m unittest discover -s scripts -p 'test_owned_crash_reports.py'
           python3 -m unittest discover -s scripts -p 'test_engine_r30.py'
           python3 -m unittest discover -s scripts -p 'test_engine_r31.py'
           python3 -m unittest discover -s scripts -p 'test_engine_r32.py'
@@ -150,6 +151,20 @@ jobs:
           name: Circa-smoke-unsigned-${{ github.sha }}
           path: ${{ runner.temp }}/Circa-smoke-unsigned.zip
           retention-days: 3
+      - name: Collect exact owned host crash frames
+        if: always()
+        run: |
+          python3 scripts/owned_crash_reports.py --evidence-root "$RUNNER_TEMP/chromium-startup"
+          python3 scripts/owned_crash_reports.py --evidence-root "$RUNNER_TEMP/chromium-isolation"
+          python3 scripts/owned_crash_reports.py --evidence-root "$RUNNER_TEMP/file-system-access"
+      - name: Retain owned crash frames
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Circa-owned-crashes-${{ github.sha }}
+          path: ${{ runner.temp }}/**/owned-crash.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Remove the ephemeral signing keychain
         if: always()
         run: |
