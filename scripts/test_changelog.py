@@ -1,5 +1,6 @@
 """Offline format, publishing renderer, media and generated-site regressions."""
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -116,6 +117,8 @@ class SiteTests(unittest.TestCase):
         self.assertNotIn('{{', detail)
         stable = files['web/changelog/1.2.3/index.html']
         self.assertNotIn('Latest is', stable)
+        self.assertIn('<h4 id="faster">Faster</h4>', stable)
+        self.assertNotIn('id="faster"', index)
 
     def test_previous_next_are_numeric_and_stay_in_channel(self):
         directory = self.root / 'release/notes'
@@ -126,11 +129,11 @@ class SiteTests(unittest.TestCase):
             (directory / 'nightly' / (version + '.md')).write_text(source)
         files = changelog.outputs(self.root)
         stable = files['web/changelog/1.2.3/index.html']
-        self.assertIn('rel="prev" href="../1.2.2/"', stable)
-        self.assertIn('rel="next" href="../1.2.10/"', stable)
+        self.assertIn('rel="prev" href="../../changelog/1.2.2/"', stable)
+        self.assertIn('rel="next" href="../../changelog/1.2.10/"', stable)
         nightly = files['web/changelog/1.2.4-nightly.2/index.html']
-        self.assertIn('rel="prev" href="../1.2.4-nightly.1/"', nightly)
-        self.assertIn('rel="next" href="../1.2.4-nightly.10/"', nightly)
+        self.assertIn('rel="prev" href="../../changelog/1.2.4-nightly.1/"', nightly)
+        self.assertIn('rel="next" href="../../changelog/1.2.4-nightly.10/"', nightly)
         self.assertIn('Latest is 1.2.10', nightly)
 
     def test_atom_is_valid_complete_and_deterministic(self):
@@ -215,6 +218,44 @@ class SiteTests(unittest.TestCase):
             path.write_bytes(data)
             with self.subTest(data=data[:12]), self.assertRaises(ValueError):
                 notes.validate_clip(path)
+
+    def test_shared_links_identify_the_page_and_use_the_shoreline_card(self):
+        files = changelog.outputs(self.root)
+        home = (notes.ROOT / 'web/index.html').read_text()
+        image = (notes.ROOT / 'web/assets/og.png').read_bytes()
+        self.assertEqual(struct.unpack_from('>II', image, 16), (1200, 630))
+        for page in [home, files['web/changelog.html'], files['web/changelog/1.2.3/index.html']]:
+            canonical = re.search(r'<link rel="canonical" href="([^"]+)"', page)[1]
+            self.assertIn(f'property="og:url" content="{canonical}"', page)
+            self.assertIn('property="og:image" content="https://circabrowser.com/assets/og.png"', page)
+            self.assertIn('name="twitter:card" content="summary_large_image"', page)
+            self.assertIn('name="twitter:image:alt"', page)
+        detail = files['web/changelog/1.2.3/index.html']
+        self.assertIn('<title>Circa 1.2.3</title>', detail)
+        self.assertIn('property="og:title" content="Circa 1.2.3"', detail)
+        self.assertIn('property="og:description" content="A &amp; B &quot;test&quot;"',
+                      changelog.page('<meta property="og:description" content="{{DESCRIPTION}}">',
+                                     '', description='A & B "test"'))
+
+    def test_homepage_timings_match_the_linked_release(self):
+        home = (notes.ROOT / 'web/index.html').read_text()
+        link = re.search(r'href="changelog/([\d.]+)/#faster"', home)
+        self.assertIsNotNone(link)
+        version = link[1]
+        source = (notes.ROOT / f'release/notes/{version}.md').read_text()
+        faster = source.split('## Faster', 1)[1].split('## ', 1)[0]
+        self.assertIn('200,000 visits', faster)
+        self.assertIn('200,000 visits', home)
+        self.assertIn('100 sidebar rows without a cached icon', faster)
+        # Verify the chart geometry and both sets of visible labels against the same source.
+        rows = re.findall(r'--before: ([\d.]+); --after: ([\d.]+)">(.*?)</div>\s*</div>', home, re.S)
+        self.assertEqual(len(rows), 3)
+        for before, after, row in rows:
+            self.assertIn(f'{before} ms → {after} ms', faster)
+            labels = re.findall(r'<b(?: data-fr="([^"]+)")?>([^<]+)</b>', row)
+            self.assertEqual([en for _, en in labels], [before + ' ms', after + ' ms'])
+            self.assertEqual([fr or en for fr, en in labels],
+                             [value.replace('.', ',') + ' ms' for value in (before, after)])
 
     def test_repository_outputs_are_current(self):
         result = subprocess.run([sys.executable, str(notes.ROOT / 'scripts/changelog.py'), 'check'], capture_output=True, text=True)

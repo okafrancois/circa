@@ -1,9 +1,6 @@
 {
-  "move.hint": "Coming from Arc? Your Spaces and tabs come with you, even after Arc stops working.",
-  "import.from": "Imported from Arc in",
-  "import.untouched": "Arc · left untouched",
-  "footer.notice": " · Not affiliated with The Browser Company. Arc is their trademark.",
-  "hero.eyebrow": "The Arc experience · native on Mac",
-  "hero.sub": "Everything you loved in Arc, and nothing in the way.",
-  "feat.in": "in Arc."
+  "move.hint": "Moving from Arc? Bring your Spaces, folders and pinned tabs with you.",
+  "move.hint.fr": "Vous venez d’Arc ? Retrouvez vos espaces, vos dossiers et vos onglets épinglés.",
+  "footer.notice": "Arc is a trademark of The Browser Company. Circa is an independent project.",
+  "footer.notice.fr": "Arc est une marque de The Browser Company. Circa est un projet indépendant."
 }

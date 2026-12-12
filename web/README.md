@@ -1,39 +1,25 @@
-# Website
+# Circa website
 
-## Scope
-The Circa website lives here, beside the browser project. It is a static site: plain HTML, CSS and JavaScript, with no build step.
+Vercel serves this directory directly, with no build step. The home page, changelog and release pages share the same local fonts, colors and artwork. The project root on Vercel is `web`. Keep the deployment filter, caching, security headers and nightly redirect in `vercel.json`.
 
+## Home page
+
+- Edit `index.html` for the English copy and the French translations in `data-fr`, `data-fr-label` and `data-fr-alt`. The browser language sets the default. The footer links use `?lang=fr` and `?lang=en`.
+- Keep import wording and trademark attribution in `copy/reference.json`. The shared `assets/site.js` loads those strings as plain text over HTTP. Opening the page from disk uses generic import copy.
+- `assets/clock.js` reads local time before first paint. Day starts at 07:00, dusk at 18:00 and night at 21:00. The clock resyncs on tab return. The site has no appearance control or location lookup.
+- `assets/reflections.js` draws the water and sky only while the scene is visible. Reduced motion disables the canvas and the circular transition. Artwork lives in `assets/bay/`.
+- `assets/landing.js` keeps each sample Space’s name, icon and color in page memory. Edits never reach the network or change the sky. The sidebar is a demonstration, independent of the installed app.
+- The only external request is for optional stable version metadata from the GitHub API. Both download buttons link directly to the latest stable `Circa.dmg` and keep working without the API.
+- Benchmark labels and bar widths come from the release linked in the benchmark section. Each pair uses its own baseline. Keep the two languages, CSS values and measurement conditions in sync when changing the source.
+
+## Release pages
+
+Edit `release/notes/` or `scripts/templates/changelog.html` at the repository root. The generator produces the index, version pages and Atom feed. Commit the generated output with the source changes.
+
+```sh
+python3 scripts/changelog.py build
+python3 scripts/changelog.py check
+python3 -m unittest discover -s scripts -p 'test_changelog.py'
 ```
-web/
-  index.html            The landing page
-  changelog.html        Public release history, also linked from the native update card
-  assets/               Styles, scripts, fonts, icons (landing.css/landing.js for the home page)
-  copy/reference.json   Every line that names another browser, loaded by the page
-  vendor/gsap-3.13.0/   GSAP, served locally (see THIRD_PARTY_NOTICES.md)
-  vercel.json           Hosting settings
-```
 
-## Preview locally
-```
-python3 -m http.server 4400 --directory web
-```
-Then open http://localhost:4400. Opening `index.html` from disk works too, but the reference copy and the version number only load over HTTP.
-
-## Hosting
-Vercel serves this folder as is: set the project's Root Directory to `web`, framework preset "Other", no build command. `vercel.json` skips deployments when nothing under `web/` changed, and sets the cache and security headers.
-
-## Rules
-- No external resources: fonts, scripts and images are served from this folder. Both pages use the fonts in `assets/fonts/` (Bricolage Grotesque, DM Sans, DM Mono, SIL Open Font License) and share `assets/landing.css`; `assets/changelog.css` adds the changelog layout. The pages only call the public GitHub API for published release metadata. Changelog notes are rendered as text, never injected HTML.
-- Lines that name another browser stay in `copy/reference.json`. The page reads correctly without that file.
-- The Download buttons point to `https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg`, uploaded with every browser release.
-- Use tags `web-vX.Y.Z` for website releases. Always create GitHub releases with `--latest=false`. Website workflows must use `paths:` filters limited to `web/**` and must never use the browser release workflow or its runner.
-
-## Changelog
-
-`/changelog` serves `changelog.html` through clean URLs. Version anchors use `#vX.Y.Z`.
-Recent verified entries are in the static HTML, so the page remains useful without JavaScript or API access.
-Newer published `vX.Y.Z` browser releases load from GitHub; drafts, prereleases and other tag families are ignored.
-Release content is inserted with DOM text nodes. Older history remains available through the GitHub archive link.
-After publishing a release, no website redeployment is needed for its new entry to appear.
-
-The ignored-build check compares against the previous successful deployment, so a push containing several commits still deploys website changes. A missing or unavailable base starts a deployment.
+The native update card links to `/changelog#vX.Y.Z`. Preserve these anchors. Version pages also expose section anchors such as `#faster` for direct links to measurements. Release text stays in its published language. Search runs locally, and channel filters work without JavaScript.

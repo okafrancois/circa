@@ -1,138 +1,237 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Circa — Space to think</title>
-<meta name="description" content="Circa is a native browser for the Mac: tabs in a sidebar, Spaces, Split View, the Command Bar and Boosts. Free, open source, no account.">
-<meta name="theme-color" content="#CFDCFA">
-<meta property="og:type" content="website">
-<meta property="og:title" content="Circa — Space to think">
-<meta property="og:description" content="A native browser for the Mac. Tabs in a sidebar, Spaces, Split View, the Command Bar and Boosts. Free, open source, no account.">
-<meta property="og:image" content="https://circabrowser.com/assets/og.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="preload" href="assets/fonts/bricolage-grotesque-600-800.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/dm-sans-400-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/landing.css">
-<script>
-  // Motion is opt-in: hide what the intro reveals, with a fallback if scripts never run.
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    document.documentElement.classList.add('pre');
-    setTimeout(() => document.documentElement.classList.remove('pre'), 2500);
-  }
-</script>
-<script src="vendor/gsap-3.13.0/gsap.min.js" defer></script>
-<script src="assets/landing.js" defer></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title data-fr="Circa — Le navigateur Mac qui garde le fil">Circa — A Mac browser that keeps your place</title>
+  <meta name="description" content="Keep your tabs, folders and pins together in customizable Spaces. Circa is a free, open-source browser for Apple silicon Macs, built with Swift, AppKit and Chromium.">
+  <link rel="canonical" href="https://circabrowser.com/">
+  <meta name="theme-color" content="#F5E6D3">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Circa — A Mac browser that keeps your place">
+  <meta property="og:description" content="Pick up where you left off with sidebar tabs, customizable Spaces and Split View. Free and open source.">
+  <meta property="og:site_name" content="Circa">
+  <meta property="og:url" content="https://circabrowser.com/">
+  <meta property="og:image" content="https://circabrowser.com/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Circa logo above a blue bay at sunrise.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://circabrowser.com/assets/og.png">
+  <meta name="twitter:image:alt" content="The Circa logo above a blue bay at sunrise.">
+  <link rel="icon" id="site-icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <script src="assets/clock.js"></script>
+  <link rel="preload" href="assets/fonts/dm-sans-400-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/landing.css">
+  <link rel="stylesheet" href="assets/preview.css">
+  <script src="assets/reflections.js" defer></script>
+  <script src="assets/landing.js" defer></script>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-<filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>
-<filter id="rough2" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".06" numOctaves="2" seed="8"/><feDisplacementMap in="SourceGraphic" scale="1.8"/></filter>
-<pattern id="dInk" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="2.5" cy="2.5" r="1.3" fill="#1B2057"/></pattern>
-<pattern id="dCob" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="2.5" cy="2.5" r="1.35" fill="#2F4FE3"/></pattern>
-<pattern id="dTan" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(62)"><circle cx="2.5" cy="2.5" r="1.35" fill="#FF5A36"/></pattern>
-<pattern id="dPap" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="2.5" cy="2.5" r="1.2" fill="#F6F1E7"/></pattern>
-<pattern id="sInk" width="2.6" height="2.6" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="1.3" cy="1.3" r=".7" fill="#1B2057"/></pattern>
-<pattern id="sCob" width="2.6" height="2.6" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="1.3" cy="1.3" r=".7" fill="#2F4FE3"/></pattern>
-<pattern id="sTan" width="2.6" height="2.6" patternUnits="userSpaceOnUse" patternTransform="rotate(62)"><circle cx="1.3" cy="1.3" r=".7" fill="#FF5A36"/></pattern>
-<pattern id="sPap" width="2.6" height="2.6" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="1.3" cy="1.3" r=".65" fill="#F6F1E7"/></pattern>
-</defs></svg>
+  <a class="skip" href="#spaces" data-fr="Découvrir Circa">Skip to the browser</a>
+  <main>
+    <section class="shore" id="top" aria-label="Circa for Mac" data-fr-label="Circa pour Mac">
+      <img class="view day" src="assets/bay/day.webp" width="1672" height="941" alt="" draggable="false">
+      <img class="view dusk" src="assets/bay/dusk.webp" width="1672" height="941" alt="" draggable="false">
+      <img class="view night" src="assets/bay/night.webp" width="1672" height="941" alt="" draggable="false">
+      <canvas class="water" width="1440" height="810" aria-hidden="true"></canvas>
+      <nav class="links" aria-label="Main" data-fr-label="Navigation principale">
+        <a href="#spaces" data-fr="Espaces">Spaces</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="changelog.html" data-fr="Nouveautés">Changelog</a>
+        <a href="https://github.com/okafrancois/circa" class="external">GitHub</a>
+      </nav>
+      <div class="imprint">
+        <h1 class="word">
+          <img class="sun" src="assets/bay/circa.svg" alt="Circa" width="370" height="100">
+          <img class="moon" src="assets/bay/circa-night.svg" alt="" width="370" height="100">
+        </h1>
+        <a class="get" href="https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg" data-download data-fr="Télécharger pour Mac">Download for Mac</a>
+      </div>
+    </section>
 
-<header class="nav wrap">
-  <a class="brand disp" href="#top"><svg viewBox="0 0 100 100" class=""><g transform="translate(0 0) scale(1.0)"><defs><mask id="i65"><rect width="100" height="100" fill="#fff"/><circle cx="65" cy="44" r="29.5" fill="#000"/></mask></defs><circle cx="65" cy="44" r="25" fill="#FF5A36"/><circle cx="50" cy="50" r="42" fill="#2F4FE3" mask="url(#i65)"/></g></svg>Circa</a>
-  <nav class="links" aria-label="Main"><a href="#features">Features</a><a href="#spaces">Spaces</a><a href="#move">Moving in</a><a href="/changelog">Changelog</a><a class="dl" href="https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg" data-download>Download</a></nav>
-</header>
+    <section class="wrap block" id="spaces" aria-labelledby="spaces-title">
+      <div class="intro">
+        <div>
+          <p class="eyebrow" data-fr="Le navigateur natif pour Mac">A native Mac browser</p>
+          <h2 id="spaces-title"><span data-fr="Changez de sujet.">Switch tasks.</span><br><span data-fr="Gardez le fil.">Keep your place.</span></h2>
+        </div>
+        <p data-fr="Passez de la revue de code aux billets de train du week-end en un geste. Chaque espace garde ses onglets, ses dossiers et ses épingles.">Swipe from a code review to train tickets for the weekend. Each Space keeps its own tabs, folders and pins.</p>
+      </div>
 
-<main>
-<section class="hero" id="top">
-  <div class="wrap hero-in">
-    <div class="htxt">
-      <p class="eye mono" data-ref="hero.eyebrow">The sidebar browser · native on Mac</p>
-      <h1 class="disp"><span class="ln"><span>Space</span></span><span class="ln"><span>to <i>think.</i></span></span></h1>
-      <p class="sub">Sidebar tabs, Spaces, Split View and the Command Bar, in a fast native browser for your Mac. <span data-ref="hero.sub">Everything you need, and nothing in the way.</span></p>
-      <div class="cta"><a class="btn" href="https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg" data-download><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Mac</a><a class="ghost" href="#move">Bring my tabs over</a></div>
-      <p class="fine mono">macOS 15+ · Apple Silicon · Free</p>
+      <figure class="demo" aria-label="Interactive Spaces preview" data-fr-label="Aperçu interactif des espaces">
+        <div class="switcher" role="group" aria-label="Preview a Space" data-fr-label="Afficher un espace" hidden>
+          <button type="button" data-space="studio" aria-pressed="true" data-fr="Studio">Studio</button>
+          <button type="button" data-space="home" aria-pressed="false" data-fr="Maison">Home</button>
+          <button type="button" data-space="reading" aria-pressed="false" data-fr="Lecture">Reading</button>
+          <button type="button" data-space="side" aria-pressed="false" data-fr="Projet perso">Side project</button>
+        </div>
+        <div class="browser" role="img" aria-label="A Mac window with the Studio Space open in the sidebar" data-fr-label="Fenêtre Mac avec l’espace Studio ouvert dans la barre latérale">
+          <div class="sidebar" aria-hidden="true">
+            <div class="tools">
+              <i></i><i></i><i></i>
+              <svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 3v10M3.3 5.5h.7m-.7 2H4"/></svg>
+              <svg viewBox="0 0 16 16"><path d="M10 2.5 4.5 8l5.5 5.5"/></svg>
+              <svg viewBox="0 0 16 16"><path d="M6 2.5 11.5 8 6 13.5"/></svg>
+              <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-4-4.9h2M9 .8l2.5 2.5L9 6"/></svg>
+            </div>
+            <div class="location"><span id="host">localhost:4321</span></div>
+            <div class="pins"><span></span><span></span><span></span><span></span></div>
+            <div class="space-name"><img src="assets/bay/mark.svg" alt=""><span id="space-emoji" hidden></span><b id="space-title">Studio</b></div>
+            <div class="preview-tabs" id="pins">
+              <div><i></i><span data-fr="Références">References</span></div>
+              <div><i>◈</i><span>atelier / formes</span></div>
+            </div>
+            <div class="new-tab"><i>＋</i><span data-fr="Nouvel onglet">New Tab</span></div>
+            <div class="preview-tabs" id="tabs">
+              <div><i>✳</i><span data-fr="Courbes de Bézier">Bézier curves</span></div>
+              <div><i>◒</i><span>Apple Design</span></div>
+              <div><i>▤</i><span data-fr="Notes de conception">Design notes</span></div>
+              <div><i>▲</i><span data-fr="Déploiements">Deployments</span></div>
+            </div>
+            <div class="dock"><span></span><span>●</span><span>●</span><span>●</span><span>●</span><span>＋</span></div>
+          </div>
+          <div class="sheet" aria-hidden="true">
+            <div class="studio-page" data-page="studio">
+              <img src="assets/bay/studio.png" width="2048" height="1280" alt="" loading="lazy">
+              <div class="compact-article">
+                <b>✳  Formes</b>
+                <span data-fr="03  /  Mouvement">03  /  Motion</span>
+                <strong data-fr="Courbes de Bézier">Bézier curves</strong>
+                <p data-fr="Déplacez les deux points pour ajuster l’accélération.">Move the two points to adjust the timing.</p>
+                <div class="curve"></div>
+                <code>cubic-bezier(0.42, 0, 0.58, 1)</code>
+              </div>
+            </div>
+            <div class="field-notes" data-page="home" hidden>
+              <b>Field Notes</b>
+              <div class="travel"><img class="landscape" src="assets/bay/day.webp" width="1672" height="941" alt=""><span data-fr="Carnet de voyage">Travel journal</span><strong data-fr="Deux jours sur la côte">Two days on the coast</strong></div>
+            </div>
+            <div class="field-notes essay" data-page="reading" hidden>
+              <b>Field Notes</b>
+              <span data-fr="Essai · 6 min">Essay · 6 min</span>
+              <strong data-fr="Pour un web plus lent">Notes on a slower web</strong>
+              <p data-fr="Il y a un moment, juste après avoir fermé le dernier onglet de la journée, où l’on se souvient du premier.">There’s a moment, just after closing the last tab of the day, when you remember the first one.</p>
+              <img src="assets/bay/night.webp" alt="" width="1672" height="941" loading="lazy">
+            </div>
+            <div class="side-page" data-page="side" hidden><img class="landscape" src="assets/bay/dusk.webp" width="1672" height="941" alt=""><img src="assets/bay/circa.svg" alt="" width="370" height="100"></div>
+          </div>
+        </div>
+        <figcaption>
+          <div class="try" hidden>
+            <div class="identity">
+              <label>
+                <span class="sr" data-fr="Icône de l’espace">Space icon</span>
+                <select id="space-icon">
+                  <option value="">Circa</option>
+                  <option value="🌿">🌿</option>
+                  <option value="☕">☕</option>
+                  <option value="📚">📚</option>
+                  <option value="🎧">🎧</option>
+                  <option value="🏡">🏡</option>
+                </select>
+              </label>
+              <label><span class="sr" data-fr="Nom de l’espace">Space name</span><input id="space-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" value="Studio"></label>
+            </div>
+            <fieldset class="swatches">
+              <legend class="sr" data-fr="Couleur de cet espace">Space color</legend>
+              <label><input type="radio" name="color" value="neutral" checked><span class="sr" data-fr="Gris">Gray</span></label>
+              <label><input type="radio" name="color" value="coral"><span class="sr" data-fr="Corail">Coral</span></label>
+              <label><input type="radio" name="color" value="cobalt"><span class="sr" data-fr="Bleu">Blue</span></label>
+              <label><input type="radio" name="color" value="sunset"><span class="sr" data-fr="Soleil">Sun</span></label>
+              <label><input type="radio" name="color" value="lilac"><span class="sr" data-fr="Lilas">Lilac</span></label>
+            </fieldset>
+            <button type="button" id="reset-space" data-fr="Réinitialiser">Reset</button>
+          </div>
+          <p data-fr="Chaque espace a son nom, son icône et sa couleur. Dans Circa, ouvrez Espaces → Modifier le thème… pour mélanger les couleurs et régler le grain.">Give each Space a name, an icon and a color. In Circa, open Spaces → Edit Theme… to mix colors and adjust the grain.</p>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap block actions" id="features" aria-labelledby="tools-title">
+      <div>
+        <p class="eyebrow" data-fr="Au clavier">Keyboard shortcuts</p>
+        <h2 id="tools-title" data-fr="Où était cet onglet ?">Which tab was that?</h2>
+        <p data-fr="Tapez quelques lettres dans la barre de commandes. Retrouvez un onglet ouvert, fouillez votre historique ou lancez une action.">Type a few letters in the Command Bar. Jump to an open tab, search your history or run a browser command.</p>
+        <dl class="keys">
+          <div><dt data-fr="Ouvrir la barre de commandes">Open the Command Bar</dt><dd><kbd>⌘</kbd> <kbd>T</kbd></dd></div>
+          <div><dt data-fr="Épingler l’onglet actuel">Pin the current tab</dt><dd><kbd>⌘</kbd> <kbd>D</kbd></dd></div>
+          <div><dt data-fr="Masquer la barre latérale">Hide the sidebar</dt><dd><kbd>⌘</kbd> <kbd>S</kbd></dd></div>
+        </dl>
+      </div>
+      <figure class="command">
+        <img src="assets/bay/command.png" data-fr-alt="La barre de commandes de Circa affiche les actions de fenêtre, les extensions et les onglets ouverts." alt="The Command Bar showing window actions, extensions and open tabs in a French-language Circa window." width="2048" height="1280" loading="lazy" decoding="async">
+      </figure>
+    </section>
+
+    <div class="wrap gestures">
+      <div><h3>Split View</h3><p data-fr="Option-clic sur un lien pour lire la documentation à côté du code. Gardez jusqu’à quatre pages côte à côte.">Option-click a link to read the docs alongside your code. Keep up to four pages in view.</p></div>
+      <div><h3>Peek</h3><p data-fr="Maj-clic pour parcourir un lien en aperçu. Fermez-le et reprenez votre lecture au même endroit.">Shift-click a link for a quick look. Close the preview and pick up at the same line.</p></div>
+      <div><h3>Little Circa</h3><p data-fr="Ouvrez un lien dans une petite fenêtre. S’il mérite un onglet, envoyez-le dans votre espace.">Open a link in a small window. If it’s worth keeping, move it into your Space.</p></div>
+      <div><h3>Boosts</h3><p data-fr="Agrandissez le texte, masquez une bannière ou ajoutez vos propres styles et scripts à un site.">Make the type bigger, hide a banner or write your own CSS and JavaScript for a site.</p></div>
     </div>
-    <div class="hart-w"><svg class="hart" viewBox="0 0 520 480" aria-hidden="true">
-<g filter="url(#rough2)"><ellipse transform="rotate(-18 270 236)" cx="270" cy="236" rx="236" ry="74" fill="none" stroke="#2F4FE3" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="1 8"/></g>
-<g id="sputB"><g transform="translate(0 0) rotate(-24) scale(1.15)"><path d="M-3 -3L-30 -16M-4 0L-34 -3M-4 2L-33 10M-2 5L-26 22" stroke="#1B2057" stroke-width="1.6" stroke-linecap="round" fill="none"/><circle r="9" fill="#FF5A36"/><circle r="9" fill="url(#dInk)" opacity=".28" style="mix-blend-mode:multiply"/><circle cx="-2.5" cy="-2.5" r="2.4" fill="#F6F1E7" opacity=".9"/></g></g>
-<g id="moon"><g filter="url(#rough)"><defs><radialGradient id="i2" gradientUnits="userSpaceOnUse" cx="210.0" cy="176.0" r="285.0"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i1"><circle cx="270" cy="236" r="150" fill="url(#i2)"/></mask></defs><circle cx="278" cy="243" r="150" fill="none" stroke="#FF5A36" stroke-width="2.4"/><circle cx="270" cy="236" r="150" fill="#FFF8E6"/><ellipse cx="213.0" cy="206.0" rx="30.0" ry="25.8" fill="#F3D9C4" style="mix-blend-mode:multiply"/><ellipse cx="297.0" cy="167.0" rx="19.5" ry="16.8" fill="#F3D9C4" style="mix-blend-mode:multiply"/><ellipse cx="315.0" cy="254.0" rx="36.0" ry="31.0" fill="#F3D9C4" style="mix-blend-mode:multiply"/><ellipse cx="240.0" cy="299.0" rx="22.5" ry="19.4" fill="#F3D9C4" style="mix-blend-mode:multiply"/><ellipse cx="177.0" cy="281.0" rx="10.5" ry="9.0" fill="#F3D9C4" style="mix-blend-mode:multiply"/><circle cx="270" cy="236" r="150" fill="url(#dCob)" mask="url(#i1)" opacity="1.0" style="mix-blend-mode:multiply"/></g></g>
-<g filter="url(#rough2)"><path transform="rotate(-18 270 236)" d="M34 236A236 74 0 0 0 506 236" fill="none" stroke="#2F4FE3" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="1 8"/></g>
-<g id="sputF"><g transform="translate(0 0) rotate(-24) scale(1.15)"><path d="M-3 -3L-30 -16M-4 0L-34 -3M-4 2L-33 10M-2 5L-26 22" stroke="#1B2057" stroke-width="1.6" stroke-linecap="round" fill="none"/><circle r="9" fill="#FF5A36"/><circle r="9" fill="url(#dInk)" opacity=".28" style="mix-blend-mode:multiply"/><circle cx="-2.5" cy="-2.5" r="2.4" fill="#F6F1E7" opacity=".9"/></g></g>
-<g filter="url(#rough2)"><ellipse transform="rotate(-22 460 52)" cx="460" cy="52" rx="42" ry="11" fill="none" stroke="#2F4FE3" stroke-width="3" stroke-linecap="round"/><defs><radialGradient id="i4" gradientUnits="userSpaceOnUse" cx="451.2" cy="43.2" r="41.8"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i3"><circle cx="460" cy="52" r="22" fill="url(#i4)"/></mask></defs><circle cx="460" cy="52" r="22" fill="#FFC83D"/><circle cx="460" cy="52" r="22" fill="url(#dTan)" mask="url(#i3)" opacity="1.0" style="mix-blend-mode:multiply"/><path transform="rotate(-22 460 52)" d="M418 52A42 11 0 0 0 502 52" fill="none" stroke="#2F4FE3" stroke-width="3" stroke-linecap="round"/></g>
-<g filter="url(#rough2)"><defs><radialGradient id="i6" gradientUnits="userSpaceOnUse" cx="90.0" cy="424.0" r="28.5"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i5"><circle cx="96" cy="430" r="15" fill="url(#i6)"/></mask></defs><circle cx="96" cy="430" r="15" fill="#FF9DB8"/><circle cx="96" cy="430" r="15" fill="url(#dCob)" mask="url(#i5)" opacity="1.0" style="mix-blend-mode:multiply"/></g>
-<path transform="translate(60 70) rotate(0)" d="M0 -14Q2.24 -2.24 14 0Q2.24 2.24 0 14Q-2.24 2.24 -14 0Q-2.24 -2.24 0 -14Z" fill="#1B2057"/><path transform="translate(390 450) rotate(20)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#FF5A36"/><path transform="translate(22 250) rotate(0)" d="M0 -7Q1.12 -1.12 7 0Q1.12 1.12 0 7Q-1.12 1.12 -7 0Q-1.12 -1.12 0 -7Z" fill="#2F4FE3"/><path transform="translate(500 330) rotate(0)" d="M0 -8Q1.28 -1.28 8 0Q1.28 1.28 0 8Q-1.28 1.28 -8 0Q-1.28 -1.28 0 -8Z" fill="#1B2057"/><path transform="translate(196 26) rotate(0)" d="M0 -6Q0.96 -0.96 6 0Q0.96 0.96 0 6Q-0.96 0.96 -6 0Q-0.96 -0.96 0 -6Z" fill="#FF5A36"/>
-<g fill="#1B2057"><circle cx="128" cy="120" r="2"/><circle cx="40" cy="150" r="1.5"/><circle cx="430" cy="410" r="2"/><circle cx="320" cy="22" r="1.5"/><circle cx="150" cy="380" r="1.6"/></g></svg></div>
-  </div>
-  <div class="wrap winwrap"><div class="stick" aria-hidden="true"><svg viewBox="0 0 120 120"><defs><path id="st1" d="M60 60m-41 0a41 41 0 1 1 82 0a41 41 0 1 1-82 0"/></defs>
-<g filter="url(#rough2)"><circle cx="60" cy="60" r="56" fill="#FF5A36"/><circle cx="60" cy="60" r="56" fill="url(#dInk)" opacity=".12"/></g>
-<g id="stxt"><text font-family="Bricolage Grotesque" font-weight="800" font-size="10.8" fill="#F6F1E7"><textPath href="#st1" startOffset="0" textLength="250" lengthAdjust="spacing">FREE · OPEN SOURCE · NO ACCOUNT ·</textPath></text></g><g transform="translate(37 37) scale(0.46)"><defs><mask id="i25"><rect width="100" height="100" fill="#fff"/><circle cx="65" cy="44" r="29.5" fill="#000"/></mask></defs><circle cx="65" cy="44" r="25" fill="#FFC83D"/><circle cx="50" cy="50" r="42" fill="#F6F1E7" mask="url(#i25)"/></g></svg></div><div class="w win" role="img" aria-label="Circa window: tabs in a sidebar, grouped in a Space, beside an open article">
-<aside><div class="bar"><span class="tl"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i style="background:#28C840"></i></span><span class="tools"><svg viewBox="0 0 64 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="2" width="13" height="10" rx="2.5"/><path d="M5.5 2v10M25 4l-3 3 3 3M36 4l3 3-3 3M57.5 4.2a4 4 0 1 0 1.3 3.6M59 2.5v2.4h-2.4"/></svg></span></div>
-<div class="url">fieldnotes.blog</div><div class="pins"><b><i class="fav" style="background:#EA4C89">D</i></b><b><i class="fav" style="background:#5E6AD2">L</i></b><b><i class="fav" style="background:#0F9D74">S</i></b><b><i class="fav" style="background:#F24E1E">F</i></b><b><i class="fav" style="background:#1F2328">G</i></b><b><i class="fav" style="background:#F5A623">N</i></b></div>
-<div class="sp"><span class="hpw"><svg viewBox="0 0 24 24" class="pl hp hp-work"><defs><radialGradient id="i8" gradientUnits="userSpaceOnUse" cx="8.2" cy="8.2" r="18.1"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i7"><circle cx="12" cy="12" r="9.5" fill="url(#i8)"/></mask></defs><circle cx="12" cy="12" r="9.5" fill="#FF5A36"/><circle cx="12" cy="12" r="9.5" fill="url(#sInk)" mask="url(#i7)" opacity="1" style="mix-blend-mode:multiply"/></svg><svg viewBox="0 0 24 24" class="pl hp hp-home"><defs><radialGradient id="i10" gradientUnits="userSpaceOnUse" cx="8.2" cy="8.2" r="18.1"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i9"><circle cx="12" cy="12" r="9.5" fill="url(#i10)"/></mask></defs><circle cx="12" cy="12" r="9.5" fill="#2F4FE3"/><circle cx="12" cy="12" r="9.5" fill="url(#sPap)" mask="url(#i9)" opacity="0.6" style="mix-blend-mode:normal"/></svg><svg viewBox="0 0 24 24" class="pl hp hp-read"><ellipse transform="rotate(-18 12 12)" cx="12" cy="12" rx="11.5" ry="3" fill="none" stroke="#2F4FE3" stroke-width="1.3" stroke-linecap="round"/><defs><radialGradient id="i12" gradientUnits="userSpaceOnUse" cx="8.2" cy="8.2" r="18.1"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i11"><circle cx="12" cy="12" r="9.5" fill="url(#i12)"/></mask></defs><circle cx="12" cy="12" r="9.5" fill="#FFC83D"/><circle cx="12" cy="12" r="9.5" fill="url(#sTan)" mask="url(#i11)" opacity="1" style="mix-blend-mode:multiply"/><path transform="rotate(-18 12 12)" d="M0.5 12A11.5 3 0 0 0 23.5 12" fill="none" stroke="#2F4FE3" stroke-width="1.3" stroke-linecap="round"/></svg><svg viewBox="0 0 24 24" class="pl hp hp-side"><defs><radialGradient id="i14" gradientUnits="userSpaceOnUse" cx="8.2" cy="8.2" r="18.1"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i13"><circle cx="12" cy="12" r="9.5" fill="url(#i14)"/></mask></defs><circle cx="12" cy="12" r="9.5" fill="#FF9DB8"/><circle cx="12" cy="12" r="9.5" fill="url(#sCob)" mask="url(#i13)" opacity="1" style="mix-blend-mode:multiply"/></svg></span><span id="spn">Work</span><em>···</em></div>
-<div id="tabs"><div class="tab on"><i class="fav" style="background:#C2410C">F</i><span>Notes on a slower web</span></div><div class="tab"><i class="fav" style="background:#5E6AD2">L</i><span>Roadmap — Linear</span></div><div class="tab"><i class="fav" style="background:#F24E1E">F</i><span>Landing v4 — Figma</span></div><div class="tab"><i class="fav" style="background:#635BFF">S</i><span>Stripe Docs</span></div></div><div class="tab new"><i class="plus">+</i><span>New Tab</span></div>
-<div class="swi"><button class="swb" type="button" data-space="0" aria-label="Show the Work Space"><svg viewBox="0 0 24 24" class="pl sw sw-work"><defs><radialGradient id="i16" gradientUnits="userSpaceOnUse" cx="8.2" cy="8.2" r="18.1"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i15"><circle cx="12" cy="12" r="9.5" fill="url(#i16)"/></mask></defs><circle cx="12" cy="12" r="9.5" fill="#FF5A36"/><circle cx="12" cy="12" r="9.5" fill="url(#sInk)" mask="url(#i15)" opacity="1" style="mix-blend-mode:multiply"/></svg></button><button class="swb" type="button" data-space="1" aria-label="Show the Home Space"><svg viewBox="0 0 24 24" class="pl sw sw-home"><defs><radialGradient id="i18" gradientUnits="userSpaceOnUse" cx="8.2" cy="8.2" r="18.1"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i17"><circle cx="12" cy="12" r="9.5" fill="url(#i18)"/></mask></defs><circle cx="12" cy="12" r="9.5" fill="#2F4FE3"/><circle cx="12" cy="12" r="9.5" fill="url(#sPap)" mask="url(#i17)" opacity="0.6" style="mix-blend-mode:normal"/></svg></button><button class="swb" type="button" data-space="2" aria-label="Show the Reading Space"><svg viewBox="0 0 24 24" class="pl sw sw-read"><ellipse transform="rotate(-18 12 12)" cx="12" cy="12" rx="11.5" ry="3" fill="none" stroke="#2F4FE3" stroke-width="1.3" stroke-linecap="round"/><defs><radialGradient id="i20" gradientUnits="userSpaceOnUse" cx="8.2" cy="8.2" r="18.1"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i19"><circle cx="12" cy="12" r="9.5" fill="url(#i20)"/></mask></defs><circle cx="12" cy="12" r="9.5" fill="#FFC83D"/><circle cx="12" cy="12" r="9.5" fill="url(#sTan)" mask="url(#i19)" opacity="1" style="mix-blend-mode:multiply"/><path transform="rotate(-18 12 12)" d="M0.5 12A11.5 3 0 0 0 23.5 12" fill="none" stroke="#2F4FE3" stroke-width="1.3" stroke-linecap="round"/></svg></button><button class="swb" type="button" data-space="3" aria-label="Show the Side project Space"><svg viewBox="0 0 24 24" class="pl sw sw-side"><defs><radialGradient id="i22" gradientUnits="userSpaceOnUse" cx="8.2" cy="8.2" r="18.1"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i21"><circle cx="12" cy="12" r="9.5" fill="url(#i22)"/></mask></defs><circle cx="12" cy="12" r="9.5" fill="#FF9DB8"/><circle cx="12" cy="12" r="9.5" fill="url(#sCob)" mask="url(#i21)" opacity="1" style="mix-blend-mode:multiply"/></svg></button><u>+</u></div></aside>
-<main><div class="px"><div class="pnav"><b><i></i>Field Notes</b><span>Essays</span><span>Archive</span><span>About</span></div>
-<div class="art"><div class="kick">Essay · 6 min read</div><h3>Notes on a slower web</h3><div class="cols"><div><p>A browser should get out of the way. Tabs live in the sidebar, grouped by what you are doing rather than by when you happened to open them.</p><p>When work ends, the Space closes behind you. Nothing blinks, nothing asks. The page is the only thing left on screen.</p></div><div class="img"><svg viewBox="0 0 200 150" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%"><rect width="200" height="150" fill="#CFDCFA"/><g filter="url(#rough2)"><defs><radialGradient id="i24" gradientUnits="userSpaceOnUse" cx="118.4" cy="44.4" r="64.6"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i23"><circle cx="132" cy="58" r="34" fill="url(#i24)"/></mask></defs><circle cx="132" cy="58" r="34" fill="#FFF8E6"/><ellipse cx="121.8" cy="51.2" rx="7.5" ry="6.4" fill="#F3D9C4" style="mix-blend-mode:multiply"/><ellipse cx="142.2" cy="64.8" rx="6.8" ry="5.8" fill="#F3D9C4" style="mix-blend-mode:multiply"/><circle cx="132" cy="58" r="34" fill="url(#dCob)" mask="url(#i23)" opacity="1.0" style="mix-blend-mode:multiply"/><circle cx="100" cy="330" r="220" fill="#FF5A36"/><circle cx="100" cy="330" r="220" fill="url(#dInk)" opacity=".18"/></g><path transform="translate(40 36) rotate(0)" d="M0 -8Q1.28 -1.28 8 0Q1.28 1.28 0 8Q-1.28 1.28 -8 0Q-1.28 -1.28 0 -8Z" fill="#1B2057"/><path transform="translate(176 22) rotate(0)" d="M0 -5Q0.8 -0.8 5 0Q0.8 0.8 0 5Q-0.8 0.8 -5 0Q-0.8 -0.8 0 -5Z" fill="#1B2057"/><path d="M62 112V86" stroke="#1B2057" stroke-width="2"/><path d="M62 86h20l-5 6 5 6H62Z" fill="#2F4FE3"/></svg></div></div></div></div></main></div></div>
-  <div class="wrap band">
-    <p class="mono">Mission specs<br>flown on every release</p>
-    <ul class="ps" aria-label="Specifications"><li><svg class="patch" viewBox="0 0 110 110" role="img" aria-label="Native: Swift and AppKit"><defs><path id="i27" d="M19 55A36 36 0 0 1 91 55"/><path id="i28" d="M13.5 55A41.5 41.5 0 0 0 96.5 55"/></defs><g filter="url(#rough2)"><circle cx="55" cy="55" r="52" fill="#2F4FE3"/><circle cx="55" cy="55" r="52" fill="url(#dInk)" opacity=".1"/><circle cx="55" cy="55" r="46.5" fill="none" stroke="#F6F1E7" stroke-width="1.2" stroke-dasharray="1 4.2" stroke-linecap="round"/></g>
-<g font-family="Bricolage Grotesque" font-weight="800" font-size="8.6" letter-spacing="1.5" fill="#F6F1E7" text-anchor="middle"><text><textPath href="#i27" startOffset="50%">SWIFT + APPKIT</textPath></text><text><textPath href="#i28" startOffset="50%">NATIVE</textPath></text></g><g transform="translate(33 33) scale(0.44)"><defs><mask id="i26"><rect width="100" height="100" fill="#fff"/><circle cx="65" cy="44" r="29.5" fill="#000"/></mask></defs><circle cx="65" cy="44" r="25" fill="#FFC83D"/><circle cx="50" cy="50" r="42" fill="#F6F1E7" mask="url(#i26)"/></g></svg></li><li><svg class="patch" viewBox="0 0 110 110" role="img" aria-label="Chromium engine, with extensions"><defs><path id="i29" d="M19 55A36 36 0 0 1 91 55"/><path id="i30" d="M13.5 55A41.5 41.5 0 0 0 96.5 55"/></defs><g filter="url(#rough2)"><circle cx="55" cy="55" r="52" fill="#FF5A36"/><circle cx="55" cy="55" r="52" fill="url(#dInk)" opacity=".1"/><circle cx="55" cy="55" r="46.5" fill="none" stroke="#F6F1E7" stroke-width="1.2" stroke-dasharray="1 4.2" stroke-linecap="round"/></g>
-<g font-family="Bricolage Grotesque" font-weight="800" font-size="8.6" letter-spacing="1.5" fill="#F6F1E7" text-anchor="middle"><text><textPath href="#i29" startOffset="50%">CHROMIUM ENGINE</textPath></text><text><textPath href="#i30" startOffset="50%">EXTENSIONS</textPath></text></g><g filter="url(#rough2)"><ellipse transform="rotate(-20 55 55)" cx="55" cy="55" rx="26" ry="7" fill="none" stroke="#F6F1E7" stroke-width="2.6" stroke-linecap="round"/><circle cx="55" cy="55" r="13" fill="#FFC83D"/><path transform="rotate(-20 55 55)" d="M29 55A26 7 0 0 0 81 55" fill="none" stroke="#F6F1E7" stroke-width="2.6" stroke-linecap="round"/></g></svg></li><li><svg class="patch" viewBox="0 0 110 110" role="img" aria-label="Apple Silicon, macOS 15 or later"><defs><path id="i31" d="M19 55A36 36 0 0 1 91 55"/><path id="i32" d="M13.5 55A41.5 41.5 0 0 0 96.5 55"/></defs><g filter="url(#rough2)"><circle cx="55" cy="55" r="52" fill="#FFC83D"/><circle cx="55" cy="55" r="52" fill="url(#dInk)" opacity=".1"/><circle cx="55" cy="55" r="46.5" fill="none" stroke="#1B2057" stroke-width="1.2" stroke-dasharray="1 4.2" stroke-linecap="round"/></g>
-<g font-family="Bricolage Grotesque" font-weight="800" font-size="8.6" letter-spacing="1.5" fill="#1B2057" text-anchor="middle"><text><textPath href="#i31" startOffset="50%">APPLE SILICON</textPath></text><text><textPath href="#i32" startOffset="50%">MACOS 15+</textPath></text></g><path transform="translate(55 55) rotate(0)" d="M0 -20Q3.2 -3.2 20 0Q3.2 3.2 0 20Q-3.2 3.2 -20 0Q-3.2 -3.2 0 -20Z" fill="#1B2057"/><path transform="translate(74 40) rotate(0)" d="M0 -6Q0.96 -0.96 6 0Q0.96 0.96 0 6Q-0.96 0.96 -6 0Q-0.96 -0.96 0 -6Z" fill="#FF5A36"/></svg></li><li><svg class="patch" viewBox="0 0 110 110" role="img" aria-label="No account, MIT license"><defs><path id="i33" d="M19 55A36 36 0 0 1 91 55"/><path id="i34" d="M13.5 55A41.5 41.5 0 0 0 96.5 55"/></defs><g filter="url(#rough2)"><circle cx="55" cy="55" r="52" fill="#FF9DB8"/><circle cx="55" cy="55" r="52" fill="url(#dInk)" opacity=".1"/><circle cx="55" cy="55" r="46.5" fill="none" stroke="#1B2057" stroke-width="1.2" stroke-dasharray="1 4.2" stroke-linecap="round"/></g>
-<g font-family="Bricolage Grotesque" font-weight="800" font-size="8.6" letter-spacing="1.5" fill="#1B2057" text-anchor="middle"><text><textPath href="#i33" startOffset="50%">NO ACCOUNT</textPath></text><text><textPath href="#i34" startOffset="50%">MIT LICENSE</textPath></text></g><path d="M45 72V38" stroke="#1B2057" stroke-width="2.6" stroke-linecap="round"/><path d="M45 39h26l-6 8 6 8H45Z" fill="#2F4FE3"/></svg></li><li><svg class="patch" viewBox="0 0 110 110" role="img" aria-label="No trackers"><defs><path id="i35" d="M19 55A36 36 0 0 1 91 55"/><path id="i36" d="M13.5 55A41.5 41.5 0 0 0 96.5 55"/></defs><g filter="url(#rough2)"><circle cx="55" cy="55" r="52" fill="#1B2057"/><circle cx="55" cy="55" r="52" fill="url(#dInk)" opacity=".1"/><circle cx="55" cy="55" r="46.5" fill="none" stroke="#F6F1E7" stroke-width="1.2" stroke-dasharray="1 4.2" stroke-linecap="round"/></g>
-<g font-family="Bricolage Grotesque" font-weight="800" font-size="8.6" letter-spacing="1.5" fill="#F6F1E7" text-anchor="middle"><text><textPath href="#i35" startOffset="50%">ZERO TRACKERS</textPath></text><text><textPath href="#i36" startOffset="50%">PRIVATE</textPath></text></g><path transform="translate(55 55) rotate(0)" d="M0 -16Q2.56 -2.56 16 0Q2.56 2.56 0 16Q-2.56 2.56 -16 0Q-2.56 -2.56 0 -16Z" fill="#FFC83D"/><circle cx="72" cy="40" r="4" fill="#FF9DB8"/></svg></li></ul>
-  </div>
-</section>
 
-<section class="feat" id="features"><div class="deco" aria-hidden="true"><span style="left:62%;top:7%;width:14px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#FF5A36"/></svg></span><span style="left:80%;top:4%;width:70px"><svg viewBox="0 0 80 40"><g filter="url(#rough2)"><ellipse transform="rotate(-20 40 20)" cx="40" cy="20" rx="36" ry="9" fill="none" stroke="#2F4FE3" stroke-width="2.6" stroke-linecap="round"/><defs><radialGradient id="i56" gradientUnits="userSpaceOnUse" cx="33.6" cy="13.6" r="30.4"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i55"><circle cx="40" cy="20" r="16" fill="url(#i56)"/></mask></defs><circle cx="40" cy="20" r="16" fill="#FFC83D"/><circle cx="40" cy="20" r="16" fill="url(#dTan)" mask="url(#i55)" opacity="1.0" style="mix-blend-mode:multiply"/><path transform="rotate(-20 40 20)" d="M4 20A36 9 0 0 0 76 20" fill="none" stroke="#2F4FE3" stroke-width="2.6" stroke-linecap="round"/></g></svg></span><span style="left:93%;top:16%;width:22px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#1B2057"/></svg></span><span style="left:71%;top:19%;width:5px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#1B2057"/></svg></span><span style="left:97%;top:6%;width:4px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#2F4FE3"/></svg></span><span style="left:4%;top:52%;width:4px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#1B2057"/></svg></span><span style="left:50%;top:49%;width:12px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#2F4FE3"/></svg></span><span style="left:99%;top:58%;width:22px"><svg viewBox="0 0 40 40"><g filter="url(#rough2)"><defs><radialGradient id="i58" gradientUnits="userSpaceOnUse" cx="13.2" cy="13.2" r="32.3"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i57"><circle cx="20" cy="20" r="17" fill="url(#i58)"/></mask></defs><circle cx="20" cy="20" r="17" fill="#FF9DB8"/><circle cx="20" cy="20" r="17" fill="url(#sCob)" mask="url(#i57)" opacity="1.0" style="mix-blend-mode:multiply"/></g></svg></span></div><div class="wrap">
-  <div class="head"><h2 class="disp"><span class="ln"><span>Everything you reach for <i data-ref="feat.in">every day.</i></span></span></h2>
-  <p class="lead">The same habits, the same shortcuts. Rebuilt in Swift so it starts fast and stays out of your way.</p></div>
-  <div class="grid"><article class="fc" style="--bg:#DDE4FB"><svg viewBox="0 0 64 64" class="spot" aria-hidden="true"><g filter="url(#rough2)"><circle cx="24" cy="26" r="17" fill="#2F4FE3"/><circle cx="42" cy="30" r="15" fill="#FF5A36" style="mix-blend-mode:multiply"/><circle cx="32" cy="45" r="12" fill="#FFC83D" style="mix-blend-mode:multiply"/></g></svg><h3 class="disp">Spaces</h3><p>A separate world for work, home and everything else.</p></article><article class="fc" style="--bg:#FBE3DC"><svg viewBox="0 0 64 64" class="spot" aria-hidden="true"><g filter="url(#rough2)"><rect x="7" y="12" width="50" height="40" rx="8" fill="#F6F1E7" stroke="#1B2057" stroke-width="2.4"/><path d="M9 20a6 6 0 0 1 6-6h9v36h-9a6 6 0 0 1-6-6Z" fill="#2F4FE3"/><path d="M13 22h7M13 28h7M13 34h7" stroke="#F6F1E7" stroke-width="2" stroke-linecap="round"/></g></svg><h3 class="disp">Sidebar tabs</h3><p>Tabs down the side. The ones you keep, pinned on top.</p></article><article class="fc" style="--bg:#FBEFC6"><svg viewBox="0 0 64 64" class="spot" aria-hidden="true"><g filter="url(#rough2)"><path d="M30 10a22 22 0 0 0 0 44Z" fill="#FF5A36"/><path d="M34 10a22 22 0 0 1 0 44Z" fill="#2F4FE3"/><path d="M34 10a22 22 0 0 1 0 44Z" fill="url(#dPap)" opacity=".5"/></g></svg><h3 class="disp">Split View</h3><p>Up to four pages side by side, in one window.</p></article><article class="fc" style="--bg:#FBEFC6"><svg viewBox="0 0 64 64" class="spot" aria-hidden="true"><g filter="url(#rough2)"><path d="M6 50L40 22l6 8Z" fill="#FFC83D"/><path d="M6 50L40 22l6 8Z" fill="url(#dTan)" opacity=".8"/><circle cx="46" cy="22" r="11" fill="#FF5A36"/></g></svg><h3 class="disp">Command Bar</h3><p>Finds any tab, site or action. Hands stay on the keys.</p></article><article class="fc" style="--bg:#DDE4FB"><svg viewBox="0 0 64 64" class="spot" aria-hidden="true"><g filter="url(#rough2)"><circle cx="26" cy="36" r="20" fill="#FF9DB8"/><circle cx="26" cy="36" r="20" fill="url(#dCob)" opacity=".35"/><circle cx="48" cy="18" r="9" fill="#2F4FE3"/></g></svg><h3 class="disp">Little Circa</h3><p>Peek at a link without losing your place.</p></article><article class="fc" style="--bg:#FBE3DC"><svg viewBox="0 0 64 64" class="spot" aria-hidden="true"><g ><path transform="translate(26 34) rotate(0)" d="M0 -22Q3.52 -3.52 22 0Q3.52 3.52 0 22Q-3.52 3.52 -22 0Q-3.52 -3.52 0 -22Z" fill="#FF5A36"/><path transform="translate(48 16) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#2F4FE3"/><path transform="translate(50 48) rotate(0)" d="M0 -6Q0.96 -0.96 6 0Q0.96 0.96 0 6Q-0.96 0.96 -6 0Q-0.96 -0.96 0 -6Z" fill="#1B2057"/></g></svg><h3 class="disp">Boosts</h3><p>Restyle any site until it looks the way you like.</p></article></div>
-</div></section>
+    <section class="bench block" id="benchmarks" aria-labelledby="timing-title">
+      <div class="wrap performance">
+        <div>
+          <p class="eyebrow">Benchmarks · Circa 0.75.0</p>
+          <h2 id="timing-title"><span data-fr="200 000 visites.">200,000 visits.</span><br><span data-fr="0,8 ms.">0.8 ms.</span></h2>
+          <p data-fr="Retrouver un site par son nom dans un historique de cette taille prenait 62 ms. La même recherche prend désormais moins d’une milliseconde.">Searching a history that large for a site name took 62 ms. After the update, the same search finished in under a millisecond.</p>
+          <a class="text-link" href="changelog/0.75.0/#faster" data-fr="Voir les mesures de la version 0.75.0">Read the 0.75.0 measurements</a>
+        </div>
+        <figure class="timings">
+          <figcaption data-fr="Temps par opération, en millisecondes">Time per operation in milliseconds</figcaption>
+          <div class="measure" style="--before: 62; --after: 0.8">
+            <h3 data-fr="Historique · nom de site">History · site name</h3>
+            <div><span data-fr="Avant">Before</span><i></i><b>62 ms</b></div>
+            <div><span data-fr="Après">After</span><i></i><b data-fr="0,8 ms">0.8 ms</b></div>
+          </div>
+          <div class="measure" style="--before: 18.5; --after: 1.8">
+            <h3 data-fr="Historique · mot courant">History · common word</h3>
+            <div><span data-fr="Avant">Before</span><i></i><b data-fr="18,5 ms">18.5 ms</b></div>
+            <div><span data-fr="Après">After</span><i></i><b data-fr="1,8 ms">1.8 ms</b></div>
+          </div>
+          <div class="measure" style="--before: 3; --after: 0.1">
+            <h3 data-fr="Barre latérale · actualisation de 100 lignes">Sidebar · refresh 100 rows</h3>
+            <div><span data-fr="Avant">Before</span><i></i><b>3 ms</b></div>
+            <div><span data-fr="Après">After</span><i></i><b data-fr="0,1 ms">0.1 ms</b></div>
+          </div>
+          <p data-fr="Mesures internes avant et après les optimisations de Circa 0.75.0. Les deux recherches portent sur 200 000 visites. Les icônes de la barre latérale ne sont pas en cache. Chaque paire a sa propre échelle.">Internal timings before and after the optimizations in Circa 0.75.0. Both searches covered 200,000 visits. Sidebar icons were uncached. Each pair has its own scale.</p>
+        </figure>
+      </div>
+    </section>
 
-<section class="spaces" id="spaces"><div class="deco" aria-hidden="true"><span style="left:58%;top:12%;width:20px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#1B2057"/></svg></span><span style="left:74%;top:7%;width:5px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#1B2057"/></svg></span><span style="left:88%;top:15%;width:30px"><svg viewBox="0 0 40 40"><g filter="url(#rough2)"><defs><radialGradient id="i60" gradientUnits="userSpaceOnUse" cx="13.2" cy="13.2" r="32.3"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i59"><circle cx="20" cy="20" r="17" fill="url(#i60)"/></mask></defs><circle cx="20" cy="20" r="17" fill="#FFF8E6"/><ellipse cx="14.9" cy="16.6" rx="4.2" ry="3.7" fill="#F3D9C4" style="mix-blend-mode:multiply"/><ellipse cx="25.1" cy="25.1" rx="3.4" ry="2.9" fill="#F3D9C4" style="mix-blend-mode:multiply"/><circle cx="20" cy="20" r="17" fill="url(#sCob)" mask="url(#i59)" opacity="1.0" style="mix-blend-mode:multiply"/></g></svg></span><span style="left:66%;top:24%;width:11px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#FF5A36"/></svg></span><span style="left:96%;top:30%;width:4px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#2F4FE3"/></svg></span><span style="left:40%;top:20%;width:3px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#1B2057"/></svg></span><span style="left:30%;top:93%;width:14px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#2F4FE3"/></svg></span><span style="left:70%;top:95%;width:4px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#1B2057"/></svg></span></div><div class="wrap">
-  <div class="head"><h2 class="disp"><span class="ln"><span>One planet <i>per Space.</i></span></span></h2>
-  <p class="lead">Each Space keeps its own tabs, pins and colour. Swipe to travel between them. Tabs you forget drift to the archive after 12 hours.</p></div>
-  <ul class="planets"><li class="porbit" aria-hidden="true"><svg viewBox="0 0 300 100" preserveAspectRatio="none"><path id="spLine" d="M0 50C40 8 60 92 100 50S160 8 200 50S260 92 300 50" fill="none" stroke="#1B2057" stroke-width="1.8" stroke-dasharray="1 8" stroke-linecap="round" vector-effect="non-scaling-stroke" opacity=".7"/></svg></li><li class="pcard on"><div class="pbox"><svg viewBox="0 0 200 200" aria-hidden="true"><g filter="url(#rough2)"><ellipse transform="rotate(-16 100 100)" cx="100" cy="100" rx="92" ry="24" fill="none" stroke="#1B2057" stroke-width="1.8" stroke-linecap="round"/></g><g id="wsB"><g transform="translate(0 0) rotate(-20) scale(0.8)"><path d="M-3 -3L-30 -16M-4 0L-34 -3M-4 2L-33 10M-2 5L-26 22" stroke="#1B2057" stroke-width="1.6" stroke-linecap="round" fill="none"/><circle r="9" fill="#2F4FE3"/><circle r="9" fill="url(#dInk)" opacity=".28" style="mix-blend-mode:multiply"/><circle cx="-2.5" cy="-2.5" r="2.4" fill="#F6F1E7" opacity=".9"/></g></g><g filter="url(#rough)"><defs><radialGradient id="i38" gradientUnits="userSpaceOnUse" cx="76.8" cy="76.8" r="110.2"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i37"><circle cx="100" cy="100" r="58" fill="url(#i38)"/></mask></defs><circle cx="105" cy="104" r="58" fill="none" stroke="#1B2057" stroke-width="1.6"/><circle cx="100" cy="100" r="58" fill="#FF5A36"/><circle cx="100" cy="100" r="58" fill="url(#dInk)" mask="url(#i37)" opacity="1" style="mix-blend-mode:multiply"/></g><g filter="url(#rough2)"><path transform="rotate(-16 100 100)" d="M8 100A92 24 0 0 0 192 100" fill="none" stroke="#1B2057" stroke-width="1.8" stroke-linecap="round"/></g><g id="wsF"><g transform="translate(0 0) rotate(-20) scale(0.8)"><path d="M-3 -3L-30 -16M-4 0L-34 -3M-4 2L-33 10M-2 5L-26 22" stroke="#1B2057" stroke-width="1.6" stroke-linecap="round" fill="none"/><circle r="9" fill="#2F4FE3"/><circle r="9" fill="url(#dInk)" opacity=".28" style="mix-blend-mode:multiply"/><circle cx="-2.5" cy="-2.5" r="2.4" fill="#F6F1E7" opacity=".9"/></g></g><path d="M100 44V6" stroke="#1B2057" stroke-width="2.2" stroke-linecap="round"/><path d="M100 6h36l-7 7.5 7 7.5H100Z" fill="#1B2057"/><text x="105.5" y="16.6" font-family="DM Mono" font-size="8" letter-spacing=".8" fill="#F6F1E7">HERE</text></svg></div>
-<h3 class="disp">Work</h3><p class="mono">14 tabs · 6 pinned</p><p>Roadmaps, docs and the tools you live in.</p></li><li class="pcard"><div class="pbox"><svg viewBox="0 0 200 200" aria-hidden="true"><g filter="url(#rough)"><defs><radialGradient id="i40" gradientUnits="userSpaceOnUse" cx="76.8" cy="76.8" r="110.2"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i39"><circle cx="100" cy="100" r="58" fill="url(#i40)"/></mask></defs><circle cx="105" cy="104" r="58" fill="none" stroke="#1B2057" stroke-width="1.6"/><circle cx="100" cy="100" r="58" fill="#2F4FE3"/><circle cx="100" cy="100" r="58" fill="url(#dPap)" mask="url(#i39)" opacity="0.55" style="mix-blend-mode:normal"/></g><path transform="translate(168 150) rotate(0)" d="M0 -6Q0.96 -0.96 6 0Q0.96 0.96 0 6Q-0.96 0.96 -6 0Q-0.96 -0.96 0 -6Z" fill="#FF5A36"/></svg></div>
-<h3 class="disp">Home</h3><p class="mono">6 tabs · 3 pinned</p><p>Mail, music and the weekend plans.</p></li><li class="pcard"><div class="pbox"><svg viewBox="0 0 200 200" aria-hidden="true"><g filter="url(#rough2)"><ellipse transform="rotate(-14 100 100)" cx="100" cy="100" rx="92" ry="20" fill="none" stroke="#2F4FE3" stroke-width="3.2" stroke-linecap="round"/></g><g filter="url(#rough)"><defs><radialGradient id="i42" gradientUnits="userSpaceOnUse" cx="76.8" cy="76.8" r="110.2"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i41"><circle cx="100" cy="100" r="58" fill="url(#i42)"/></mask></defs><circle cx="105" cy="104" r="58" fill="none" stroke="#1B2057" stroke-width="1.6"/><circle cx="100" cy="100" r="58" fill="#FFC83D"/><circle cx="100" cy="100" r="58" fill="url(#dTan)" mask="url(#i41)" opacity="1" style="mix-blend-mode:multiply"/></g><g filter="url(#rough2)"><path transform="rotate(-14 100 100)" d="M8 100A92 20 0 0 0 192 100" fill="none" stroke="#2F4FE3" stroke-width="3.2" stroke-linecap="round"/></g></svg></div>
-<h3 class="disp">Reading</h3><p class="mono">9 tabs</p><p>Long reads you will actually come back to.</p></li><li class="pcard"><div class="pbox"><svg viewBox="0 0 200 200" aria-hidden="true"><g filter="url(#rough)"><defs><radialGradient id="i44" gradientUnits="userSpaceOnUse" cx="76.8" cy="76.8" r="110.2"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i43"><circle cx="100" cy="100" r="58" fill="url(#i44)"/></mask></defs><circle cx="105" cy="104" r="58" fill="none" stroke="#1B2057" stroke-width="1.6"/><circle cx="100" cy="100" r="58" fill="#FF9DB8"/><circle cx="100" cy="100" r="58" fill="url(#dCob)" mask="url(#i43)" opacity="1" style="mix-blend-mode:multiply"/></g><g filter="url(#rough2)"><defs><radialGradient id="i46" gradientUnits="userSpaceOnUse" cx="160.8" cy="40.8" r="24.7"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i45"><circle cx="166" cy="46" r="13" fill="url(#i46)"/></mask></defs><circle cx="166" cy="46" r="13" fill="#FFF8E6"/><circle cx="166" cy="46" r="13" fill="url(#sCob)" mask="url(#i45)" opacity="1.0" style="mix-blend-mode:multiply"/></g><path transform="translate(36 40) rotate(0)" d="M0 -7Q1.12 -1.12 7 0Q1.12 1.12 0 7Q-1.12 1.12 -7 0Q-1.12 -1.12 0 -7Z" fill="#1B2057"/></svg></div>
-<h3 class="disp">Side project</h3><p class="mono">5 tabs · 2 pinned</p><p>Your own thing, kept out of the day job.</p></li></ul>
-</div></section>
-
-<section class="move" id="move"><div class="deco" aria-hidden="true"><span style="left:64%;top:10%;width:16px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#FF5A36"/></svg></span><span style="left:82%;top:6%;width:26px"><svg viewBox="0 0 40 40"><g filter="url(#rough2)"><defs><radialGradient id="i62" gradientUnits="userSpaceOnUse" cx="13.2" cy="13.2" r="32.3"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i61"><circle cx="20" cy="20" r="17" fill="url(#i62)"/></mask></defs><circle cx="20" cy="20" r="17" fill="#FFC83D"/><circle cx="20" cy="20" r="17" fill="url(#sTan)" mask="url(#i61)" opacity="1.0" style="mix-blend-mode:multiply"/></g></svg></span><span style="left:94%;top:18%;width:12px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#1B2057"/></svg></span><span style="left:73%;top:22%;width:4px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#1B2057"/></svg></span><span style="left:48%;top:72%;width:14px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#FF5A36"/></svg></span><span style="left:36%;top:84%;width:4px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#2F4FE3"/></svg></span><span style="left:62%;top:88%;width:10px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#2F4FE3"/></svg></span><span style="left:14%;top:60%;width:3px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#1B2057"/></svg></span></div><div class="wrap">
-  <div class="head"><h2 class="disp"><span class="ln"><span>Moving in takes <i>about a minute.</i></span></span></h2>
-  <p class="lead" data-ref="move.hint">Your Spaces, tabs and passwords come with you.</p></div>
-  <div class="mv"><svg class="mvarc" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path id="mvp" d="M4 82C30 -14 70 -14 96 82" fill="none" stroke="#1B2057" stroke-width="2" stroke-dasharray="1 9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
-<div class="mv-end a"><span class="dot"><svg viewBox="0 0 60 60" aria-hidden="true"><g filter="url(#rough2)"><defs><radialGradient id="i48" gradientUnits="userSpaceOnUse" cx="19.6" cy="19.6" r="49.4"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i47"><circle cx="30" cy="30" r="26" fill="url(#i48)"/></mask></defs><circle cx="30" cy="30" r="26" fill="#FF9DB8"/><circle cx="30" cy="30" r="26" fill="url(#dCob)" mask="url(#i47)" opacity="1.0" style="mix-blend-mode:multiply"/></g></svg></span><span class="mono">Your old browser</span></div>
-<div class="mv-end z"><span class="dot"><svg viewBox="0 0 100 100" class=""><g transform="translate(0 0) scale(1.0)"><defs><mask id="i49"><rect width="100" height="100" fill="#fff"/><circle cx="65" cy="44" r="29.5" fill="#000"/></mask></defs><circle cx="65" cy="44" r="25" fill="#FF5A36"/><circle cx="50" cy="50" r="42" fill="#2F4FE3" mask="url(#i49)"/></g></svg></span><span class="mono">Circa</span></div>
-<svg class="mvdeco" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><ol class="wps"><li class="wp" style="left:25.7%;top:30.6%"><span class="num disp">1</span><b class="disp">Download</b><span>One file. No account, no sign-up.</span></li><li class="wp" style="left:50%;top:10%"><span class="num disp">2</span><b class="disp">Import</b><span>Spaces, pinned tabs, themes, Boosts and passwords.</span></li><li class="wp" style="left:74.3%;top:30.6%"><span class="num disp">3</span><b class="disp">Carry on</b><span>Right where you left off.</span></li></ol>
-<span id="mvT" aria-hidden="true"><svg viewBox="-36 -24 50 50"><g transform="translate(0 0) rotate(0) scale(0.75)"><path d="M-3 -3L-30 -16M-4 0L-34 -3M-4 2L-33 10M-2 5L-26 22" stroke="#1B2057" stroke-width="1.6" stroke-linecap="round" fill="none"/><circle r="9" fill="#FF5A36"/><circle r="9" fill="url(#dInk)" opacity=".28" style="mix-blend-mode:multiply"/><circle cx="-2.5" cy="-2.5" r="2.4" fill="#F6F1E7" opacity=".9"/></g></svg></span></div>
-</div></section>
-
-<section class="fin" aria-label="Download">
-  <div class="wrap fin-in"><div class="deco" aria-hidden="true"><span style="left:18%;top:26%;width:18px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#1B2057"/></svg></span><span style="left:82%;top:22%;width:14px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#2F4FE3"/></svg></span><span style="left:10%;top:58%;width:4px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#1B2057"/></svg></span><span style="left:90%;top:52%;width:26px"><svg viewBox="0 0 40 40"><g filter="url(#rough2)"><defs><radialGradient id="i64" gradientUnits="userSpaceOnUse" cx="13.2" cy="13.2" r="32.3"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i63"><circle cx="20" cy="20" r="17" fill="url(#i64)"/></mask></defs><circle cx="20" cy="20" r="17" fill="#FF9DB8"/><circle cx="20" cy="20" r="17" fill="url(#sCob)" mask="url(#i63)" opacity="1.0" style="mix-blend-mode:multiply"/></g></svg></span><span style="left:26%;top:70%;width:10px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#FF5A36"/></svg></span><span style="left:74%;top:74%;width:5px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#1B2057"/></svg></span><span style="left:6%;top:12%;width:3px"><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#2F4FE3"/></svg></span><span style="left:95%;top:8%;width:10px"><svg viewBox="-10 -10 20 20"><path transform="translate(0 0) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#FF5A36"/></svg></span></div>
-    <h2 class="disp"><span class="ln"><span>Your Spaces <i>are waiting.</i></span></span></h2>
-    <div class="cta"><a class="btn" href="https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg" data-download><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download Circa for Mac</a><span class="fine mono">Free · open source · no account</span></div>
-  </div>
-  <svg class="hzn" viewBox="0 0 1440 380" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-<g id="hmoon"><g filter="url(#rough)"><defs><radialGradient id="i51" gradientUnits="userSpaceOnUse" cx="471.0" cy="263.0" r="3154.0"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i50"><circle cx="720" cy="1840" r="1660" fill="url(#i51)"/></mask></defs><circle cx="720" cy="1831" r="1660" fill="none" stroke="#FF5A36" stroke-width="2.6"/><circle cx="720" cy="1840" r="1660" fill="#FFF8E6"/><ellipse cx="170.0" cy="307.8" rx="40.0" ry="34.4" fill="#F3D9C4" style="mix-blend-mode:multiply"/><ellipse cx="400.0" cy="269.1" rx="30.0" ry="25.8" fill="#F3D9C4" style="mix-blend-mode:multiply"/><ellipse cx="620.0" cy="223.0" rx="52.0" ry="44.7" fill="#F3D9C4" style="mix-blend-mode:multiply"/><ellipse cx="880.0" cy="249.7" rx="32.0" ry="27.5" fill="#F3D9C4" style="mix-blend-mode:multiply"/><ellipse cx="1150.0" cy="284.7" rx="46.0" ry="39.6" fill="#F3D9C4" style="mix-blend-mode:multiply"/><ellipse cx="760.0" cy="300.5" rx="24.0" ry="20.6" fill="#F3D9C4" style="mix-blend-mode:multiply"/><circle cx="720" cy="1840" r="1660" fill="url(#dCob)" mask="url(#i50)" opacity="1.0" style="mix-blend-mode:multiply"/></g>
-<g id="hflag"><path d="M1060 206V110" stroke="#1B2057" stroke-width="3" stroke-linecap="round"/><path d="M1060 111h66l-12 15 12 15h-66Z" fill="#2F4FE3"/><g transform="translate(1066 113) scale(0.26)"><defs><mask id="i52"><rect width="100" height="100" fill="#fff"/><circle cx="65" cy="44" r="29.5" fill="#000"/></mask></defs><circle cx="65" cy="44" r="25" fill="#FF5A36"/><circle cx="50" cy="50" r="42" fill="#F6F1E7" mask="url(#i52)"/></g></g></g>
-<g filter="url(#rough2)"><ellipse transform="rotate(-20 250 110)" cx="250" cy="110" rx="52" ry="13" fill="none" stroke="#2F4FE3" stroke-width="3" stroke-linecap="round"/><defs><radialGradient id="i54" gradientUnits="userSpaceOnUse" cx="239.2" cy="99.2" r="51.3"><stop offset=".42" stop-color="#000"/><stop offset=".62" stop-color="#777"/><stop offset=".9" stop-color="#fff"/></radialGradient><mask id="i53"><circle cx="250" cy="110" r="27" fill="url(#i54)"/></mask></defs><circle cx="250" cy="110" r="27" fill="#FFC83D"/><circle cx="250" cy="110" r="27" fill="url(#dTan)" mask="url(#i53)" opacity="1.0" style="mix-blend-mode:multiply"/><path transform="rotate(-20 250 110)" d="M198 110A52 13 0 0 0 302 110" fill="none" stroke="#2F4FE3" stroke-width="3" stroke-linecap="round"/></g>
-<g id="hsat"><g transform="translate(560 96) rotate(-28) scale(1)"><path d="M-3 -3L-30 -16M-4 0L-34 -3M-4 2L-33 10M-2 5L-26 22" stroke="#1B2057" stroke-width="1.6" stroke-linecap="round" fill="none"/><circle r="9" fill="#FF5A36"/><circle r="9" fill="url(#dInk)" opacity=".28" style="mix-blend-mode:multiply"/><circle cx="-2.5" cy="-2.5" r="2.4" fill="#F6F1E7" opacity=".9"/></g></g>
-<path transform="translate(120 210) rotate(0)" d="M0 -10Q1.6 -1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -10Z" fill="#1B2057"/><path transform="translate(1300 90) rotate(0)" d="M0 -9Q1.44 -1.44 9 0Q1.44 1.44 0 9Q-1.44 1.44 -9 0Q-1.44 -1.44 0 -9Z" fill="#2F4FE3"/><path transform="translate(420 60) rotate(0)" d="M0 -6Q0.96 -0.96 6 0Q0.96 0.96 0 6Q-0.96 0.96 -6 0Q-0.96 -0.96 0 -6Z" fill="#FF5A36"/><path transform="translate(1220 230) rotate(0)" d="M0 -7Q1.12 -1.12 7 0Q1.12 1.12 0 7Q-1.12 1.12 -7 0Q-1.12 -1.12 0 -7Z" fill="#FF5A36"/><path transform="translate(860 70) rotate(0)" d="M0 -5Q0.8 -0.8 5 0Q0.8 0.8 0 5Q-0.8 0.8 -5 0Q-0.8 -0.8 0 -5Z" fill="#1B2057"/>
-<g fill="#1B2057"><circle cx="330" cy="40" r="2"/><circle cx="960" cy="120" r="1.8"/><circle cx="1380" cy="200" r="1.6"/><circle cx="60" cy="90" r="1.6"/></g></svg>
-  <footer class="foot"><div class="wrap foot-in">
-    <a class="brand disp" href="#top"><svg viewBox="0 0 100 100" class=""><g transform="translate(0 0) scale(1.0)"><defs><mask id="i66"><rect width="100" height="100" fill="#fff"/><circle cx="65" cy="44" r="29.5" fill="#000"/></mask></defs><circle cx="65" cy="44" r="25" fill="#FF5A36"/><circle cx="50" cy="50" r="42" fill="#2F4FE3" mask="url(#i66)"/></g></svg>Circa</a>
-    <span class="fine">© 2026 Circa<span data-ref="footer.notice" hidden></span></span>
-    <nav aria-label="Footer"><span data-version hidden></span><a href="https://github.com/okafrancois/circa">GitHub</a><a href="/changelog">Changelog</a><a href="https://github.com/okafrancois/circa/releases">Releases</a></nav>
-  </div></footer>
-</section>
-</main>
+    <section class="wrap block move" id="move" aria-labelledby="move-title">
+      <div>
+        <p class="eyebrow" data-fr="Premiers pas">Getting started</p>
+        <h2 id="move-title" data-fr="Ouvrez votre premier onglet.">Start with one tab.</h2>
+        <p data-fr="Circa est gratuit et open source. Son interface Mac en Swift et AppKit repose sur le moteur Chromium. Aucun compte Circa à créer.">Circa is a free, open-source Mac browser built with Swift, AppKit and Chromium. No Circa account required.</p>
+        <a class="get" href="https://github.com/okafrancois/circa/releases/latest/download/Circa.dmg" data-download data-fr="Télécharger pour Mac">Download for Mac</a>
+        <small data-fr="macOS 15 ou ultérieur · Puce Apple">macOS 15 or later · Apple silicon</small>
+      </div>
+      <div class="moving-in">
+        <h3 data-fr="Importez à votre rythme.">Bring your tabs over when you’re ready.</h3>
+        <p data-ref="move.hint" data-fr="Retrouvez vos onglets et vos dossiers dans Circa.">Bring your tabs and folders into Circa.</p>
+        <p data-fr="Ouvrez Circa → Importer depuis un autre navigateur… Les données disponibles dépendent du navigateur choisi.">Choose Circa → Import from Another Browser… What you can bring depends on your previous browser.</p>
+        <h3 data-fr="Choisissez ce qui se synchronise.">Decide what syncs.</h3>
+        <p data-fr="Activez iCloud dans Réglages → Général si vous souhaitez retrouver vos espaces sur vos autres Mac. La synchronisation des mots de passe se règle séparément.">Turn on iCloud in Settings → General to take your Spaces to your other Macs. Password sync has its own switch.</p>
+        <h3 data-fr="Et l’IA ?">What about AI?</h3>
+        <p data-fr="Elle est désactivée par défaut. Si vous l’activez, vous pouvez poser une question sur la page en cours ou demander le résumé d’un lien avant de l’ouvrir.">AI is off by default. Turn it on to ask a question about the current page or get a summary of a link before you open it.</p>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap foot">
+    <a class="brand" href="#top" aria-label="Circa"><img src="assets/bay/circa.svg" width="370" height="100" alt="Circa"></a>
+    <nav aria-label="Footer" data-fr-label="Pied de page">
+      <a href="https://github.com/okafrancois/circa">GitHub</a>
+      <a href="changelog.html" data-fr="Nouveautés">Changelog</a>
+      <a href="https://github.com/okafrancois/circa/releases" data-fr="Versions">Releases</a>
+      <a id="language" hidden lang="fr" hreflang="fr" href="?lang=fr">Français</a>
+    </nav>
+    <small>© 2026 Circa <span data-version hidden></span></small>
+    <small data-ref="footer.notice" hidden></small>
+  </footer>
+  <script src="assets/site.js"></script>
 </body>
 </html>

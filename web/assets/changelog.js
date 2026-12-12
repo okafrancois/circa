@@ -1,12 +1,4 @@
 document.addEventListener('DOMContentLoaded', () => {
-  // Optional import notice; release content is generated locally and needs no network.
-  const prefix = document.querySelector('link[rel="stylesheet"]').getAttribute('href').replace(/assets\/.*$/, '');
-  fetch(prefix + 'copy/reference.json').then(r => r.ok ? r.json() : {}).then(copy => {
-    document.querySelectorAll('[data-ref]').forEach(el => {
-      const text = copy[el.dataset.ref];
-      if (typeof text === 'string' && text) { el.textContent = text; el.hidden = false; }
-    });
-  }).catch(() => {});
   const search = document.querySelector('#release-search');
   if (!search) return;
   const releases = [...document.querySelectorAll('#releases > .release')];
