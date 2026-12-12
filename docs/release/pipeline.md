@@ -136,7 +136,7 @@
   items have `<sparkle:channel>nightly</sparkle:channel>`. Sparkle's delegate and the app's
   signed-feed freshness check both admit nightly only for opted-in users. Stable is always
   admitted. Sparkle 2.10.1 supports this directly (`allowedChannels`, `generate_appcast --channel`).
-- **Cut a nightly (PM only):** choose the upcoming stable X.Y.Z and next N; commit 1–3 lines
+- **Cut a nightly:** choose the upcoming stable X.Y.Z and next N; commit 1–3 lines
   of user-facing notes to `release/notes/nightly/X.Y.Z-nightly.N.md`, then create and push
   `vX.Y.Z-nightly.N` through the normal release workflow. Locally, prepare with
   `python3 scripts/release.py --tag vX.Y.Z-nightly.N`; remote mutation still requires `--publish`.
@@ -305,12 +305,12 @@ ORBIT-RENAME is merged: packaging uses the Orbit executable, icon and product id
    Renew the signing certificate separately if needed; update `identity` only when its name changes.
 3. Run `python3 scripts/test_release.py`, then a local release with a fresh `--output` directory
    and the intended `--tag vX.Y.Z`, **without `--publish`**. This command creates no Git tag.
-   It must pass the signed launch gate, notarization and stapling before the PM publishes.
+   It must pass the signed launch gate, notarization and stapling before publication.
 4. Extract the resulting ZIP outside Applications. Run `codesign --verify --deep --strict <app>`,
    `codesign -d --entitlements - <app>`, `security cms -D -i <app>/Contents/embedded.provisionprofile`,
    `spctl -a -vv <app>` and `<app>/Contents/MacOS/Orbit --orbit-verify-icloud` (exit 0).
    Never open the production-ID bundle normally alongside a personal Orbit for this check.
-   Retain verification evidence, then remove the local artifacts. The PM tags and publishes.
+   Retain verification evidence, then remove the local artifacts. Tag and publish once validation passes and the user has requested publication.
 
 ## System passkeys
 - The engine uses the macOS passkey provider (iCloud Keychain, the Passwords app and Touch ID)
