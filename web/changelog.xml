@@ -9,6 +9,59 @@
     <name>Circa</name>
   </author>
   <entry>
+    <id>https://circabrowser.com/changelog/0.76.0/</id>
+    <title>0.76.0 — Control Circa from the terminal with an updated browser engine.</title>
+    <link href="https://circabrowser.com/changelog/0.76.0/" />
+    <updated>2026-12-12T00:00:00Z</updated>
+    <published>2026-12-12T00:00:00Z</published>
+    <category term="stable" />
+    <summary>Control Circa from the terminal with an updated browser engine.
+
+2 new · 2 fixed
+
+## New
+
+- The `circa` command lets you and your coding agents list, open, read, click, fill and capture tabs in the Spaces where you are already signed in. Turn on **Settings › Advanced › Allow control from the command line**, then click **Install circa Command**. It is off by default.
+- Windows show a **Controlled by** pill while a command reads or changes a page. Its **Stop** button ends control at once and turns the setting off.
+
+## Fixed
+
+- Updated the browser engine to Chromium 160.0.8195.39 on the supported CEF 8195 branch, including upstream security and compatibility fixes.
+- Refreshed the built-in advertising and tracking protection lists.
+
+## Known limits
+
+- While command line control is on, any program running under your macOS account can use `circa` without asking.
+- Command line control cannot access private windows, browser pages such as the password manager, local files or elements inside frames from another site.
+
+Engine / bundled components: Chromium 160.0.8195.39; maintained engine r33; EasyList / EasyPrivacy pin cef5e835195039b409669d4a438a4950811268c6
+</summary>
+    <content type="html">&lt;article class="release" id="v0.76.0" data-version="0.76.0" data-channel="stable" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.76.0" aria-label="Link to version 0.76.0"&gt;0.76.0&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-12"&gt;December 12, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Stable&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Control Circa from the terminal with an updated browser engine.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;2 new · 2 fixed&lt;/p&gt;
+  &lt;h4&gt;New&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;The &lt;code&gt;circa&lt;/code&gt; command lets you and your coding agents list, open, read, click, fill and capture tabs in the Spaces where you are already signed in. Turn on &lt;strong&gt;Settings › Advanced › Allow control from the command line&lt;/strong&gt;, then click &lt;strong&gt;Install circa Command&lt;/strong&gt;. It is off by default.&lt;/li&gt;
+    &lt;li&gt;Windows show a &lt;strong&gt;Controlled by&lt;/strong&gt; pill while a command reads or changes a page. Its &lt;strong&gt;Stop&lt;/strong&gt; button ends control at once and turns the setting off.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Updated the browser engine to Chromium 160.0.8195.39 on the supported CEF 8195 branch, including upstream security and compatibility fixes.&lt;/li&gt;
+    &lt;li&gt;Refreshed the built-in advertising and tracking protection lists.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Known limits&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;While command line control is on, any program running under your macOS account can use &lt;code&gt;circa&lt;/code&gt; without asking.&lt;/li&gt;
+    &lt;li&gt;Command line control cannot access private windows, browser pages such as the password manager, local files or elements inside frames from another site.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;p class="release-engine"&gt;Engine / bundled components: Chromium 160.0.8195.39; maintained engine r33; EasyList / EasyPrivacy pin cef5e835195039b409669d4a438a4950811268c6&lt;/p&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.76.0/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
+  <entry>
     <id>https://circabrowser.com/changelog/0.76.0-nightly.1/</id>
     <title>0.76.0-nightly.1 — Drive Circa from the terminal with the new circa command.</title>
     <link href="https://circabrowser.com/changelog/0.76.0-nightly.1/" />

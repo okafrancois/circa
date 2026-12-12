@@ -68,7 +68,8 @@
 <p class="mono vn-title">Releases</p>
 <label for="release-search" hidden id="search-label">Find a release</label>
 <input id="release-search" type="search" placeholder="Find a release" aria-label="Find a release" hidden>
-<nav aria-label="Versions" id="versions"><a href="#v0.76.0-nightly.1" data-channel="nightly" data-version="0.76.0-nightly.1">0.76.0-nightly.1</a>
+<nav aria-label="Versions" id="versions"><a href="#v0.76.0" data-channel="stable" data-version="0.76.0">0.76.0</a>
+<a href="#v0.76.0-nightly.1" data-channel="nightly" data-version="0.76.0-nightly.1">0.76.0-nightly.1</a>
 <a href="#v0.75.14" data-channel="stable" data-version="0.75.14">0.75.14</a>
 <a href="#v0.75.13" data-channel="stable" data-version="0.75.13">0.75.13</a>
 <a href="#v0.75.11" data-channel="stable" data-version="0.75.11">0.75.11</a>
@@ -270,7 +271,31 @@
 <a href="#v0.1.0" data-channel="stable" data-version="0.1.0">0.1.0</a></nav>
 <a class="archive-link" href="changelog.xml">Subscribe via Atom ↗</a>
 </aside>
-<div class="timeline"><div id="releases"><article class="release" id="v0.76.0-nightly.1" data-version="0.76.0-nightly.1" data-channel="nightly" data-latest="false">
+<div class="timeline"><div id="releases"><article class="release" id="v0.76.0" data-version="0.76.0" data-channel="stable" data-latest="true">
+  <div class="release-meta"><h2><a href="#v0.76.0" aria-label="Link to version 0.76.0">0.76.0</a></h2>
+  <time datetime="2026-12-12">December 12, 2026</time><span class="release-channel">Stable</span></div>
+  <div class="release-copy"><h3>Control Circa from the terminal with an updated browser engine.</h3>
+  <p class="release-counts">2 new · 2 fixed</p>
+  <h4>New</h4>
+  <ul>
+    <li>The <code>circa</code> command lets you and your coding agents list, open, read, click, fill and capture tabs in the Spaces where you are already signed in. Turn on <strong>Settings › Advanced › Allow control from the command line</strong>, then click <strong>Install circa Command</strong>. It is off by default.</li>
+    <li>Windows show a <strong>Controlled by</strong> pill while a command reads or changes a page. Its <strong>Stop</strong> button ends control at once and turns the setting off.</li>
+  </ul>
+  <h4>Fixed</h4>
+  <ul>
+    <li>Updated the browser engine to Chromium 160.0.8195.39 on the supported CEF 8195 branch, including upstream security and compatibility fixes.</li>
+    <li>Refreshed the built-in advertising and tracking protection lists.</li>
+  </ul>
+  <h4>Known limits</h4>
+  <ul>
+    <li>While command line control is on, any program running under your macOS account can use <code>circa</code> without asking.</li>
+    <li>Command line control cannot access private windows, browser pages such as the password manager, local files or elements inside frames from another site.</li>
+  </ul>
+  <p class="release-engine">Engine / bundled components: Chromium 160.0.8195.39; maintained engine r33; EasyList / EasyPrivacy pin cef5e835195039b409669d4a438a4950811268c6</p>
+  <a class="release-source" href="changelog/0.76.0/">Release permalink ↗</a>
+  </div>
+</article>
+<article class="release" id="v0.76.0-nightly.1" data-version="0.76.0-nightly.1" data-channel="nightly" data-latest="false">
   <div class="release-meta"><h2><a href="#v0.76.0-nightly.1" aria-label="Link to version 0.76.0-nightly.1">0.76.0-nightly.1</a></h2>
   <time datetime="2026-12-12">December 12, 2026</time><span class="release-channel">Nightly</span></div>
   <div class="release-copy"><h3>Drive Circa from the terminal with the new circa command.</h3>
@@ -289,7 +314,7 @@
   <a class="release-source" href="changelog/0.76.0-nightly.1/">Release permalink ↗</a>
   </div>
 </article>
-<article class="release" id="v0.75.14" data-version="0.75.14" data-channel="stable" data-latest="true">
+<article class="release" id="v0.75.14" data-version="0.75.14" data-channel="stable" data-latest="false">
   <div class="release-meta"><h2><a href="#v0.75.14" aria-label="Link to version 0.75.14">0.75.14</a></h2>
   <time datetime="2026-12-10">December 10, 2026</time><span class="release-channel">Stable</span></div>
   <div class="release-copy"><h3>Security fixes for the Chromium engine.</h3>
