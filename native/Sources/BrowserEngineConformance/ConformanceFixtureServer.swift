@@ -105,8 +105,11 @@ final class ConformanceFixtureServer: @unchecked Sendable {
         case "/posted":
             (type, extra, body) = ("text/html; charset=utf-8", "", "<!doctype html><title>posted</title><p>posted</p>")
         case "/page", "/convert":
+            // The focus page paints late, as on a loaded machine: an engine may ignore input until then.
+            let latePaint = id == "focus"
+                ? "<script>addEventListener('load', () => { const end = performance.now() + 400; while (performance.now() < end); });</script>" : ""
             (type, extra, body) = ("text/html; charset=utf-8", "", """
-                <!doctype html><title>\(id)</title>
+                <!doctype html><title>\(id)</title>\(latePaint)
                 <script>window.__orbitKeys = '';
                 // Consumed, so that the engine does not re-dispatch the key to AppKit as unhandled
                 // (it would stay `NSApp.currentEvent` and disable menu actions in the test process).
