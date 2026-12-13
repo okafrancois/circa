@@ -3,13 +3,13 @@ import Foundation
 import OrbitChromiumBridge
 
 extension ChromiumSurface {
-    public func cliObserve(id: UUID, network: Bool, console: Bool,
+    public func cliObserve(id: UUID, network: Bool, console: Bool, detailed: Bool,
                            receive: @escaping @MainActor (BrowserCLIEvent) -> Void) async throws -> Bool {
         guard !isDisposed, isBrowserCreated, webContent == nil else { return false }
         if network || console { try await cliRequireWebDocument() }
-        cliObservers.add(id, network: network, console: console, receive: receive)
+        cliObservers.add(id, network: network, console: console, detailed: detailed, receive: receive)
         do {
-            guard ACRSetCLIObservation(token, cliObservers.network ? 1 : 0, cliObservers.console ? 1 : 0) != 0 else {
+            guard ACRSetCLIObservation(token, cliObservers.detailed ? 2 : (cliObservers.network ? 1 : 0), cliObservers.console ? 1 : 0) != 0 else {
                 throw BrowserCLIControlError.unavailable("Cannot attach tab observer")
             }
             if network {
@@ -31,7 +31,7 @@ extension ChromiumSurface {
         let hadNetwork = cliObservers.network
         cliObservers.remove(id)
         guard !isDisposed, isBrowserCreated else { return }
-        _ = ACRSetCLIObservation(token, cliObservers.network ? 1 : 0, cliObservers.console ? 1 : 0)
+        _ = ACRSetCLIObservation(token, cliObservers.detailed ? 2 : (cliObservers.network ? 1 : 0), cliObservers.console ? 1 : 0)
         if hadNetwork && !cliObservers.network {
             // Cleanup must work even when the owning socket task has already been cancelled.
             _ = ACRExecuteDevToolsMethod(token, "Network.disable", "{}")
@@ -41,7 +41,8 @@ extension ChromiumSurface {
     func cliReceiveDiagnostic(_ event: ChromiumEvent, detail: String) {
         guard !cliObservers.isEmpty, webContent == nil, !isDisposed, cliAccess == .allowed else { return }
         if let phase = BrowserCLIEvent.Phase(rawValue: detail) {
-            cliObservers.send(.network(phase, event.requestID, event.title ?? "Other", Int(event.value)))
+            let metadata = event.payload.flatMap { try? JSONDecoder().decode(BrowserCLINetworkDetails.self, from: $0) }
+            cliObservers.send(.network(phase, event.requestID, event.title ?? "Other", Int(event.value), details: metadata))
         } else if detail == "gap" {
             cliObservers.send(.gap)
         } else if ["debug", "info", "warning", "error"].contains(detail) {

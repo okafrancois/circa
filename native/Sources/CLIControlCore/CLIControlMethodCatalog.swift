@@ -18,12 +18,16 @@ public enum CLIControlMethod: String, Sendable, CaseIterable {
     case tabsWait = "tabs.wait"
     case tabsRead = "tabs.read"
     case tabsSnapshot = "tabs.snapshot"
+    case tabsHover = "tabs.hover"
+    case tabsDrag = "tabs.drag"
+    case tabsFrame = "tabs.frame"
     case tabsClick = "tabs.click"
     case tabsFill = "tabs.fill"
     case tabsType = "tabs.type"
     case tabsPress = "tabs.press"
     case tabsDialog = "tabs.dialog"
     case tabsEval = "tabs.eval"
+    case tabsViewport = "tabs.viewport"
     case tabsScreenshot = "tabs.screenshot"
     case tabsClaim = "tabs.claim"
     case tabsRelease = "tabs.release"
@@ -42,6 +46,45 @@ public enum CLIControlMethod: String, Sendable, CaseIterable {
     case sessionsCreate = "sessions.create"
     case tabsUpload = "tabs.upload"
     case spacesIsolate = "spaces.isolate"
+}
+
+/// Background host dimensions, in points at the default page zoom.
+public struct CLIControlViewport: Sendable, Equatable {
+    public let width: Int
+    public let height: Int
+
+    public init?(_ text: String) {
+        let parts = text.split(separator: "x", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts.allSatisfy({ (1...4).contains($0.utf8.count) && $0.utf8.allSatisfy { (48...57).contains($0) } }),
+              let width = Int(parts[0]), let height = Int(parts[1]),
+              (200...4096).contains(width), (200...4096).contains(height), width * height <= 10_000_000 else { return nil }
+        self.width = width
+        self.height = height
+    }
+}
+
+/// A single, bounded PNG in a full-page export. Both ends derive the same row-major
+/// grid from the document size. The CLI never accepts server-supplied filenames.
+public struct CLIControlTileRegion: Sendable, Equatable {
+    public let pageWidth: Int, pageHeight: Int
+    public let count: Int, x: Int, y: Int, width: Int, height: Int
+
+    public init?(pageWidth: Int, pageHeight: Int, index: Int) {
+        guard (1...160_000).contains(pageWidth), (1...160_000).contains(pageHeight),
+              pageWidth * pageHeight <= 200_000_000 else { return nil }
+        self.pageWidth = pageWidth
+        self.pageHeight = pageHeight
+        let span = min(2048, pageWidth)
+        let step = min(4096, 4_194_304 / span)
+        let columns = (pageWidth + span - 1) / span
+        let rows = (pageHeight + step - 1) / step
+        count = columns * rows
+        guard count <= 256, (0..<count).contains(index) else { return nil }
+        x = index % columns * span
+        y = index / columns * step
+        width = min(span, pageWidth - x)
+        height = min(step, pageHeight - y)
+    }
 }
 
 /// Shared by the browser and the command. Every registered method has one typed dispatch case.
@@ -64,6 +107,7 @@ public enum CLIControlCatalog {
     }
     private static func number(_ description: String) -> CLIControlJSONValue { ["type": "number", "description": .string(description)] }
 
+    private static let viewport = string("Background size as WIDTHxHEIGHT, 200–4096 per side, up to 10 million points in total.")
     private static let tab = string("Tab id or occurrence id (or a unique prefix of 6+ characters). Defaults to the active tab of the frontmost window; required when that window is private.")
     private static let ref = string("Element ref from tabs.snapshot, for example @e3, or @f1e2 inside a same-origin frame.")
     private static let session = string("Caller's session name (1-64 of A-Z a-z 0-9 . _ -). Refused when another session claimed the tab.")
@@ -103,12 +147,12 @@ public enum CLIControlCatalog {
                               "search": string("Case-insensitive substring in the displayed title or URL."),
                               "session": string("Only tabs claimed by this session.")]),
               result: "{ tabs: [{ id, occurrenceID, windowID, spaceID, spaceName, profileID, title, url, active, loading, pinned, live, restricted?, session? }] }"),
-        .init(.tabsOpen, "open <url> [--space <s>] [--window <id>] [--foreground] [--no-wait]", pageData: true, area: "tabs", mutates: true,
+        .init(.tabsOpen, "open <url> [--space <s>] [--window <id>] [--foreground | --viewport WIDTHxHEIGHT] [--no-wait]", pageData: true, area: "tabs", mutates: true,
               description: "Opens an http or https page in a Space, in the background unless activate is true.",
               params: schema(["url": string("http or https address."), "space": string("Space id or name; defaults to the window's active Space."),
                               "window": string("Window id; defaults to the frontmost window; required when that window is private."), "activate": boolean("Select the new tab (default false)."),
                               "wait": boolean("Wait for the page to load (default true)."), "timeoutMs": timeoutMs,
-                              "session": string("Claim the new tab for this session.")],
+                              "viewport": viewport, "session": string("Claim the new tab for this session.")],
                              required: ["url"]),
               result: "{ id, occurrenceID, windowID, spaceID, spaceName, url, title, loading, active, session }"),
         .init(.tabsActivate, "activate [<tab id>]", area: "tabs", mutates: true,
@@ -148,12 +192,31 @@ public enum CLIControlCatalog {
                               "diff": boolean("Compare to the last diff snapshot in this session."), "session": session,
                               "maxElements": integer("Most elements returned (default 500).", minimum: 1, maximum: 5_000), "timeoutMs": timeoutMs]),
               result: "{ id, url, title, generation, text, elements: [{ ref, frame, role, tag, name, type, value, placeholder, href, disabled, checked, crossOrigin, src }], truncated, kind?, revision?, baseRevision?, start?, removed?, inserted? }"),
+        .init(.tabsHover, "hover <@ref|selector> [--strict]", pageData: true, area: "page", mutates: true,
+              description: "Move the pointer over one visible and unobstructed control without clicking.",
+              params: schema(["tab": tab, "ref": ref, "selector": selector, "strict": boolean("Require exactly one CSS match."),
+                              "generation": generation, "timeoutMs": timeoutMs, "session": session]),
+              result: "{ id, url, title, loading, hovered, x, y }"),
+        .init(.tabsDrag, "drag <source> <destination> [--strict]", pageData: true, area: "page", mutates: true,
+              description: "Drag between two visible refs or selectors. HTML drag targets receive synthetic drag events.",
+              params: schema(["tab": tab, "ref": ref, "selector": selector, "strict": boolean("Require unique CSS matches."),
+                              "destination": string("Destination ref or CSS selector."), "generation": generation,
+                              "timeoutMs": timeoutMs, "session": session], required: ["destination"]),
+              result: "{ id, url, title, loading, dragged, mode }"),
+        .init(.tabsFrame, "frame snapshot [-i] | frame click <target> | frame fill <target> <value|--stdin> --tab <id> --origin <origin> [--name <name>]",
+              pageData: true, area: "page", mutates: true,
+              description: "Inspect or act in a unique Chromium subframe. Every action needs its exact origin and a tab. Actions use synthetic DOM events.",
+              params: schema(["tab": tab, "origin": string("HTTP(S) origin of the frame."), "name": string("Frame name."),
+                              "action": choice(["snapshot", "click", "fill"]), "interactive": boolean("Only interactive elements."),
+                              "ref": ref, "selector": selector, "generation": generation, "value": string("Value to fill."),
+                              "session": session], required: ["tab", "origin", "action"]),
+              result: "{ id, generation?, elements?, text?, clicked?, filled? }"),
         .init(.tabsClick, "click <@ref|selector> [--strict] | --x <n> --y <n>", pageData: true, area: "page", mutates: true,
               description: "Waits for a stable, unobstructed target and clicks once. A role always requires a unique match.",
               params: schema(["tab": tab, "ref": ref, "selector": selector, "strict": boolean("Require exactly one CSS match."), "generation": generation,
                               "role": string("Unique accessible role."), "name": string("Accessible name for role."),
                               "x": number("Viewport x in CSS pixels."), "y": number("Viewport y in CSS pixels."), "timeoutMs": timeoutMs, "session": session]),
-              result: "{ id, url, title, loading, clicked, x, y }"),
+              result: "{ id, url?, title?, loading?, clicked, closed?, x, y }"),
         .init(.tabsFill, "fill <@ref|selector> <value|--stdin> [--strict]", pageData: true, area: "page", mutates: true,
               description: "Replaces the value of a text field, select, checkbox, radio or editable region.",
               params: schema(["tab": tab, "ref": ref, "selector": selector, "strict": boolean("Require exactly one CSS match."), "generation": generation, "value": string("New value; for a checkbox, true or false."),
@@ -184,11 +247,17 @@ public enum CLIControlCatalog {
                               "awaitPromise": boolean("Wait for a returned promise (default true)."), "timeoutMs": timeoutMs, "session": session],
                              required: ["expression"]),
               result: "{ id, url, value }"),
-        .init(.tabsScreenshot, "screenshot [--full-page] [--width <n>] [-o <path>] [--raw-base64]", pageData: true, area: "page", mutates: false,
-              description: "PNG of the viewport or of the whole page. Nothing is masked in the picture.",
+        .init(.tabsViewport, "viewport WIDTHxHEIGHT --tab <id>", area: "tabs", mutates: true,
+              description: "Resize a detached background tab. Use 200–4096 per side and at most 10 million points. Showing the tab restores window sizing.",
+              params: schema(["tab": tab, "viewport": viewport, "session": session], required: ["tab", "viewport"]),
+              result: "{ id, width, height }"),
+        .init(.tabsScreenshot, "screenshot [--full-page] [--width <n>] [-o <path>] [--raw-base64] | --tiles --tab <id> -o <new-directory>", pageData: true, area: "page", mutates: false,
+              description: "Capture a PNG or use --tiles for full-page PNGs and a manifest in a new directory. No masking.",
               params: schema(["tab": tab, "fullPage": boolean("Capture the whole document."),
+                              "tileIndex": integer("Zero-based full-page tile, in row order.", minimum: 0, maximum: 255),
+                              "tileSource": string("Source from tile zero. Required for subsequent tiles."),
                               "width": integer("Output width in pixels.", minimum: 1, maximum: 16_384), "timeoutMs": timeoutMs]),
-              result: "{ id, url, title, mimeType, byteCount, dataBase64 }"),
+              result: "{ id, url, title, mimeType, byteCount, width, height, dataBase64, tileIndex?, tileSource?, tileCount?, x?, y?, pageWidth?, pageHeight? }"),
         .init(.tabsClaim, "claim [--force]", area: "sessions", mutates: true,
               description: "Claims a tab for a session, so other sessions cannot change or close it.",
               params: schema(["tab": tab, "session": string("Session name (1-64 of A-Z a-z 0-9 . _ -)."),
@@ -199,10 +268,10 @@ public enum CLIControlCatalog {
               params: schema(["tab": tab, "session": string("Release only when this session holds the claim.")]),
               result: "{ id, released, previousSession }"),
         .init(.sessionsList, "sessions", area: "sessions", mutates: false,
-              description: "Lists sessions holding tab claims.",
-              result: "{ sessions: [{ name, tabIDs, tabCount }] }"),
+              description: "Lists claimed tabs and isolated sessions, including those without an open tab.",
+              result: "{ sessions: [{ name, tabIDs, tabCount, temporary?, persistent?, available?, spaceID?, profileID? }] }"),
         .init(.sessionsClose, "sessions close [<name>]", area: "sessions", mutates: true,
-              description: "Closes only the tabs the session claimed, then forgets the session.",
+              description: "Closes claimed tabs and forgets the session. Only temporary sessions delete their Space and profile.",
               params: schema(["session": string("Session name.")], required: ["session"]),
               result: "{ session, closedTabIDs, closedCount }"),
         .init(.tabsFind, "find role <role> [--name <text>] [--strict] [--click]", pageData: true, area: "page", mutates: false,
@@ -223,9 +292,11 @@ public enum CLIControlCatalog {
         .init(.tabsPdf, "pdf -o <path>", pageData: true, area: "page", mutates: false,
               description: "Print a web page to PDF. The output is unmasked.",
               params: schema(["tab": tab, "timeoutMs": timeoutMs]), result: "{ id, mimeType, byteCount, dataBase64 }"),
-        .init(.tabsWatch, "watch --tab <id> [--network] [--downloads] [--console]", pageData: true, area: "page", mutates: false,
+        .init(.tabsWatch, "watch --tab <id> [--network [--details --origin <origin>]] [--downloads] [--console]", pageData: true, area: "page", mutates: false,
               description: "Stream navigation and load events with optional network phases, console levels and download progress.",
-              params: schema(["tab": tab, "network": boolean("Include network activity."), "console": boolean("Include console levels only."), "downloads": boolean("Include downloads."),
+              params: schema(["tab": tab, "network": boolean("Include network activity."),
+                              "details": boolean("Report same-origin request paths, methods, transfer sizes, timing and failures."),
+                              "origin": string("Required origin for detailed network events."), "console": boolean("Include console levels only."), "downloads": boolean("Include downloads."),
                               "timeoutMs": timeoutMs], required: ["tab"]), result: "{ id, event, sequence }"),
         .init(.tabsDownloads, "downloads", pageData: true, area: "page", mutates: false,
               description: "Download progress attributed to the selected tab. No paths or addresses.",
@@ -248,15 +319,19 @@ public enum CLIControlCatalog {
               description: "Permanently remove an empty CLI-created Space and its profile. Requires both full IDs.",
               params: schema(["spaceID": string("Full Space UUID."), "profileID": string("Confirm the full profile UUID.")],
                              required: ["spaceID", "profileID"]), result: "{ spaceID, profileID, destroyed }"),
-        .init(.sessionsCreate, "sessions create <name> --temporary", area: "sessions", mutates: true,
-              description: "Route session opens to a new background Space. Closing this session deletes its temporary profile.",
-              params: schema(["session": session, "temporary": ["type": "boolean", "enum": [true]]],
-                             required: ["session", "temporary"]), result: "{ session, spaceID, profileID, active, temporary }"),
-        .init(.tabsUpload, "upload <@ref|selector> <file> --tab <id> --origin <origin>", pageData: true, area: "page", mutates: true,
-              description: "Attach one regular file of up to 512 KiB to a unique file input. A site may immediately send it.",
+        .init(.sessionsCreate, "sessions create <name> (--temporary | --persistent)", area: "sessions", mutates: true,
+              description: "Open in a new background Space. Choose temporary for deletion on close or persistent to restore the session and its claims on restart.",
+              params: schema(["session": session, "temporary": ["type": "boolean", "enum": [true]],
+                              "persistent": ["type": "boolean", "enum": [true]]],
+                             required: ["session"]), result: "{ session, spaceID, profileID, active, temporary, persistent }"),
+        .init(.tabsUpload, "upload <@ref|selector> <file> [file ...] --tab <id> --origin <origin>", pageData: true, area: "page", mutates: true,
+              description: "Attach 1–16 regular files totaling up to 512 KiB. A site may immediately send them.",
               params: schema(["tab": tab, "selector": selector, "ref": ref, "generation": generation, "session": session,
-                              "origin": string("Intended HTTP(S) origin."), "filename": string("Base name only."), "dataBase64": string("File contents.")],
-                             required: ["tab", "origin", "filename", "dataBase64"]), result: "{ id, byteCount, attached }"),
+                              "origin": string("Intended HTTP(S) origin."), "filename": string("First base name."), "dataBase64": string("First file contents."),
+                              "additional": ["type": "array", "minItems": 1, "maxItems": 15,
+                                  "items": schema(["filename": string("Base name."), "dataBase64": string("File contents.")],
+                                                  required: ["filename", "dataBase64"])]],
+                             required: ["tab", "origin", "filename", "dataBase64"]), result: "{ id, byteCount, fileCount, attached }"),
     ]
 
     private static func choice(_ values: [String]) -> CLIControlJSONValue {
@@ -278,6 +353,24 @@ public extension CLIControlMethodDescriptor {
             guard let field = fields[key] else { throw invalid("Unknown parameter for \(name). Check methods \(name).") }
             guard Self.accepts(value, field) else { throw invalid("Invalid \(key) for \(name).") }
         }
+        if let size = values["viewport"]?.stringValue,
+           CLIControlViewport(size) == nil || values["activate"] == true {
+            throw invalid("Use WIDTHxHEIGHT on a background tab, 200–4096 per side and at most 10 million points.")
+        }
+        if name == "tabs.screenshot", values["tileIndex"] != nil || values["tileSource"] != nil {
+            guard let index = values["tileIndex"]?.intValue, values["tab"] != nil, values["fullPage"] == true,
+                  values["width"] == nil, index == 0 ? values["tileSource"] == nil : values["tileSource"]?.stringValue?.isEmpty == false else {
+                throw invalid("Tiles require a tab, fullPage, a tile index and the original source after tile zero. Omit width.")
+            }
+        }
+        if name == "sessions.create", (values["temporary"] == true) == (values["persistent"] == true) {
+            throw invalid("Choose exactly one session mode, temporary or persistent.")
+        }
+        if name == "tabs.watch", values["details"] == true || values["origin"] != nil {
+            guard values["network"] == true, values["details"] == true, values["origin"]?.stringValue != nil else {
+                throw invalid("Detailed events require --network --details --origin <origin>.")
+            }
+        }
         let roleTarget = name == "tabs.click" && values["role"] != nil
         if name == "tabs.click", values["name"] != nil && !roleTarget { throw invalid("A name requires a role.") }
         let targets = ["ref", "selector"].filter { values[$0] != nil }.count + (roleTarget ? 1 : 0)
@@ -288,9 +381,17 @@ public extension CLIControlMethodDescriptor {
               values["state"] == nil || values["selector"] != nil else {
             throw invalid("Conflicting or incomplete target.")
         }
-        if ["tabs.get", "tabs.is", "tabs.click", "tabs.fill", "tabs.upload"].contains(name), targets == 0 && !point {
+        if ["tabs.get", "tabs.is", "tabs.click", "tabs.hover", "tabs.drag", "tabs.fill", "tabs.upload"].contains(name), targets == 0 && !point {
             throw invalid("A target is required.")
         }
+        if name == "tabs.frame" {
+            let snapshot = values["action"] == "snapshot"
+            guard targets == (snapshot ? 0 : 1), snapshot || values["interactive"] == nil,
+                  (values["action"] == "fill") == (values["value"] != nil), values["name"] != "" else {
+                throw invalid("Use snapshot, click with a target, or fill with a target and value.")
+            }
+        }
+        if name == "tabs.drag", values["destination"] == "" { throw invalid("Empty destination.") }
         for key in ["tab", "window", "space", "selector", "ref", "role", "generation", "search"] where values[key] == "" {
             throw invalid("Empty \(key).")
         }
@@ -305,8 +406,14 @@ public extension CLIControlMethodDescriptor {
             guard let n = value.intValue else { return false }
             return n >= (field["minimum"]?.intValue ?? .min) && n <= (field["maximum"]?.intValue ?? .max)
         case "number": return value.doubleValue.map { $0.isFinite && $0 >= 0 } ?? false
+        case "object":
+            guard let fields = field["properties"]?.objectValue, let object = value.objectValue,
+                  field["required"]?.arrayValue?.allSatisfy({ object[$0.stringValue ?? ""] != nil }) == true else { return false }
+            return object.allSatisfy { key, item in fields[key].map { accepts(item, $0) } ?? false }
         case "array":
-            guard let items = value.arrayValue, let item = field["items"] else { return false }
+            guard let items = value.arrayValue, let item = field["items"],
+                  Int64(items.count) >= (field["minItems"]?.intValue ?? 0),
+                  Int64(items.count) <= (field["maxItems"]?.intValue ?? .max) else { return false }
             return items.allSatisfy { accepts($0, item) }
         default: return false
         }
@@ -341,9 +448,9 @@ extension CLIControlMethod {
                 "mutates": flag, "pageData": flag, "raisesIndicator": flag, "params": ["type": "object"], "resultSchema": ["type": "object"]]))])
         case .spacesList: return object("", ["spaces": array(object("id name profileID profileName", ["isolated": flag, "active": flag, "tabCount": integer]))])
         case .spacesActivate: return object("windowID spaceID spaceName")
-        case .spacesIsolate, .sessionsCreate: return object("spaceID profileID session", ["active": flag, "temporary": flag])
+        case .spacesIsolate, .sessionsCreate: return object("spaceID profileID session", ["active": flag, "temporary": flag, "persistent": flag])
         case .spacesDestroyIsolation: return object("spaceID profileID", ["destroyed": flag])
-        case .tabsUpload: return object("id", ["attached": flag, "byteCount": integer])
+        case .tabsUpload: return object("id", ["attached": flag, "byteCount": integer, "fileCount": integer])
         case .windowsList: return object("", ["windows": array(object("id title activeSpaceID activeSpaceName", ["active": flag, "tabCount": integer, "restricted": flag]))])
         case .tabsList, .tabsOpen:
             let row = object("id occurrenceID windowID spaceID spaceName profileID title url", [
@@ -355,10 +462,14 @@ extension CLIControlMethod {
         case .tabsWait: return page(["satisfied": flag])
         case .tabsRead: return object("id title url text", ["truncated": flag])
         case .tabsSnapshot, .tabsFind:
-            let element = object("ref frame role tag name type value placeholder href src", ["disabled": flag, "checked": flag, "crossOrigin": flag])
+            let element = object("ref frame role tag name type accept value placeholder href src", ["multiple": flag, "disabled": flag, "checked": flag, "crossOrigin": flag])
             return object("id url title text kind source", ["generation": nullable, "truncated": flag, "elements": array(element),
                 "revision": integer, "baseRevision": integer, "start": integer, "removed": integer, "inserted": integer])
-        case .tabsClick: return page(["clicked": flag, "x": number, "y": number])
+        case .tabsHover: return page(["hovered": flag, "x": number, "y": number])
+        case .tabsDrag: return page(["dragged": flag, "mode": text])
+        case .tabsFrame: return object("id generation text title url", ["elements": array(["type": "object"]),
+            "truncated": flag, "clicked": flag, "filled": flag])
+        case .tabsClick: return page(["clicked": flag, "closed": flag, "x": number, "y": number])
         case .tabsFill: return page(["filled": flag])
         case .tabsType: return page(["typedLength": integer])
         case .tabsPress: return page(["key": text, "modifiers": array(text)])
@@ -366,16 +477,20 @@ extension CLIControlMethod {
         case .tabsEval: return object("id url", ["value": [:]])
         case .tabsGet: return object("id", ["value": nullable])
         case .tabsIs: return object("id", ["value": flag])
-        case .tabsScreenshot: return object("id url title mimeType dataBase64", ["byteCount": integer, "width": integer, "height": integer, "reduced": flag])
+        case .tabsViewport: return object("id", ["width": integer, "height": integer])
+        case .tabsScreenshot: return object("id url title mimeType dataBase64 tileSource", ["byteCount": integer, "width": integer,
+            "height": integer, "reduced": flag, "tileIndex": integer, "tileCount": integer, "x": integer, "y": integer,
+            "pageWidth": integer, "pageHeight": integer])
         case .tabsPdf: return object("id url title mimeType dataBase64", ["byteCount": integer])
         case .tabsClaim: return object("id session", ["previousSession": nullable])
         case .tabsRelease: return object("id", ["released": flag, "previousSession": nullable])
-        case .sessionsList: return object("", ["sessions": array(object("name spaceID profileID", ["temporary": flag, "tabCount": integer, "tabIDs": array(text)]))])
+        case .sessionsList: return object("", ["sessions": array(object("name spaceID profileID", ["temporary": flag, "persistent": flag, "available": flag, "tabCount": integer, "tabIDs": array(text)]))])
         case .sessionsClose: return object("session", ["destroyed": flag, "closedCount": integer, "closedTabIDs": array(text)])
         case .tabsDownloads: return object("id", ["downloads": download])
         case .tabsNetwork: return timing
         case .tabsWatch: return page(["live": flag, "event": text, "sequence": integer, "downloads": download,
-            "network": object("phase type request", ["status": integer, "resources": array(resource), "truncated": flag]),
+            "network": object("phase type request method path error", ["status": integer, "resources": array(resource),
+                "cached": flag, "serviceWorker": flag, "bytes": integer, "elapsedMs": integer, "truncated": flag]),
             "navigation": text, "console": object("level"), "dropped": integer, "source": text])
         case .accessLimit, .accessStatus:
             return object("", ["limited": flag, "expired": flag, "readOnly": flag, "remainingSeconds": integer, "tab": nullable,

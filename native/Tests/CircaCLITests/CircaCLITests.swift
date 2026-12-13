@@ -29,6 +29,41 @@ struct CircaCLIParserTests {
         }
     }
 
+    @Test("Agent instructions install offline, preserve local edits and never accept arbitrary targets")
+    func agentSkills() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: home) }
+        let executable = home.appendingPathComponent("Contents/MacOS/circa")
+        for name in CircaAgentSkills.names {
+            let folder = home.appendingPathComponent("Contents/Resources/AgentSkills/" + name)
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("---\nname: \(name)\n---\n".utf8).write(to: folder.appendingPathComponent("SKILL.md"))
+        }
+        #expect(try invocation(["skills", "list"]).method == "local.skills")
+        #expect(usageError(["skills", "install", "../other"]) != nil)
+        #expect(usageError(["skills", "install", "codex", "--tab", "123"]) != nil)
+        for agent in ["codex", "agents", "claude"] {
+            let first = try CircaAgentSkills.run(agent: agent, environment: [:], executable: executable, home: home)
+            #expect(first["installed"]?.arrayValue?.count == 3)
+            let file = home.appendingPathComponent("." + agent + "/skills/circa-browser/SKILL.md")
+            try Data("local".utf8).write(to: file)
+            let next = try CircaAgentSkills.run(agent: agent, environment: [:], executable: executable, home: home)
+            #expect(next["skipped"]?.arrayValue?.count == 3)
+            #expect(try Data(contentsOf: file) == Data("local".utf8))
+        }
+    }
+
+    @Test("Detailed network observation needs both an explicit mode and a target origin")
+    func detailedNetwork() throws {
+        let base = ["watch", "--tab", "123456", "--network"]
+        #expect(usageError(base + ["--details"]) != nil)
+        #expect(usageError(base + ["--origin", "https://example.test"]) != nil)
+        let parsed = try invocation(base + ["--details", "--origin", "https://example.test"])
+        #expect(parsed.params["details"] == true && parsed.params["origin"] == "https://example.test")
+        #expect(try invocation(base).params["details"] == nil)
+    }
+
     @Test("Dialogs require an explicit tab and accept replies only over stdin")
     func dialogs() throws {
         #expect(try invocation(["dialog", "--tab", "42"]).params == ["tab": "42", "action": "status"])
@@ -52,6 +87,14 @@ struct CircaCLIParserTests {
         #expect(request.method == "spaces.destroyIsolation" && request.params["profileID"] == .string(profile))
         #expect(usageError(["sessions", "create", "work"]) != nil)
         #expect(try invocation(["sessions", "create", "work", "--temporary"]).params == ["session": "work", "temporary": true])
+        #expect(try invocation(["sessions", "create", "work", "--persistent"]).params == ["session": "work", "persistent": true])
+        #expect(usageError(["sessions", "create", "work", "--temporary", "--persistent"]) != nil)
+        #expect(usageError(["sessions", "close", "work", "--persistent"]) != nil)
+        let create = try #require(CLIControlCatalog.byName["sessions.create"])
+        #expect(throws: CLIControlErrorBody.self) { try create.validate(["session": "work"]) }
+        #expect(throws: CLIControlErrorBody.self) {
+            try create.validate(["session": "work", "persistent": true, "temporary": true])
+        }
         #expect(usageError(["upload", "input", "doc.txt", "--tab", space]) != nil)
         let upload = try invocation(["upload", "input", "/tmp/file.txt", "--tab", space, "--origin", "https://example.test"])
         #expect(upload.params["filename"] == "file.txt" && upload.params["path"] == nil)
@@ -86,7 +129,7 @@ struct CircaCLIParserTests {
         typealias J = CLIControlJSONValue
         let tab = UUID().uuidString
         for actions in [false, true] {
-            var peer = CircaCLIMCP(tab: tab, session: "demo", version: "1", actions: actions)
+            var peer = CircaCLIMCP(tabs: [tab], session: "demo", version: "1", actions: actions)
             var calls = 0
             func send(_ method: String, _ parameters: J = [:], notify: Bool = false) throws -> J? {
                 var message: [String: J] = ["jsonrpc": "2.0", "method": .string(method), "params": parameters]
@@ -118,6 +161,54 @@ struct CircaCLIParserTests {
             #expect(try send("tools/call", ["name": "circa_eval"])?["error"] != nil)
             #expect(try send("tools/call", ["name": "circa_read"])?["result"]?["isError"] == false)
             #expect(calls == (actions ? 2 : 1))
+        }
+    }
+
+    @Test("Multi-tab MCP requires an explicit allowlist and one of its exact UUIDs on every call")
+    func mcpTabScope() throws {
+        typealias J = CLIControlJSONValue
+        let a = UUID().uuidString, b = UUID().uuidString, foreign = UUID().uuidString
+        let ids = a + "," + b
+        #expect(try invocation(["mcp", "--tabs", ids.lowercased()]).output == .mcp(actions: false, tabs: [a, b]))
+        #expect(try invocation(["mcp", "--tab", a, "--allow-actions"]).output == .mcp(actions: true, tabs: [a]))
+        for bad in [a, ids + ",", a + "," + a.lowercased(), a + ",short", ",",
+                    (0..<17).map({ _ in UUID().uuidString }).joined(separator: ",")] {
+            #expect(usageError(["mcp", "--tabs", bad]) != nil)
+        }
+        #expect(usageError(["mcp", "--tabs", ids, "--tab", a]) != nil)
+        #expect(usageError(["mcp", "--tabs", ids, "--tabs", ids]) != nil)
+        #expect(usageError(["tabs", "--tabs", ids]) != nil)
+        for actions in [false, true] {
+            var peer = CircaCLIMCP(tabs: [a, b], session: "demo", version: "1", actions: actions)
+            var seen: [String] = []
+            func send(_ method: String, _ parameters: J = [:], notify: Bool = false) throws -> J? {
+                var message: [String: J] = ["jsonrpc": "2.0", "method": .string(method), "params": parameters]
+                if !notify { message["id"] = 1 }
+                return peer.respond(try CLIControlWire.encodeLine(J.object(message))) { method, args in
+                    seen.append(args["tab"]?.stringValue ?? "")
+                    if method == "tabs.dialog" { #expect(args["session"] == "demo") }
+                    return ["text": "web"]
+                }
+            }
+            _ = try send("initialize", ["protocolVersion": "2025-11-25", "capabilities": [:], "clientInfo": ["name": "test", "version": "1"]])
+            _ = try send("notifications/initialized", notify: true)
+            let tools = try #require(try send("tools/list")?["result"]?["tools"]?.arrayValue)
+            for tool in tools {
+                let schema = try #require(tool["inputSchema"])
+                #expect(schema["properties"]?["tab"]?["enum"] == [.string(a), .string(b)])
+                #expect(schema["required"]?.arrayValue?.filter { $0 == "tab" }.count == 1)
+            }
+            for args: J in [[:], ["tab": .string(foreign)], ["tab": .string(String(a.prefix(8)))],
+                           ["tab": .string(a), "session": "demo"], ["tab": .null]] {
+                #expect(try send("tools/call", ["name": "circa_read", "arguments": args])?["error"] != nil)
+            }
+            for id in [b, a] {
+                let read = try send("tools/call", ["name": "circa_read", "arguments": ["tab": .string(id)]])
+                #expect(read?["result"]?["isError"] == false)
+            }
+            let dialog = try send("tools/call", ["name": "circa_dialog", "arguments": ["tab": .string(b), "action": "status"]])
+            #expect((dialog?["result"]?["isError"] == false) == actions)
+            #expect(seen == (actions ? [b, a, b] : [b, a]))
         }
     }
 
@@ -249,6 +340,47 @@ struct CircaCLIParserTests {
         }
     }
 
+    @Test("Viewport sizes are bounded and apply only to explicit background work")
+    func viewportArguments() throws {
+        let open = try invocation(["open", "https://example.test", "--viewport", "1440x900"])
+        #expect(open.params["viewport"] == "1440x900" && open.params["activate"] == false)
+        let resize = try invocation(["viewport", "390x844", "--tab", "42", "--session", "work"])
+        #expect(resize.method == "tabs.viewport")
+        #expect(resize.params == ["tab": "42", "viewport": "390x844", "session": "work"])
+        for bad in ["", "800", "100x700", "700x9999", "2e3x400", "800x600x1", "4096x4096"] {
+            #expect(usageError(["open", "https://example.test", "--viewport", bad]) != nil)
+        }
+        #expect(usageError(["open", "https://example.test", "--viewport", "1280x720", "--foreground"]) != nil)
+        #expect(usageError(["viewport", "1280x720"]) != nil)
+    }
+
+    @Test("Explicit tiled capture never changes the existing single-PNG contract")
+    func tileArguments() throws {
+        let tiled = try invocation(["screenshot", "--tiles", "--tab", "42", "-o", "tiles"])
+        #expect(tiled.output == .screenshotTiles("tiles"))
+        #expect(tiled.params == ["tab": "42", "tileIndex": 0, "fullPage": true])
+        #expect(usageError(["screenshot", "--tiles", "-o", "tiles"]) != nil)
+        #expect(usageError(["screenshot", "--tiles", "--tab", "42"]) != nil)
+        #expect(usageError(["screenshot", "--tiles", "--tab", "42", "-o", "tiles", "--raw-base64"]) != nil)
+        #expect(usageError(["screenshot", "--tiles", "--tab", "42", "-o", "tiles", "--width", "20"]) != nil)
+        let screenshot = try #require(CLIControlCatalog.byName["tabs.screenshot"])
+        #expect(throws: CLIControlErrorBody.self) {
+            try screenshot.validate(["tab": "42", "fullPage": true, "tileIndex": 1])
+        }
+        try screenshot.validate(["tab": "42", "fullPage": true, "tileIndex": 1, "tileSource": "original"])
+    }
+
+    @Test("The screenshot grid covers every CSS pixel including both partial edges")
+    func tileGeometry() throws {
+        let tall = try #require(CLIControlTileRegion(pageWidth: 800, pageHeight: 99_000, index: 24))
+        #expect(tall.count == 25 && tall.y == 98_304 && tall.width == 800 && tall.height == 696)
+        let corner = try #require(CLIControlTileRegion(pageWidth: 4_105, pageHeight: 4_107, index: 8))
+        #expect(corner.count == 9 && corner.x == 4096 && corner.y == 4096 && corner.width == 9 && corner.height == 11)
+        #expect(CLIControlTileRegion(pageWidth: 800, pageHeight: 99_000, index: 25) == nil)
+        #expect(CLIControlTileRegion(pageWidth: 8_000, pageHeight: 99_000, index: 0) == nil)
+        #expect(CLIControlTileRegion(pageWidth: .max, pageHeight: .max, index: 0) == nil)
+    }
+
     @Test("screenshot options and wait defaults")
     func screenshotAndWait() throws {
         let shot = try invocation(["screenshot", "-o", "/tmp/x.png", "--full-page", "--width", "800"])
@@ -330,6 +462,56 @@ struct CircaCLIParserTests {
         #expect(release.method == "tabs.release" && release.params == ["tab": "42"])
         #expect(try invocation(["release", "--session", "agent-a"]).params == ["session": "agent-a"])
         #expect(usageError(["release", "--force"])?.contains("does not apply") == true)
+    }
+
+    @Test("Hover and drag parse selectors, refs and explicit strictness")
+    func pointerCommands() throws {
+        #expect(try invocation(["hover", "@f1e3", "--strict"]).params == ["ref": "@f1e3", "strict": true])
+        let drag = try invocation(["drag", "#src", "@e3", "--tab", "id", "--session", "work"])
+        #expect(drag.method == "tabs.drag" && drag.params == [
+            "selector": "#src", "destination": "@e3", "tab": "id", "session": "work"
+        ])
+        for args in [["hover"], ["drag", "#src"], ["drag", "#src", ""], ["hover", "#src", "--x", "5"]] {
+            #expect(usageError(args) != nil)
+        }
+    }
+
+    @Test("Frame commands require an exact origin and tab and cannot run arbitrary scripts")
+    func frameCommands() throws {
+        let options = ["--tab", "id", "--origin", "https://frame.test"]
+        let snapshot = try invocation(["frame", "snapshot", "-i", "--name", "widget"] + options)
+        #expect(snapshot.method == "tabs.frame" && snapshot.output == .snapshot)
+        #expect(snapshot.params["interactive"] == true && snapshot.params["name"] == "widget")
+        let fill = try invocation(["frame", "fill", "@e3", "--stdin"] + options, stdin: "text from stdin")
+        #expect(fill.params["ref"] == "@e3" && fill.params["value"] == "text from stdin")
+        #expect(try invocation(["frame", "click", "#ok"] + options).params["selector"] == "#ok")
+        #expect(usageError(["frame", "snapshot", "--tab", "id"]) != nil)
+        #expect(usageError(["frame", "snapshot", "--origin", "https://frame.test"]) != nil)
+        #expect(usageError(["frame", "click", "#ok", "-i"] + options) != nil)
+        #expect(usageError(["frame", "eval", "1"] + options) != nil)
+        let descriptor = try #require(CLIControlCatalog.byName["tabs.frame"])
+        #expect(throws: CLIControlErrorBody.self) {
+            try descriptor.validate(["action": "click", "origin": "https://frame.test", "tab": "id"])
+        }
+    }
+
+    @Test("Upload keeps local paths out of the request and validates all parts")
+    func multipleFiles() throws {
+        let base = ["upload", "#files", "--tab", "id", "--origin", "https://example.test"]
+        let files = ["/tmp/one.txt", "/tmp/résumé.pdf"]
+        let request = try invocation(base + files)
+        #expect(request.params["filename"] == "one.txt")
+        #expect(request.params["additional"] == [["filename": "résumé.pdf", "dataBase64": ""]])
+        #expect(request.output == .upload(files))
+        #expect(usageError(base + Array(repeating: "file", count: 17)) != nil)
+        let descriptor = try #require(CLIControlCatalog.byName["tabs.upload"])
+        var bad = request.params
+        bad["additional"] = [["filename": "two", "dataBase64": "", "path": "unwanted"]]
+        #expect(throws: CLIControlErrorBody.self) { try descriptor.validate(bad) }
+        bad["additional"] = [["filename": "two"]]
+        #expect(throws: CLIControlErrorBody.self) { try descriptor.validate(bad) }
+        bad["additional"] = .array(Array(repeating: ["filename": "two", "dataBase64": ""], count: 16))
+        #expect(throws: CLIControlErrorBody.self) { try descriptor.validate(bad) }
     }
 
     @Test("Frame refs like @f1e2 are refs")
@@ -537,6 +719,41 @@ struct CircaCLIClientTests {
         #expect(json.runner().run(["eval", "--json", "--socket", server.path, "1"]) == 0)
         let decoded = try JSONDecoder().decode(CLIControlJSONValue.self, from: Data(json.output.utf8))
         #expect(decoded["value"]?["title"]?.stringValue == CLIControlUntrustedContent.removedMarker)
+    }
+
+    @Test("Tiled output publishes only complete directories, never replaces files or follows page names")
+    func tileDirectory() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appendingPathComponent("tiles")
+        let bytes = try Self.makePNG()
+        let reply: CLIControlJSONValue = ["id": "42", "tileSource": "one", "tileCount": 1, "tileIndex": 0,
+            "pageWidth": 4, "pageHeight": 3, "width": 4, "height": 3, "x": 0, "y": 0,
+            "title": "../untrusted", "dataBase64": .string(bytes.base64EncodedString())]
+        let server = try MockControlServer { request in
+            if request.method == "methods" {
+                return .success(id: request.id, result: ["methods": [["params": ["properties": ["tileIndex": [:]]]]]])
+            }
+            return .success(id: request.id, result: reply)
+        }
+        defer { server.stop() }
+        let args = ["screenshot", "--tiles", "--tab", "42", "-o", directory.path, "--socket", server.path]
+        let output = CapturedOutput()
+        #expect(output.runner().run(args) == 0)
+        #expect(server.requests.last?.params == ["tab": "42", "tileIndex": 0, "fullPage": true])
+        #expect(try Data(contentsOf: directory.appendingPathComponent("tile-0001.png")) == bytes)
+        let manifest = try Data(contentsOf: directory.appendingPathComponent("manifest.json"))
+        let item = try JSONDecoder().decode(CLIControlJSONValue.self, from: manifest)
+        #expect(item["tileCount"] == 1 && item["tiles"]?[0]?["file"] == "tile-0001.png")
+        #expect(item["title"] == nil && item["tileSource"] == nil)
+        #expect(CapturedOutput().runner().run(args) == 1)
+        #expect(try Data(contentsOf: directory.appendingPathComponent("manifest.json")) == manifest)
+        let partial = root.appendingPathComponent("partial")
+        #expect(throws: CircaCLIClientError.self) {
+            try CircaCLIScreenshotTiles.save(to: partial.path) { _, _ in ["tileCount": 0] }
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["tiles"])
     }
 
     @Test("screenshot writes the decoded PNG and prints its path")

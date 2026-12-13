@@ -138,6 +138,23 @@ struct CLIControlBackgroundSpaceTests {
         try await harness.expectUndisturbed()
     }
 
+    @Test("A CLI viewport is applied once to the new background surface before navigation", arguments: [false, true])
+    func backgroundSetupBeforeNavigation(inactive: Bool) async throws {
+        let harness = BackgroundSpaceHarness(try await backgroundSpaceFixture())
+        await harness.settle()
+        let url = URL(string: "https://background-space.test/startup")!
+        var prepared: [BackgroundSpaceSurface] = []
+        let opening = harness.session.openTabForControl(url: url, spaceID: inactive ? harness.fixture.work : nil, activate: false) { surface in
+            #expect(surface.startedURLs.isEmpty)
+            prepared.append(surface)
+        }
+        let tab = try #require(await opening.value)
+        let surface = try #require(harness.session.surface(for: tab.occurrenceID))
+        #expect(prepared.count == 1 && prepared.first === surface)
+        #expect(surface.startedURLs == [url])
+        try await harness.expectUndisturbed()
+    }
+
     @Test("A foreground open shows the target Space and selects the new tab")
     func foregroundOpenSwitches() async throws {
         let harness = BackgroundSpaceHarness(try await backgroundSpaceFixture())

@@ -380,6 +380,7 @@ enum CLIControlPageScripts {
               if (tag === "input" && item.type === "file") {
                 const accept = clean(el.getAttribute("accept"));
                 if (accept) item.accept = accept;
+                if (el.multiple) item.multiple = true;
               }
               const value = valueOf(el);
               if (value !== null && value !== undefined) item.value = value;
@@ -393,6 +394,7 @@ enum CLIControlPageScripts {
               let line = indent + (item.ref ? "[" + item.ref + "] " : "") + role + (name ? " " + JSON.stringify(name) : "");
               if (tag === "input" && item.type === "file") line += " type=file";
               if (item.accept) line += " accept=" + JSON.stringify(item.accept);
+              if (item.multiple) line += " multiple";
               if (item.value !== undefined && item.value !== "") line += " value=" + JSON.stringify(item.value);
               if (item.placeholder && !item.value) line += " placeholder=" + JSON.stringify(item.placeholder);
               if (item.checked !== undefined) line += item.checked ? " checked" : " unchecked";
@@ -462,9 +464,109 @@ enum CLIControlPageScripts {
         """
     }
 
-    /// Deliver only explicitly supplied bytes. The browser never opens a peer-supplied path.
-    static func attachFile(ref: String?, selector: String?, generation: String?, origin: String, name: String, data: String) -> String {
+    /// Recheck both endpoints together after scrolling and hover. Native pointer
+    /// drags and HTML drag events must never be dispatched for the same gesture.
+    static func dragScript(source: String, destination: String, generation: String) -> String {
         """
+        (() => {
+        \(prelude)
+          const start = resolve(\(literal(source)), null, \(literal(generation)), true);
+          const end = resolve(\(literal(destination)), null, \(literal(generation)), true);
+          if (start.error) return start;
+          if (end.error) return end;
+          if (start.el === end.el || start.el.ownerDocument !== end.el.ownerDocument)
+            return {error:"invalid_params", message:"Choose two distinct targets in the same document."};
+          for (const found of [start, end]) {
+            let p = position(found.el);
+            for (const el of [found.el, ...found.chain]) {
+              if (disabled(el) || !visible(el))
+                return {error:"not_found", message:"The element is hidden, disabled or covered."};
+              for (let node = el; node; node = node.getRootNode().host) {
+                const hit = node.getRootNode().elementFromPoint(p.x, p.y);
+                if (!hit || !node.contains(hit))
+                  return {error:"not_found", message:"Keep both drag targets visible and unobstructed."};
+              }
+              const frame = viewOf(el).frameElement;
+              if (frame) p = project(frame, p);
+            }
+          }
+          const a = describe(start), b = describe(end);
+          if (!start.el.draggable) return {mode:"pointer", x:a.x, y:a.y, toX:b.x, toY:b.y};
+          const view = viewOf(start.el);
+          const transfer = new view.DataTransfer();
+          const fire = (el, type) => {
+            const point = position(el);
+            return el.dispatchEvent(new view.DragEvent(type, {
+              view, dataTransfer: transfer, clientX:point.x, clientY:point.y,
+              bubbles:true, cancelable:true, composed:true, buttons:type === "drop" || type === "dragend" ? 0 : 1
+            }));
+          };
+          const rejected = {error:"invalid_params", message:"The page rejected the drag or drop."};
+          if (!fire(start.el, "dragstart")) return rejected;
+          try {
+            fire(start.el, "drag");
+            fire(end.el, "dragenter");
+            if (fire(end.el, "dragover") || !end.el.isConnected) {
+              fire(end.el, "dragleave");
+              return rejected;
+            }
+            fire(end.el, "drop");
+            return {mode:"html", dragged:true};
+          } finally { fire(start.el, "dragend"); }
+        })()
+        """
+    }
+
+    /// The frame receives only a server-generated operation. Check the web
+    /// origin at the operation itself in addition to CEF's frame URL checks.
+    static func frameScript(origin: String, action: String, ref: String?, selector: String?, generation: String?,
+                            value: String?, interactive: Bool, firstID: Int) -> String {
+        let script: String
+        if action == "snapshot" {
+            script = snapshotScript(interactive: interactive, selector: nil, maxElements: 500, firstElementID: firstID)
+        } else {
+            let probe = resolveElementScript(ref: ref, selector: selector, expectedGeneration: generation,
+                focus: false, strict: true, click: true, probeID: firstID, writing: action == "fill")
+            let perform: String
+            if action == "fill" {
+                perform = prepareFillScript(ref: ref, selector: selector, value: value ?? "",
+                    useNativeSetter: true, strict: true, expectedGeneration: generation)
+            } else {
+                perform = """
+                (() => {
+                \(prelude)
+                  const found = resolve(target.ref, null, target.generation, true);
+                  if (found.error) return found;
+                  if (typeof found.el.click !== "function") return {error:"invalid_params", message:"The control cannot be clicked."};
+                  found.el.click();
+                  return {clicked:true};
+                })()
+                """
+            }
+            script = """
+            (() => {
+              const target = \(probe);
+              if (target.error) return target;
+              return \(perform);
+            })()
+            """
+        }
+        return """
+        (() => {
+          const {protocol, hostname, port} = location;
+          if (window === window.top || self.origin !== location.origin ||
+              protocol + "//" + hostname + ":" + (port || (protocol === "https:" ? "443" : "80")) !== \(literal(origin)))
+            return JSON.stringify({error:"invalid_params", message:"The page origin changed."});
+          return JSON.stringify(\(script));
+        })()
+        """
+    }
+
+    /// Deliver only explicitly supplied bytes. The browser never opens a peer-supplied path.
+    static func attachFiles(ref: String?, selector: String?, generation: String?, origin: String,
+                            files: [(name: String, data: String)]) -> String {
+        let items = files.map { "[\(literal($0.name)),\(literal($0.data))]" }.joined(separator: ",")
+        return """
         (() => {
         \(prelude)
           const found = resolve(\(literal(ref)), \(literal(selector)), \(literal(generation)), true);
@@ -475,15 +577,21 @@ enum CLIControlPageScripts {
             return {error:"invalid_params", message:"The page origin changed."};
           if (el.tagName !== "INPUT" || el.type !== "file" || el.webkitdirectory || disabled(el))
             return {error:"invalid_params", message:"Choose an enabled file input."};
-          const name = \(literal(name));
+          const items = [\(items)];
+          if (items.length > 1 && !el.multiple)
+            return {error:"invalid_params", message:"This file input accepts only one file."};
           const types = {txt:"text/plain",csv:"text/csv",json:"application/json",pdf:"application/pdf",
                          png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp"};
-          const type = types[name.split(".").pop().toLowerCase()] || "application/octet-stream";
           const transfer = new view.DataTransfer();
-          const bytes = Uint8Array.from(atob(\(literal(data))), c => c.charCodeAt(0));
-          transfer.items.add(new view.File([bytes], name, {type}));
+          const files = items.map(([name, data]) => {
+            const type = types[name.split(".").pop().toLowerCase()] || "application/octet-stream";
+            const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+            return new view.File([bytes], name, {type});
+          });
+          for (const file of files) transfer.items.add(file);
           el.files = transfer.files;
-          if (el.files.length !== 1 || el.files[0].size !== bytes.length)
+          if (el.files.length !== files.length || files.some((file, i) =>
+              file.size !== el.files[i].size || file.name !== el.files[i].name))
             return {error:"invalid_params", message:"The file input rejected the attachment."};
           for (const event of ["input", "change"]) el.dispatchEvent(new view.Event(event, {bubbles:true}));
           return {attached:true};

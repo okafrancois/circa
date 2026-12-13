@@ -1,19 +1,19 @@
 import CLIControlCore
 import Foundation
 
-/// A serial stdio MCP peer. The caller pins a full tab ID at launch. Tool arguments
-/// cannot change the tab, the session, the socket, or the set of permitted actions.
+/// A serial stdio MCP peer. The caller pins a tab or a bounded set at launch.
+/// Every call uses the original session, socket, allowed tabs and permissions.
 struct CircaCLIMCP {
     typealias JSON = CLIControlJSONValue
     private enum State { case starting, negotiated, ready }
     private var state: State = .starting
-    private let tab: String
+    private let tabs: [String]
     private let session: String?
     private let version: String
     private let tools: [CLIControlMethodDescriptor]
 
-    init(tab: String, session: String?, version: String, actions: Bool) {
-        self.tab = tab
+    init(tabs: [String], session: String?, version: String, actions: Bool) {
+        self.tabs = tabs
         self.session = session
         self.version = version
         var allowed: Set<CLIControlMethod> = [.tabsRead, .tabsSnapshot, .tabsFind, .tabsGet, .tabsIs, .tabsWait, .tabsNetwork, .tabsDownloads]
@@ -29,12 +29,15 @@ struct CircaCLIMCP {
 
     private func definition(_ descriptor: CLIControlMethodDescriptor) -> JSON {
         var schema = descriptor.params.objectValue ?? [:]
-        schema["properties"] = .object(descriptor.properties.filter { !["tab", "session"].contains($0.key) })
-        // Bound launch arguments are injected after the tool call. Clients must
-        // never be asked to provide them, even for methods requiring a tab.
-        if let required = schema["required"]?.arrayValue {
-            schema["required"] = .array(required.filter { $0 != "tab" && $0 != "session" })
+        var properties = descriptor.properties.filter { !["tab", "session"].contains($0.key) }
+        var required = (schema["required"]?.arrayValue ?? []).filter { $0 != "tab" && $0 != "session" }
+        if tabs.count > 1 {
+            properties["tab"] = ["type": "string", "enum": .array(tabs.map(JSON.string)),
+                                 "description": "Choose one of the tab IDs allowed at launch."]
+            required.append("tab")
         }
+        schema["properties"] = .object(properties)
+        schema["required"] = .array(required)
         let description: String
         switch descriptor.name {
         case "tabs.find": description = "Find controls by role and accessible name."
@@ -85,8 +88,15 @@ struct CircaCLIMCP {
         case "tools/call":
             guard let name = params["name"]?.stringValue, let descriptor = tools.first(where: { toolName($0) == name }),
                   var arguments = (params["arguments"] ?? [:]).objectValue,
-                  arguments["tab"] == nil, arguments["session"] == nil else { return error(-32602, "Unknown tool or invalid arguments") }
-            arguments["tab"] = .string(tab)
+                  arguments["session"] == nil else { return error(-32602, "Unknown tool or invalid arguments") }
+            if tabs.count == 1 {
+                guard arguments["tab"] == nil else { return error(-32602, "This server is pinned to one tab") }
+                arguments["tab"] = .string(tabs[0])
+            } else {
+                guard let target = arguments["tab"]?.stringValue, tabs.contains(target) else {
+                    return error(-32602, "Choose an allowed tab ID from the tool schema")
+                }
+            }
             if let session, descriptor.properties["session"] != nil { arguments["session"] = .string(session) }
             do {
                 try descriptor.validate(arguments)
@@ -103,11 +113,8 @@ struct CircaCLIMCP {
 }
 
 extension CircaCLIRunner {
-    func serveMCP(_ options: CircaCLIGlobalOptions, actions: Bool) throws {
-        guard let tab = options.tab, UUID(uuidString: tab) != nil else {
-            throw CircaCLIClientError.localFailure("MCP requires a full tab ID.")
-        }
-        var peer = CircaCLIMCP(tab: tab, session: options.session, version: version, actions: actions)
+    func serveMCP(_ options: CircaCLIGlobalOptions, tabs: [String], actions: Bool) throws {
+        var peer = CircaCLIMCP(tabs: tabs, session: options.session, version: version, actions: actions)
         var line = Data()
         while true {
             let chunk = FileHandle.standardInput.availableData

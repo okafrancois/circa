@@ -1,3 +1,4 @@
+import BrowserCore
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -91,9 +92,12 @@ public enum BrowserCLIControlError: Error, LocalizedError, Sendable, Equatable {
     case executionTimeout
     case screenshotFailed(String)
     case inputFailed(String)
+    /// Chromium retired the surface while acknowledging a dispatched mouse release.
+    case closedAfterClick
 
     public var errorDescription: String? {
         switch self {
+        case .closedAfterClick: "The tab closed after dispatch. Check the opener before retrying."
         case .dialogOpen: "A JavaScript dialog is open. Use dialog status, accept or dismiss with --tab <id>."
         case .executionTimeout: "JavaScript exceeded the evaluation timeout."
         case .restrictedPage: "This page is restricted: command-line control only acts on http and https pages."
@@ -111,7 +115,7 @@ public enum BrowserCLIControlError: Error, LocalizedError, Sendable, Equatable {
 @MainActor
 public protocol BrowserCLIControlSurface: BrowserEngineSurface {
     /// Chromium supplies native document and diagnostic activity. Other engines use state sampling.
-    func cliObserve(id: UUID, network: Bool, console: Bool, receive: @escaping @MainActor (BrowserCLIEvent) -> Void) async throws -> Bool
+    func cliObserve(id: UUID, network: Bool, console: Bool, detailed: Bool, receive: @escaping @MainActor (BrowserCLIEvent) -> Void) async throws -> Bool
     func cliStopObserving(id: UUID)
     /// Map Chromium accessibility nodes back to document refs. Nil indicates a DOM-only engine.
     func cliFindAccessible(role: String, name: String?, limit: Int, firstID: Int, register: String) async throws -> BrowserCLIAXResult?
@@ -128,17 +132,32 @@ public protocol BrowserCLIControlSurface: BrowserEngineSurface {
     func cliReadPageText(maxChars: Int) async throws -> BrowserCLIPageText
     /// A left click (move, press, release) at viewport coordinates.
     func cliPositionPointer(x: Double, y: Double) async throws
+    func cliDispatchDrag(x: Double, y: Double, toX: Double, toY: Double) async throws
+    /// Evaluate a browser-generated operation inside a unique, origin-pinned child document.
+    func cliFrameOperation(origin: String, name: String?, script: String) async throws -> BrowserCLIScriptResult
     func cliDispatchClick(x: Double, y: Double) async throws
     /// Inserts text at the focused element, as an input method commit would.
     func cliInsertText(_ text: String) async throws
     func cliDispatchKeyPress(_ event: BrowserCLIKeyEvent) async throws
+    /// Each request captures one bounded region. Refuse a different document or grid
+    /// after the first tile, with no persistent capture state between requests.
+    func cliCapturePNGTile(index: Int, source: String?) async throws -> (region: CLIControlTileRegion, source: String, png: Data)
     /// PNG of the viewport, or of the whole document when `fullPage`; `width` scales the output.
     func cliCapturePNGScreenshot(fullPage: Bool, width: Int?) async throws -> Data
 }
 
 public extension BrowserCLIControlSurface {
+    func cliCapturePNGTile(index: Int, source: String?) async throws -> (region: CLIControlTileRegion, source: String, png: Data) {
+        throw BrowserCLIControlError.unavailable("Tiled screenshots require Chromium.")
+    }
     func cliShowsLoadError() async -> Bool { false }
-    func cliObserve(id: UUID, network: Bool, console: Bool, receive: @escaping @MainActor (BrowserCLIEvent) -> Void) async throws -> Bool { false }
+    func cliObserve(id: UUID, network: Bool, console: Bool, detailed: Bool, receive: @escaping @MainActor (BrowserCLIEvent) -> Void) async throws -> Bool { false }
+    func cliDispatchDrag(x: Double, y: Double, toX: Double, toY: Double) async throws {
+        throw BrowserCLIControlError.unavailable("Pointer drags require Chromium.")
+    }
+    func cliFrameOperation(origin: String, name: String?, script: String) async throws -> BrowserCLIScriptResult {
+        throw BrowserCLIControlError.unavailable("Explicit frame targeting requires Chromium.")
+    }
     func cliPositionPointer(x: Double, y: Double) async throws {}
     func cliStopObserving(id: UUID) {}
     func cliFindAccessible(role: String, name: String?, limit: Int, firstID: Int, register: String) async throws -> BrowserCLIAXResult? { nil }

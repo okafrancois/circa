@@ -48,6 +48,20 @@ extension WebKitSurface: BrowserCLIControlSurface {
             text: String((object?["text"] as? String ?? "").prefix(limit)))
     }
 
+    public func cliPositionPointer(x: Double, y: Double) async throws {
+        let body = """
+        const el = document.elementFromPoint(x, y);
+        if (!el) return false;
+        const base = { bubbles: true, composed: true, clientX: x, clientY: y, view: window };
+        el.dispatchEvent(new PointerEvent('pointermove', { ...base, pointerId: 1, pointerType: 'mouse' }));
+        el.dispatchEvent(new MouseEvent('mouseover', base));
+        el.dispatchEvent(new MouseEvent('mousemove', base));
+        return true;
+        """
+        let hit = try await cliCall(body, ["x": x, "y": y]) { BrowserCLIControlError.inputFailed($0) } as? Bool
+        guard hit == true else { throw BrowserCLIControlError.inputFailed("No element under the pointer.") }
+    }
+
     public func cliDispatchClick(x: Double, y: Double) async throws {
         guard x.isFinite, y.isFinite else { throw BrowserCLIControlError.inputFailed("Click coordinates must be finite") }
         let body = """

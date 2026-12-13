@@ -14,13 +14,16 @@ public struct BrowserCLIIsolation: Codable, Equatable, Sendable {
         self.name = name
     }
 
-    private static func file(_ id: SpaceID, root: URL) -> URL {
+    fileprivate static func directory(in root: URL) -> URL {
         // Foundation standardizes /private/tmp and /private/var to their system
         // aliases. Expand only these aliases before the no-follow store walk.
         let directory = root.path.hasPrefix("/tmp/") || root.path.hasPrefix("/var/")
             ? URL(fileURLWithPath: "/private" + root.path, isDirectory: true) : root
         return directory.appendingPathComponent("CLIIsolations", isDirectory: true)
-            .appendingPathComponent(id.rawValue.uuidString + ".json")
+    }
+
+    private static func file(_ id: SpaceID, root: URL) -> URL {
+        directory(in: root).appendingPathComponent(id.rawValue.uuidString + ".json")
     }
 
     fileprivate func record(in root: URL) throws {
@@ -41,6 +44,41 @@ public struct BrowserCLIIsolation: Codable, Equatable, Sendable {
 
     public func forget(in root: URL) throws {
         try BrowserPermissionFile.remove(Self.file(spaceID, root: root))
+    }
+}
+
+/// Only opt-in isolated sessions are persisted. They carry no page content, URLs,
+/// cookies, access grants or credentials. Restoring a claim requires the original
+/// isolation record and a matching tab in the current browser session.
+public struct BrowserCLISession: Codable, Equatable, Sendable {
+    public let isolation: BrowserCLIIsolation
+    public let tabIDs: Set<UUID>
+
+    public init(isolation: BrowserCLIIsolation, tabIDs: Set<UUID>) {
+        self.isolation = isolation
+        self.tabIDs = tabIDs
+    }
+
+    private struct Document: Codable {
+        let version: Int
+        let sessions: [BrowserCLISession]
+    }
+
+    private static func file(in root: URL) -> URL {
+        BrowserCLIIsolation.directory(in: root).appendingPathComponent("sessions.json")
+    }
+
+    public static func load(in root: URL) throws -> [Self] {
+        guard let data = try BrowserPermissionFile.load(file(in: root), maximumBytes: 1_048_576) else { return [] }
+        let document = try JSONDecoder().decode(Document.self, from: data)
+        guard document.version == 1 else { throw BrowserPermissionFile.Failure.unsafeFile }
+        return document.sessions
+    }
+
+    public static func save(_ sessions: [Self], in root: URL) throws {
+        if sessions.isEmpty { try BrowserPermissionFile.remove(file(in: root)); return }
+        let payload = try JSONEncoder().encode(Document(version: 1, sessions: sessions))
+        try BrowserPermissionFile.save(payload, to: file(in: root), maximumBytes: 1_048_576, fullSync: false)
     }
 }
 

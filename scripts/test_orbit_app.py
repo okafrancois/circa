@@ -18,6 +18,24 @@ spec.loader.exec_module(app)
 
 
 class ResourceAssemblyTests(unittest.TestCase):
+    def test_agent_skills_are_bounded_regular_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle = Path(temporary) / 'Orbit.app'
+            folder = bundle / 'Contents/Resources/AgentSkills/circa-qa'
+            folder.mkdir(parents=True)
+            skill = folder / 'SKILL.md'
+            skill.write_text('Instructions')
+            validate_bundle_contents(bundle)
+            extra = folder / 'other.txt'
+            extra.touch()
+            with self.assertRaises(RuntimeError):
+                validate_bundle_contents(bundle)
+            extra.unlink()
+            skill.unlink()
+            skill.symlink_to(Path(temporary) / 'missing')
+            with self.assertRaises(RuntimeError):
+                validate_bundle_contents(bundle)
+
     def test_scripting_dictionary_is_an_exact_regular_resource(self):
         with tempfile.TemporaryDirectory() as temporary:
             bundle = Path(temporary) / 'Orbit.app'

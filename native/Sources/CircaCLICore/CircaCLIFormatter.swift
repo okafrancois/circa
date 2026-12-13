@@ -56,7 +56,7 @@ public struct CircaCLIFormatter {
         case .snapshot: text = snapshot(result)
         case .eval: text = eval(result)
         case .predicate: text = result["value"] == true ? "true" : "false"
-        case .screenshot, .pdf: text = result["path"]?.stringValue ?? Self.action(result)
+        case .screenshot, .screenshotTiles, .pdf: text = result["path"]?.stringValue ?? Self.action(result)
         case .call, .stream:
             let pretty = Self.prettyJSON(CLIControlUntrustedContent.sanitizeJSON(result))
             text = CircaCLIParser.pageContentMethods.contains(invocation.method) ? frame(pretty) : pretty
@@ -185,7 +185,7 @@ public struct CircaCLIFormatter {
         .spaces: ["id", "name", "profileName", "active", "tabCount", "isolated"],
         .windows: ["id", "active", "activeSpaceName", "restricted", "title", "tabCount"],
         .tabs: ["id", "spaceName", "session", "active", "pinned", "loading", "restricted", "title", "url"],
-        .sessions: ["name", "tabCount", "tabIDs", "temporary", "spaceID"],
+        .sessions: ["name", "tabCount", "tabIDs", "temporary", "persistent", "available", "spaceID", "profileID"],
     ]
 
     static func inventory(_ kind: CircaCLIInventory, _ result: CLIControlJSONValue) -> String {

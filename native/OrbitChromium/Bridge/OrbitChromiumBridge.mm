@@ -13,6 +13,7 @@
 #define ORBIT_CONTENT_BLOCKER_SHA256_2 ""
 #define ORBIT_CONTENT_BLOCKER_SHA256_3 ""
 #endif
+#include "OrbitCLIFrame.h"
 #include "OrbitBridgePolicy.h"
 #include "OrbitCefApi.h"
 #include "OrbitExtensionPolicy.h"
@@ -141,8 +142,20 @@ bool PostUI(std::function<void()> function) {
   return CefPostTask(TID_UI, new FunctionTask(std::move(function)));
 }
 
+struct CLIFramePending {
+  std::string nonce;
+  std::string frame_id;
+  ACRCLIFrameCallback callback;
+  void* context;
+
+  void Finish(const char* json) {
+    if (auto done = std::exchange(callback, nullptr)) done(context, json);
+  }
+};
+
 struct Host {
-  bool cli_network = false;
+  std::weak_ptr<CLIFramePending> cli_frame;
+  int32_t cli_network = 0;  // 1 for phases, 2 for opt-in request details.
   bool cli_console = false;
   std::shared_ptr<std::atomic<int>> uploads;
   orbit_bridge::FaviconReceipt favicon;
@@ -713,8 +726,8 @@ class DevToolsObserver final : public CefDevToolsMessageObserver {
         fclose(file);
       }
     }
-    // Reduce DevTools notifications before they cross the bridge. No payload, URL, request
-    // identifier or console text is forwarded. Only a local correlation key survives.
+    // Never pass through raw DevTools packets, credentials, query strings, headers
+    // or bodies. Only detailed subscriptions need the bounded, normalized path.
     if (g_state && name.starts_with("Network.")) {
       const auto* host = g_state->Find(token_);
       if (!host || !host->cli_network) return;
@@ -724,6 +737,7 @@ class DevToolsObserver final : public CefDevToolsMessageObserver {
                           name == "Network.loadingFailed" ? "cli.failed" : nullptr;
       if (!phase) return;
       auto event = g_state->Event(ACR_EVENT_MEDIA_ACTIVITY, token_);
+      std::string metadata;
       event.detail = "cli.gap";
       auto json = params_size <= 1024 * 1024 ? CefParseJSON(params, params_size, JSON_PARSER_RFC) : nullptr;
       auto dict = json && json->GetType() == VTYPE_DICTIONARY ? json->GetDictionary() : nullptr;
@@ -741,6 +755,46 @@ class DevToolsObserver final : public CefDevToolsMessageObserver {
         if (dict->GetType("response") == VTYPE_DICTIONARY) {
           auto response = dict->GetDictionary("response");
           if (response->GetType("status") == VTYPE_INT) event.value = response->GetInt("status");
+        }
+        if (host->cli_network == 2) {
+          auto summary = CefDictionaryValue::Create();
+          if (dict->GetType("request") == VTYPE_DICTIONARY) {
+            auto request = dict->GetDictionary("request");
+            CefURLParts parts;
+            if (CefParseURL(request->GetString("url"), parts)) {
+              const auto scheme = CefString(&parts.scheme).ToString();
+              const auto path = CefString(&parts.path).ToString();
+              if ((scheme == "http" || scheme == "https") && path.size() <= 2048) {
+                summary->SetString("origin", CefString(&parts.origin));
+                summary->SetString("path", path);
+                const auto method = request->GetString("method").ToString();
+                if (method.size() <= 16 && method.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ-") == std::string::npos)
+                  summary->SetString("method", method);
+              }
+            }
+          }
+          if (dict->GetType("response") == VTYPE_DICTIONARY) {
+            auto response = dict->GetDictionary("response");
+            summary->SetBool("cached", response->GetBool("fromDiskCache"));
+            summary->SetBool("serviceWorker", response->GetBool("fromServiceWorker"));
+          }
+          if (dict->HasKey("encodedDataLength")) {
+            double length = dict->GetType("encodedDataLength") == VTYPE_INT
+                ? dict->GetInt("encodedDataLength") : dict->GetDouble("encodedDataLength");
+            if (length >= 0 && length <= 9007199254740991.0) summary->SetDouble("bytes", length);
+          }
+          if (dict->GetType("errorText") == VTYPE_STRING) {
+            const auto code = dict->GetString("errorText").ToString();
+            if (code.starts_with("net::ERR_") && code.size() <= 96 &&
+                code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789", 9) == std::string::npos)
+              summary->SetString("error", code);
+            else summary->SetString("error", "failed");
+          }
+          auto value = CefValue::Create();
+          value->SetDictionary(summary);
+          metadata = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+          event.payload = metadata.data();
+          event.payload_size = metadata.size();
         }
       }
       g_state->Send(event);
@@ -1020,6 +1074,21 @@ class Client final : public CefClient, public CefLifeSpanHandler, public CefDisp
       if (g_state && g_state->extension_lifetime == lifetime) g_state->AbortPending(token, "unowned-tab-not-created");
     });
   }
+  bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                CefProcessId source, CefRefPtr<CefProcessMessage> message) override {
+    CEF_REQUIRE_UI_THREAD();
+    if (source != PID_RENDERER || message->GetName() != orbit_bridge::kCLIFrameReply) return false;
+    auto* host = g_state ? g_state->Find(token_) : nullptr;
+    auto request = host ? host->cli_frame.lock() : nullptr;
+    auto args = message->GetArgumentList();
+    if (!request || !request->callback || !frame || !host->browser->IsSame(browser) ||
+        frame->GetIdentifier().ToString() != request->frame_id ||
+        !args || args->GetSize() != 2 || args->GetString(0).ToString() != request->nonce) return true;
+    auto json = args->GetString(1).ToString();
+    request->Finish(json.empty() || json.size() > orbit_bridge::kCLIFrameLimit ? nullptr : json.c_str());
+    return true;
+  }
+
   void MarkAdopted(uint64_t lifetime) { adopted_lifetime_ = lifetime; }
 
   // ABI 9 (CH-ESSENTIALS): Chrome draws these with Views, absent in hosted mode.
@@ -3058,6 +3127,41 @@ extern "C" int32_t ACRIsAudioMuted(uint64_t token) {
   return host->browser->GetHost()->IsAudioMuted() ? 1 : 0;
 }
 
+extern "C" int32_t ACRCLIFrame(uint64_t token, const char* origin, const char* name,
+                                const char* script, ACRCLIFrameCallback callback, void* context) {
+  ACR_HOST(token);
+  if (!origin || !name || !script || !callback || std::strlen(script) > orbit_bridge::kCLIFrameLimit) return -2;
+  if (auto current = host->cli_frame.lock(); current && current->callback) return -2;
+  std::vector<CefString> ids;
+  host->browser->GetFrameIdentifiers(ids);
+  CefRefPtr<CefFrame> target;
+  for (const auto& id : ids) {
+    auto frame = host->browser->GetFrameByIdentifier(id);
+    if (!orbit_bridge::MatchesCLIFrame(frame, origin, name)) continue;
+    if (target) return -1;
+    target = frame;
+  }
+  if (!target) return 0;
+  auto request = std::make_shared<CLIFramePending>();
+  request->nonce = NSUUID.UUID.UUIDString.UTF8String;
+  request->frame_id = target->GetIdentifier();
+  request->callback = callback;
+  request->context = context;
+  auto message = CefProcessMessage::Create(orbit_bridge::kCLIFrameRequest);
+  auto args = message->GetArgumentList();
+  args->SetString(0, request->nonce);
+  args->SetString(1, origin);
+  args->SetString(2, name);
+  args->SetString(3, script);
+  args->SetDouble(4, orbit_bridge::CLIFrameTime() + 4.5);
+  // A disappearing frame never replies. Keep one completion until timeout,
+  // independent of the browser lifetime, and ignore late renderer replies.
+  if (!CefPostDelayedTask(TID_UI, new FunctionTask([request] { request->Finish(nullptr); }), 5000)) return -2;
+  host->cli_frame = request;
+  target->SendProcessMessage(PID_RENDERER, message);
+  return 1;
+}
+
 // Queue renderer teardown before freezing, discarding or closing the owning browser.
 extern "C" void ACREndPictureInPicture(uint64_t token) {
   if (!NSThread.isMainThread || !g_state) return;
@@ -3917,7 +4021,7 @@ extern "C" int32_t ACRPrintPDF(uint64_t token, const char* path, ACRPDFCallback 
 
 extern "C" int32_t ACRSetCLIObservation(uint64_t token, int32_t network, int32_t console) {
   ACR_HOST(token);
-  host->cli_network = network != 0;
+  host->cli_network = network;
   host->cli_console = console != 0;
   return 1;
 }

@@ -37,7 +37,7 @@ final class CLIControlNetworkIdle {
 
     func receive(_ event: BrowserCLIEvent, now: ContinuousClock.Instant = .now) {
         switch event {
-        case .network(let phase, let id, _, _):
+        case .network(let phase, let id, _, _, _):
             switch phase {
             case .started, .response:
                 if requests.count >= 4096 { incomplete = true }
@@ -56,6 +56,42 @@ final class CLIControlNetworkIdle {
     }
 }
 
+/// Per-stream correlation. Every redirect restarts authorization for the request
+/// ID. Late responses, unattributed subresources and overflow fail closed.
+struct CLIRequestDetails {
+    let origin: String
+    private struct Entry {
+        let start: ContinuousClock.Instant
+        var fields: [String: CLIControlJSONValue]
+    }
+    private var entries: [UInt64: Entry] = [:]
+
+    init(origin: String) { self.origin = origin }
+
+    mutating func reset() { entries.removeAll() }
+
+    mutating func project(_ phase: BrowserCLIEvent.Phase, key: UInt64, status: Int,
+                          details: BrowserCLINetworkDetails?, now: ContinuousClock.Instant = .now) -> [String: CLIControlJSONValue] {
+        if phase == .started {
+            entries[key] = nil
+            guard entries.count < 4096, let raw = details?.origin, (try? CLIControlLimit.parseOrigin(raw)) == origin,
+                  let path = details?.path, path.hasPrefix("/"), !path.contains("?"), !path.contains("#"),
+                  path.utf8.count <= 2048, let method = details?.method else { return [:] }
+            entries[key] = Entry(start: now, fields: ["method": .string(method), "path": .string(path)])
+        }
+        guard var entry = entries[key] else { return [:] }
+        let duration = entry.start.duration(to: now).components
+        entry.fields["elapsedMs"] = .int(duration.seconds * 1000 + duration.attoseconds / 1_000_000_000_000_000)
+        if (100...599).contains(status) { entry.fields["status"] = .int(Int64(status)) }
+        if let value = details?.cached { entry.fields["cached"] = .bool(value) }
+        if let value = details?.serviceWorker { entry.fields["serviceWorker"] = .bool(value) }
+        if let value = details?.bytes { entry.fields["bytes"] = .int(value) }
+        if let value = details?.error { entry.fields["error"] = .string(value) }
+        entries[key] = phase == .finished || phase == .failed ? nil : entry
+        return entry.fields
+    }
+}
+
 extension CLIControlRouter {
     func watchTab(_ params: CLIControlParams) async throws -> CLIControlJSONValue {
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(try timeout(params)))
@@ -64,6 +100,12 @@ extension CLIControlRouter {
         let transfers = try params.bool("downloads") == true
         if limit?.origin != nil && (transfers || console) { throw CLIControlLimit.denied }
         let (initial, _) = try await resolveTab(params)
+        let detailed = try params.bool("details") == true
+        var requests: CLIRequestDetails?
+        if detailed {
+            guard limit == nil else { throw CLIControlLimit.denied }
+            requests = CLIRequestDetails(origin: try CLIControlLimit.parseOrigin(params.required("origin")))
+        }
         let id = CLIControlJSONValue.string(initial.tabID.rawValue.uuidString)
         let token = UUID()
         let queue = CLIControlEventQueue()
@@ -78,8 +120,17 @@ extension CLIControlRouter {
             queue.finish()
         }
 
+        func checkOrigin() throws {
+            guard let requests else { return }
+            guard limit == nil, let surface, surface.cliAccess == .allowed,
+                  let url = surface.navigationState.committedURL, CLIControlLimit.webOrigin(url) == requests.origin,
+                  [surface.currentURL, surface.navigationState.url].compactMap({ $0 }).allSatisfy({
+                      CLIControlLimit.webOrigin($0) == requests.origin
+                  }) else { throw CLIControlErrorBody(.unauthorized, "Detailed observation requires the current tab origin and unrestricted access.") }
+        }
+        try checkOrigin()
         if let surface {
-            native = try await surface.cliObserve(id: token, network: network, console: console) {
+            native = try await surface.cliObserve(id: token, network: network, console: console, detailed: detailed) {
                 queue.push(.engine($0))
             }
         }
@@ -121,11 +172,14 @@ extension CLIControlRouter {
             if live !== surface && native {
                 return ["id": id, "event": "detached", "sequence": .int(sequence + 1)]
             }
-            var fields = live.flatMap { Self.pageSummary(tab, $0).objectValue } ?? ["id": id]
+            try checkOrigin()
+            // Detailed mode avoids including the page URL and title on every request.
+            var fields = detailed ? ["id": id] : (live.flatMap { Self.pageSummary(tab, $0).objectValue } ?? ["id": id])
             fields["live"] = .bool(live != nil)
             if transfers { fields["downloads"] = downloads(tab)["downloads"] }
             let current = CLIControlJSONValue.object(fields)
             let lost = queue.takeDropped()
+            if lost > 0 { requests?.reset() }
             var changed = last != current || lost > 0
             var kind = sequence == 0 ? "initial" : "changed"
             switch update {
@@ -143,14 +197,17 @@ extension CLIControlRouter {
                     guard live?.cliAccess == .allowed else { throw BrowserCLIControlError.restrictedPage }
                     kind = "console"
                     fields["console"] = ["level": .string(level)]
-                case .network(let phase, let key, let type, let status):
+                case .network(let phase, let key, let type, let status, let metadata):
                     guard live?.cliAccess == .allowed else { throw BrowserCLIControlError.restrictedPage }
                     kind = "network"
                     var row: [String: CLIControlJSONValue] = ["phase": .string(phase.rawValue),
                         "type": .string(type), "request": .string(String(key, radix: 16))]
                     if (100...599).contains(status) { row["status"] = .int(Int64(status)) }
+                    if let extra = requests?.project(phase, key: key, status: status, details: metadata) {
+                        row.merge(extra) { _, value in value }
+                    }
                     fields["network"] = .object(row)
-                case .gap: kind = "overflow"
+                case .gap: requests?.reset(); kind = "overflow"
                 }
             }
             if changed {

@@ -52,3 +52,60 @@ final class CircaCLITrace {
         try file.close()
     }
 }
+
+/// Write one tile at a time, keeping both resident memory and socket messages bounded.
+/// Publish the directory atomically only after the last PNG and manifest are complete.
+enum CircaCLIScreenshotTiles {
+    typealias JSON = CLIControlJSONValue
+
+    static func save(to path: String, request: (Int64, String?) throws -> JSON) throws -> JSON {
+        let destination = URL(fileURLWithPath: path, isDirectory: true)
+        let staging = destination.deletingLastPathComponent().appendingPathComponent(".circa-\(UUID().uuidString)", isDirectory: true)
+        let failure = CircaCLIClientError.localFailure("Choose a new directory in a writable folder for the tiled screenshot.")
+        guard !path.utf8.contains(0), !FileManager.default.fileExists(atPath: path), mkdir(staging.path, 0o700) == 0 else {
+            throw failure
+        }
+        var published = false
+        defer { if !published { try? FileManager.default.removeItem(at: staging) } }
+
+        var rows: [JSON] = []
+        var source: String?, id: String?
+        var width = 0, height = 0, count = 1, bytes: Int64 = 0
+        while rows.count < count {
+            try autoreleasepool {
+                let index = Int64(rows.count)
+                let reply = try request(index, source)
+                guard let token = reply["tileSource"]?.stringValue, !token.isEmpty, let tab = reply["id"]?.stringValue,
+                      let w = reply["pageWidth"]?.intValue, let h = reply["pageHeight"]?.intValue,
+                      let region = CLIControlTileRegion(pageWidth: Int(w), pageHeight: Int(h), index: rows.count),
+                      index == 0 || (source == token && id == tab && width == region.pageWidth && height == region.pageHeight),
+                      reply["tileIndex"]?.intValue == index, reply["tileCount"]?.intValue == Int64(region.count),
+                      reply["x"]?.intValue == Int64(region.x), reply["y"]?.intValue == Int64(region.y),
+                      reply["width"]?.intValue == Int64(region.width), reply["height"]?.intValue == Int64(region.height),
+                      let encoded = reply["dataBase64"]?.stringValue, let data = Data(base64Encoded: encoded),
+                      data.starts(with: CircaCLIScreenshot.pngSignature), data.count >= 24,
+                      data[16..<20].reduce(0, { $0 * 256 + Int($1) }) == region.width,
+                      data[20..<24].reduce(0, { $0 * 256 + Int($1) }) == region.height else {
+                    throw CircaCLIClientError.protocolViolation("inconsistent screenshot tile or changed document")
+                }
+                id = tab
+                source = token
+                width = region.pageWidth
+                height = region.pageHeight
+                count = region.count
+                let name = String(format: "tile-%04d.png", rows.count + 1)
+                try data.write(to: staging.appendingPathComponent(name), options: .withoutOverwriting)
+                rows.append(["file": .string(name), "x": .int(Int64(region.x)), "y": .int(Int64(region.y)),
+                             "width": .int(Int64(region.width)), "height": .int(Int64(region.height))])
+                bytes += Int64(data.count)
+            }
+        }
+        let manifest: JSON = ["pageWidth": .int(Int64(width)), "pageHeight": .int(Int64(height)),
+                              "tileCount": .int(Int64(count)), "tiles": .array(rows)]
+        try CLIControlWire.encodeLine(manifest).write(to: staging.appendingPathComponent("manifest.json"), options: .withoutOverwriting)
+        guard renamex_np(staging.path, destination.path, UInt32(RENAME_EXCL)) == 0 else { throw failure }
+        published = true
+        return ["id": .string(id ?? ""), "path": .string(destination.path), "tileCount": .int(Int64(count)),
+                "pageWidth": .int(Int64(width)), "pageHeight": .int(Int64(height)), "byteCount": .int(bytes)]
+    }
+}

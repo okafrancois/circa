@@ -616,6 +616,11 @@ int32_t ACRExecuteChromeCommand(uint64_t surface_token, const char *name);
 /* Prints the current document: with --disable-print-preview (always set), the system print
  * panel (app-modal NSPrintPanel). */
 int32_t ACRSetCLIObservation(uint64_t surface_token, int32_t network, int32_t console);
+/* Target one child of the specified browser. Return 1 for a pending callback,
+ * 0 for no match, -1 for ambiguity or -2 for unavailable. JSON is borrowed. */
+typedef void (*ACRCLIFrameCallback)(void *context, const char *json);
+int32_t ACRCLIFrame(uint64_t surface_token, const char *origin, const char *name,
+                    const char *script, ACRCLIFrameCallback callback, void *context);
 int32_t ACRPrint(uint64_t surface_token);
 /* The caller supplies a private temporary path. A nonzero return promises one UI-thread reply. */
 typedef void (*ACRPDFCallback)(void *context, int32_t success);

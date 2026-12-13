@@ -98,8 +98,13 @@ public struct CircaCLIRunner {
     }
 
     func execute(_ invocation: CircaCLIInvocation) throws {
-        if case .mcp(let actions) = invocation.output {
-            try serveMCP(invocation.options, actions: actions)
+        if invocation.method == "local.skills" {
+            let result = try CircaAgentSkills.run(agent: invocation.params["agent"]?.stringValue, environment: environment)
+            writeOutput(CircaCLIFormatter(json: invocation.options.json).render(invocation, result: result))
+            return
+        }
+        if case .mcp(let actions, let tabs) = invocation.output {
+            try serveMCP(invocation.options, tabs: tabs, actions: actions)
             return
         }
         let socketPath = try resolveSocket(invocation.options)
@@ -109,8 +114,11 @@ public struct CircaCLIRunner {
         let hello = try client.hello(clientVersion: version)
         // Earlier v1 servers silently ignore unknown parameters. Never report a successful
         // wait or a filtered inventory unless the running browser supports the condition.
-        var conditions = ["strict", "networkIdle", "console"]
+        var conditions = ["strict", "networkIdle", "console", "details"]
+        if invocation.method == "tabs.open" { conditions.append("viewport") }
+        if invocation.method == "tabs.screenshot" { conditions.append("tileIndex") }
         if invocation.method == "spaces.isolate" { conditions.append("activate") }
+        if invocation.method == "tabs.upload" { conditions.append("additional") }
         if invocation.method == "tabs.click" { conditions.append("role") }
         if let key = ["tabs.wait": "state", "tabs.list": "search", "tabs.snapshot": "diff"][invocation.method] {
             conditions.append(key)
@@ -124,8 +132,20 @@ public struct CircaCLIRunner {
         }
         let formatter = CircaCLIFormatter(json: invocation.options.json, makeNonce: makeNonce)
         var params = invocation.params
-        if case .upload(let path) = invocation.output {
-            params["dataBase64"] = .string(try CircaCLIFileInput.read(absolute(path)).base64EncodedString())
+        if case .upload(let paths) = invocation.output {
+            var total = 0
+            var extra: [CLIControlJSONValue] = []
+            for (index, path) in paths.enumerated() {
+                let file = try CircaCLIFileInput.read(absolute(path))
+                total += file.count
+                guard total <= 524288 else {
+                    throw CircaCLIClientError.localFailure("Attachments exceed 512 KiB in total.")
+                }
+                let bytes = CLIControlJSONValue.string(file.base64EncodedString())
+                if index == 0 { params["dataBase64"] = bytes }
+                else { extra.append(["filename": .string((path as NSString).lastPathComponent), "dataBase64": bytes]) }
+            }
+            if !extra.isEmpty { params["additional"] = .array(extra) }
         }
         if case .trace(let path) = invocation.output {
             let trace = try CircaCLITrace(path: absolute(path))
@@ -133,6 +153,15 @@ public struct CircaCLIRunner {
             try trace.append(end)
             try trace.finish()
             writeOutput(formatter.render(invocation, result: ["path": .string(path), "events": .int(trace.count)]))
+            return
+        }
+        if case .screenshotTiles(let directory) = invocation.output {
+            let result = try CircaCLIScreenshotTiles.save(to: absolute(directory)) { index, source in
+                params["tileIndex"] = .int(index)
+                params["tileSource"] = source.map { .string($0) }
+                return try client.call(invocation.method, params: params)
+            }
+            writeOutput(formatter.render(invocation, result: result))
             return
         }
         var result = try client.call(invocation.method, params: params) { event in
@@ -163,7 +192,7 @@ public struct CircaCLIRunner {
             let reduced = result["reduced"] == true
             result = try CircaCLIScreenshot.save(result, to: path, rawBase64: rawBase64)
             if reduced && !invocation.options.json {
-                writeError("circa: Full-page image is much narrower than the viewport. Use a viewport screenshot for readable detail.\n")
+                writeError("circa: Full-page image is much narrower than the viewport. Use --tiles --tab <id> -o <new-directory> for readable detail.\n")
             }
         }
         if case .pdf(let output) = invocation.output {

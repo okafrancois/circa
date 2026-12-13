@@ -61,7 +61,11 @@ Chromium `find` requests the accessibility tree of the main frame and eligible s
 - Frame elements are indented under an `iframe f1 "title"` line in the outline and carry `frame: "f1"` in the element list.
 - Resolving a frame ref scrolls the element into view inside its frame and the host frame into view in its parent, then adds each host frame's content offset (border and padding included) so the click lands on the exact viewport pixel.
 - A frame that is removed, or that loads another document, turns its refs stale. A new document in the frame gets a new frame number, so refs are never reused.
-- Cross-origin frames are never entered. The outline notes them as `[iframe cross-origin src="https://host/path"]`, with the query and fragment dropped so tokens in the address do not leak.
+- The default snapshot does not enter cross-origin frames. The outline notes them as `[iframe cross-origin src="https://host/path"]`, with the query and fragment dropped so tokens in the address do not leak.
+
+### Explicit subframe operations
+
+`tabs.frame` accepts only snapshot, click and fill. It requires a tab and an HTTP(S) origin and is denied under all access limits. The Chromium bridge selects exactly one live child of that browser by origin and optional name. A private CEF message reaches the selected frame even when its renderer is separate. The renderer accepts only messages from the browser process, checks the origin and name again and evaluates a browser-generated operation. There is no page binding or peer-supplied script parameter. A one-shot reply is matched by browser, frame identity and request nonce, expires after five seconds and is treated as untrusted page data. Frame snapshots use the same ref allocator and masking rules as top-level snapshots.
 
 ### Session tab claims
 
@@ -72,7 +76,8 @@ Several agents can share one Circa without stepping on each other or on the user
 - With a session, `tabs.navigate`, `tabs.reload`, `tabs.back`, `tabs.forward`, `tabs.click`, `tabs.fill`, `tabs.type`, `tabs.press`, `tabs.dialog` and `tabs.eval` refuse a tab claimed by another session, with error code `tabClaimed` naming the owner. Unclaimed tabs stay usable.
 - With a session, `tabs.close` closes only a tab that session claimed, unless `force` is set. A session therefore never closes the user's tabs by accident.
 - `tabs.list` reports each claimed tab's `session` and filters on `session`. `sessions.list` lists sessions and their tabs. `sessions.close` closes only the tabs the session claimed, then forgets the session.
-- Claims live in memory in the app. They are dropped when their tab closes, including when the user closes it, and when Circa quits.
+- By default claims live in memory. They are dropped when their tab closes, including when the user closes it, and when Circa quits.
+- `sessions.create` accepts exactly one of `temporary` and `persistent`. Both use a new isolated Space. Persistent bindings and tab UUIDs are written atomically to a private file under `CLIIsolations`. Recovery checks the creation record against the restored model and discards missing tab IDs, standalone windows and tabs outside the original Space. Invalid bindings stay unavailable until explicitly closed. Session close leaves persistent Spaces intact. No stored session can grant access.
 - Claims coordinate cooperating callers; they are not an access control. A caller that sends no session, or passes `force`, can still act on any non-private tab.
 
 ### Control indicator
@@ -160,11 +165,11 @@ The shared catalog validates request types, keys, bounds, enums and target combi
 
 `access.limit` is one-way for all admitted clients. The router requires exclusive access when installing it, resolves occurrence and Space identifiers, and tracks expiry with a monotonic clock. The browser writes a marker with no page or scope data. A restart with this marker denies tab access until control is reset in Settings. Scoped operations pin the occurrence. The engine receives a task-local URL check for pending and committed documents and the Chromium main frame. Session names never widen access. The policy governs API requests, including raw calls. It cannot revoke effects already dispatched, constrain unrelated local processes or isolate subresources.
 
-`tabs.watch` sends intermediate result envelopes without a request ID followed by a normal correlated response. Writes are awaited with a two-second deadline. There is no unbounded event queue. Live Chromium surfaces deliver navigation and load transitions, console severity and network metadata through a subscriber registry. The bridge projects only resource type, phase, status and a correlation key before forwarding network notifications. Only an explicit network consumer enables the DevTools Network domain. The last consumer disables it even on cancellation. The download coordinator provides transfer changes. Per-reader streams keep the newest 64 updates and count discarded items. Periodic inventory checks catch closure, replacement and expired scopes. Development surfaces without native events retain a sampled fallback. The first event has sequence 1. The client can cancel by disconnecting. Snapshot differences keep up to 16 baselines of up to 256 KiB each in memory and discard them on Stop or access restriction.
+`tabs.watch` sends intermediate result envelopes without a request ID followed by a normal correlated response. Writes are awaited with a two-second deadline. There is no unbounded event queue. Live Chromium surfaces deliver navigation and load transitions, console severity and network metadata through a subscriber registry. By default the bridge projects only resource type, phase, status and a correlation key. Detailed subscriptions require an unrestricted connection and the current page’s exact HTTP(S) origin. The bridge emits reduced metadata without credentials, headers, query strings, fragments or bodies. The engine removes the extra fields for ordinary subscribers. Each detailed stream matches the request origin at every start and redirect, then joins phase data by key. Unmatched requests never expose paths. The stream discards correlation state after an overflow and on completion. Only an explicit network consumer enables the DevTools Network domain. The last consumer disables it even on cancellation. The download coordinator provides transfer changes. Per-reader streams keep the newest 64 updates and count discarded items. Periodic inventory checks catch closure, replacement and expired scopes. Development surfaces without native events retain a sampled fallback. The first event has sequence 1. The client can cancel by disconnecting. Snapshot differences keep up to 16 baselines of up to 256 KiB each in memory and discard them on Stop or access restriction.
 
 `spaces.isolate` records a fresh Space and profile pair under the data root before publishing it. Neither the name nor the fact that a profile is empty proves ownership. Durable records identify pairs after restart. `spaces.destroyIsolation` requires both full IDs and rejects every access limit. The store checks the captured identities and contents at removal. Profile deletion uses the Settings removal journal. Temporary session bindings live in memory and opt in to the same cleanup at session close.
 
-`trace` projects the existing watch stream onto a fixed diagnostic field list. The MCP stdio adapter exposes a subset of the shared catalog, removes routing fields from each input schema, validates every call and injects the launch-time tab and session. The receiving router still applies the current access policy. Uploads use bounded inline bytes so no browser API can be used to read arbitrary local paths.
+`trace` projects the existing watch stream onto a fixed diagnostic field list. The MCP stdio adapter exposes a subset of the shared catalog, validates every call and injects the launch-time session. Single-tab mode also injects the launch-time tab. The explicit multi-tab mode instead requires a target from the same fixed list of full IDs on every tool call. Both schema and runtime enforce that list. The receiving router still applies the current access policy. Uploads use bounded inline bytes so no browser API can be used to read arbitrary local paths.
 
 `tabs.pdf` uses CEF printing into a random private temporary directory. The browser checks the document before and after printing and removes the temporary output. Only the CLI writes the caller-selected destination.
 
@@ -194,8 +199,8 @@ Included:
 ## Known limits and future work
 
 - Event subscriptions report console severity and network metadata. Full console text and complete network traces are unavailable.
-- Session claims are advisory and in memory only: callers that send no session or pass `force` are not restricted, and claims do not survive a restart.
-- No refs inside cross-origin frames (out-of-process frames would need their own DevTools session); they are only noted in the outline.
+- Session claims are advisory. Callers that send no session or pass `force` can still act on a tab. Only persistent sessions recover claims after a restart.
+- Explicit subframe actions check targets inside the frame only. They use synthetic DOM events and require an unconstrained connection.
 - Closed shadow roots are inaccessible.
 - Access is broad until limited. An origin limit is read-only and applies to the main document.
 - The bundled `circa` speaks for whichever program runs it; Circa does not identify that program.

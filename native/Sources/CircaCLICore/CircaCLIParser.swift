@@ -40,13 +40,14 @@ public enum CircaCLIOutputKind: Sendable, Equatable {
     case pageText
     case snapshot
     case eval
+    case screenshotTiles(String)
     case screenshot(outputPath: String?, rawBase64: Bool)
     case call
     case pdf(String)
     case predicate
-    case upload(String)
+    case upload([String])
     case trace(String)
-    case mcp(actions: Bool)
+    case mcp(actions: Bool, tabs: [String])
     case stream
 }
 
@@ -93,12 +94,12 @@ public enum CircaCLIParser {
 
     static let globalValueFlags: Set<String> = ["--socket", "--data-dir", "--timeout", "--tab", "--space", "--session"]
     static let commandValueFlags: Set<String> = [
-        "--confirm", "--name", "--origin", "--ttl", "--window", "--search", "--state", "--params", "-p", "--selector", "--text", "--ms", "--max-chars", "--max-elements",
-        "--x", "--y", "--target", "--width", "-o",
+        "--tabs", "--confirm", "--name", "--origin", "--ttl", "--window", "--search", "--state", "--params", "-p", "--selector", "--text", "--ms", "--max-chars", "--max-elements",
+        "--x", "--y", "--target", "--width", "--viewport", "-o",
     ]
     static let commandBoolFlags: Set<String> = [
-        "--temporary", "--allow-actions", "--strict", "--diff", "--network", "--downloads", "--console", "--network-idle", "--click", "--read-only",
-        "--foreground", "--no-wait", "--stdin", "--load", "-i", "--all", "--full-page", "--no-await", "--raw-base64", "--force",
+        "--temporary", "--persistent", "--allow-actions", "--strict", "--diff", "--network", "--details", "--downloads", "--console", "--network-idle", "--click", "--read-only",
+        "--foreground", "--no-wait", "--stdin", "--load", "-i", "--all", "--full-page", "--tiles", "--no-await", "--raw-base64", "--force",
     ]
     static let aliases: [String: String] = [
         "--output": "-o", "--interactive": "-i", "--activate": "--foreground", "--param": "-p",
@@ -277,8 +278,14 @@ public enum CircaCLIParser {
 
     static func help(_ topic: [String]) -> String {
         guard let command = topic.first else { return usage }
+        if command == "skills" {
+            return "circa skills list | install <codex|claude|agents>\nInstall bundled agent instructions locally. Existing skill folders are preserved. No browser connection required."
+        }
         if command == "trace" { return "circa trace --tab <id> -o <new.jsonl> [--timeout <seconds>]\nSave a private event timeline without page addresses, titles or bodies." }
-        if command == "mcp" { return "circa mcp --tab <full-id> [--allow-actions]\nServe MCP over stdin/stdout for one tab. Read-only unless --allow-actions is set." }
+        if command == "mcp" {
+            return "circa mcp (--tab <full-id> | --tabs <id1,id2,...>) [--allow-actions]\n" +
+                "Serve MCP over stdin/stdout for one tab or 2–16 distinct full UUIDs. With --tabs, each tool requires a tab from that list. Read-only unless --allow-actions is set."
+        }
         let matches = CLIControlCatalog.catalog.filter { $0.usage.split(separator: " ").first == Substring(command) }
         guard !matches.isEmpty else { return usage }
         return matches.map { "Usage: circa [global options] " + $0.usage + "\n" + $0.description +
@@ -287,7 +294,7 @@ public enum CircaCLIParser {
 
     static func completion(_ shell: String) throws -> String {
         let commands = CLIControlCatalog.catalog.compactMap { $0.usage.split(separator: " ").first.map(String.init) }
-        let words = Set(commands).subtracting(["hello"]).union(["call", "mcp", "trace", "doctor", "completion", "help", "--help", "--json", "--version"])
+        let words = Set(commands).subtracting(["hello"]).union(["call", "mcp", "trace", "skills", "doctor", "completion", "help", "--help", "--json", "--version"])
             .union(globalValueFlags).union(commandValueFlags).union(commandBoolFlags).union(aliases.keys).sorted()
         let list = words.joined(separator: " ")
         switch shell {
@@ -320,7 +327,8 @@ public enum CircaCLIParser {
     \(CLIControlCatalog.catalog.filter { $0.name != "hello" }.map { "  " + $0.usage }.joined(separator: "\n"))
       doctor
       trace --tab <id> -o <new.jsonl> [--timeout <seconds>]
-      mcp --tab <full-id> [--allow-actions]
+      mcp (--tab <full-id> | --tabs <id1,id2,...>) [--allow-actions]
+      skills list | install <codex|claude|agents>
       completion <zsh|bash|fish>
       call <method> [JSON|-] [--params JSON|-] [-p key=value] [-p key:=json]
 
@@ -380,12 +388,34 @@ private struct CommandArguments {
                 params["name"] = .string(positionals.first ?? "")
                 params["activate"] = .bool(switches.contains("--foreground"))
             }
-        case "mcp":
-            guard let id = options.tab, UUID(uuidString: id) != nil, !options.json else {
-                throw CircaCLIUsageError("mcp requires --tab <full UUID> and uses stdio")
+        case "skills":
+            method = "local.skills"; output = .action; positionalRange = 1...2
+            if positionals != ["list"] {
+                guard positionals.count == 2, positionals[0] == "install",
+                      ["codex", "claude", "agents"].contains(positionals[1]) else {
+                    throw CircaCLIUsageError("skills list | install <codex|claude|agents>")
+                }
+                params["agent"] = .string(positionals[1])
             }
-            method = "local.mcp"; usesTab = true; allowedSwitches = ["--allow-actions"]
-            output = .mcp(actions: switches.contains("--allow-actions"))
+        case "mcp":
+            guard !options.json else { throw CircaCLIUsageError("mcp uses stdio and does not take --json") }
+            let tabs: [String]
+            if let lists = values["--tabs"] {
+                guard options.tab == nil, lists.count == 1 else {
+                    throw CircaCLIUsageError("Choose one --tab or one --tabs list for mcp")
+                }
+                let ids = lists[0].split(separator: ",", omittingEmptySubsequences: false)
+                tabs = ids.compactMap { UUID(uuidString: String($0))?.uuidString }
+                guard (2...16).contains(ids.count), Set(tabs).count == ids.count else {
+                    throw CircaCLIUsageError("mcp --tabs needs 2–16 distinct full UUIDs separated by commas")
+                }
+            } else if let id = options.tab, let tab = UUID(uuidString: id) {
+                tabs = [tab.uuidString]
+            } else {
+                throw CircaCLIUsageError("mcp requires --tab <full UUID> or --tabs <id1,id2,...>")
+            }
+            method = "local.mcp"; usesTab = true; allowedSwitches = ["--allow-actions"]; allowedValues = ["--tabs"]
+            output = .mcp(actions: switches.contains("--allow-actions"), tabs: tabs)
         case "trace":
             guard options.tab != nil, let path = values["-o"]?.last, !path.isEmpty else {
                 throw CircaCLIUsageError("trace requires --tab <id> and -o <new.jsonl>")
@@ -393,16 +423,21 @@ private struct CommandArguments {
             method = "tabs.watch"; output = .trace(path); usesTab = true; allowedValues = ["-o"]
             params = ["network": true, "console": true, "downloads": true, "timeoutMs": .int(pageTimeoutMs)]
         case "upload":
-            guard options.tab != nil, positionals.count == 2, let origin = values["--origin"]?.last else {
-                throw CircaCLIUsageError("upload <target> <file> requires --tab <id> and --origin <origin>")
+            guard options.tab != nil, (2...17).contains(positionals.count), let origin = values["--origin"]?.last else {
+                throw CircaCLIUsageError("upload <target> <file> [file ...] requires 1–16 files, --tab <id> and --origin <origin>")
             }
-            method = "tabs.upload"; output = .upload(positionals[1]); usesTab = true; positionalRange = 2...2
+            method = "tabs.upload"; output = .upload(Array(positionals.dropFirst())); usesTab = true; positionalRange = 2...17
             allowedValues = ["--origin"]
             let target = CircaCLIParser.target(positionals[0])
             params[target.key] = target.value
             params["origin"] = .string(origin)
             params["filename"] = .string((positionals[1] as NSString).lastPathComponent)
             params["dataBase64"] = ""
+            if positionals.count > 2 {
+                params["additional"] = .array(positionals.dropFirst(2).map {
+                    ["filename": .string(($0 as NSString).lastPathComponent), "dataBase64": ""]
+                })
+            }
         case "find":
             usesTab = true; positionalRange = 2...2
             allowedValues = ["--name"]
@@ -425,7 +460,14 @@ private struct CommandArguments {
         case "watch":
             guard options.tab != nil else { throw CircaCLIUsageError("watch requires --tab") }
             method = "tabs.watch"; output = .stream; usesTab = true
-            allowedSwitches = ["--network", "--downloads", "--console"]
+            allowedSwitches = ["--network", "--downloads", "--console", "--details"]
+            allowedValues = ["--origin"]
+            if switches.contains("--details") || values["--origin"] != nil {
+                guard switches.contains("--network"), switches.contains("--details"), let origin = values["--origin"]?.last else {
+                    throw CircaCLIUsageError("Detailed events require --network --details --origin <origin>")
+                }
+                params["origin"] = .string(origin)
+            }
             for flag in allowedSwitches where switches.contains(flag) { params[String(flag.dropFirst(2))] = true }
             params["timeoutMs"] = .int(pageTimeoutMs)
         case "downloads", "network":
@@ -443,12 +485,14 @@ private struct CommandArguments {
             allowedValues = ["--params", "-p"]
         case "sessions":
             if positionals.first == "create" {
-                guard positionals.count == 2, switches.contains("--temporary") else {
-                    throw CircaCLIUsageError("sessions create <name> --temporary requires explicit temporary storage")
+                let temporary = switches.contains("--temporary")
+                guard positionals.count == 2, temporary != switches.contains("--persistent") else {
+                    throw CircaCLIUsageError("sessions create <name> requires either --temporary or --persistent")
                 }
-                positionalRange = 2...2; allowedSwitches = ["--temporary"]
+                positionalRange = 2...2; allowedSwitches = ["--temporary", "--persistent"]
                 method = "sessions.create"; output = .action
-                params = ["session": .string(try CircaCLIParser.sessionName(positionals[1], source: "session name")), "temporary": true]
+                params["session"] = .string(try CircaCLIParser.sessionName(positionals[1], source: "session name"))
+                params[temporary ? "temporary" : "persistent"] = true
             } else if positionals.first == "close" {
                 method = "sessions.close"; output = .action; positionalRange = 1...2
                 let name = try positionals.count > 1 ? CircaCLIParser.sessionName(positionals[1], source: "session name") : options.session
@@ -496,7 +540,8 @@ private struct CommandArguments {
             if let window = values["--window"]?.last { params["window"] = CircaCLIParser.identifier(window) }
         case "open":
             method = "tabs.open"; output = .opened; positionalRange = 1...1
-            allowedValues = ["--window"]; allowedSwitches = ["--foreground", "--no-wait"]; usesSpace = true
+            allowedValues = ["--window", "--viewport"]; allowedSwitches = ["--foreground", "--no-wait"]; usesSpace = true
+            if let viewport = values["--viewport"]?.last { params["viewport"] = .string(viewport) }
             if let window = values["--window"]?.last { params["window"] = CircaCLIParser.identifier(window) }
             params["url"] = .string(positionals.first ?? "")
             if let space = options.space { params["space"] = .string(space) }
@@ -557,6 +602,36 @@ private struct CommandArguments {
             if let limit = values["--max-elements"]?.last {
                 params["maxElements"] = .int(try positiveInteger(limit, "--max-elements"))
             }
+        case "hover", "drag":
+            method = "tabs.\(command)"; output = .action; usesTab = true
+            positionalRange = command == "hover" ? 1...1 : 2...2
+            if let source = positionals.first {
+                let target = CircaCLIParser.target(source)
+                params[target.key] = target.value
+            }
+            if command == "drag", positionals.count == 2 { params["destination"] = .string(positionals[1]) }
+        case "frame":
+            guard let action = positionals.first, ["snapshot", "click", "fill"].contains(action),
+                  options.tab != nil, let origin = values["--origin"]?.last else {
+                throw CircaCLIUsageError("frame snapshot|click|fill needs --tab <id> and --origin <frame-origin>")
+            }
+            method = "tabs.frame"; usesTab = true; allowedValues = ["--origin", "--name"]
+            params = ["origin": .string(origin), "action": .string(action)]
+            if let name = values["--name"]?.last { params["name"] = .string(name) }
+            if action == "snapshot" {
+                output = .snapshot; positionalRange = 1...1; allowedSwitches = ["-i"]
+                params["interactive"] = .bool(switches.contains("-i"))
+            } else {
+                output = .action; positionalRange = action == "click" || piped ? 2...2 : 3...3
+                if positionals.count >= 2 {
+                    let target = CircaCLIParser.target(positionals[1])
+                    params[target.key] = target.value
+                }
+                if action == "fill" {
+                    inputKey = "value"
+                    if !piped && positionals.count == 3 { params["value"] = .string(positionals[2]) }
+                }
+            }
         case "click":
             method = "tabs.click"; output = .action; usesTab = true; positionalRange = 0...1
             allowedValues = ["--x", "--y"]
@@ -611,12 +686,25 @@ private struct CommandArguments {
             allowedSwitches = ["--no-await"]
             if !piped { params["expression"] = .string(positionals.first ?? "") }
             params["awaitPromise"] = .bool(!switches.contains("--no-await"))
+        case "viewport":
+            method = "tabs.viewport"; usesTab = true; output = .action; positionalRange = 1...1
+            params["viewport"] = .string(positionals.first ?? "")
         case "screenshot":
             method = "tabs.screenshot"; usesTab = true
-            allowedValues = ["--width", "-o"]; allowedSwitches = ["--full-page", "--raw-base64"]
-            params["fullPage"] = .bool(switches.contains("--full-page"))
-            if let width = values["--width"]?.last { params["width"] = .int(try positiveInteger(width, "--width")) }
-            output = .screenshot(outputPath: values["-o"]?.last, rawBase64: switches.contains("--raw-base64"))
+            if switches.contains("--tiles") {
+                allowedValues = ["-o"]; allowedSwitches = ["--tiles", "--full-page"]
+                guard options.tab != nil, let directory = values["-o"]?.last, !directory.isEmpty else {
+                    throw CircaCLIUsageError("screenshot --tiles requires --tab <id> -o <new-directory>")
+                }
+                params["fullPage"] = true
+                params["tileIndex"] = 0
+                output = .screenshotTiles(directory)
+            } else {
+                allowedValues = ["--width", "-o"]; allowedSwitches = ["--full-page", "--raw-base64"]
+                params["fullPage"] = .bool(switches.contains("--full-page"))
+                if let width = values["--width"]?.last { params["width"] = .int(try positiveInteger(width, "--width")) }
+                output = .screenshot(outputPath: values["-o"]?.last, rawBase64: switches.contains("--raw-base64"))
+            }
         default:
             throw CircaCLIUsageError("unknown command '\(command)'")
         }

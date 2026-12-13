@@ -8,14 +8,15 @@ public extension BrowserWindowSession {
     /// With `activate`, the window shows `spaceID` and selects the new tab. Otherwise the tab is
     /// created in the background: the window's visible Space and selected tab never change, even
     /// when `spaceID` is another Space. The tab gets a live surface in its Space's profile at once.
-    func openTabForControl(url: URL, spaceID: SpaceID?, activate: Bool) -> Task<BrowserTab?, Never> {
+    func openTabForControl(url: URL, spaceID: SpaceID?, activate: Bool,
+                           beforeFirstLoad: ((Surface) -> Void)? = nil) -> Task<BrowserTab?, Never> {
         enqueueControl(kind: #function, fallback: nil) { session in
             let originalSpaceID = session.activeContext?.spaceID
             let target = spaceID ?? originalSpaceID
             if let target, target != originalSpaceID {
                 let catalog = await session.store.catalogSnapshot()
                 guard catalog.spaces.contains(where: { $0.id == target }) else { return nil }
-                if !activate { return try await session.openBackgroundTab(url: url, inInactiveSpace: target) }
+                if !activate { return try await session.openBackgroundTab(url: url, inInactiveSpace: target, beforeFirstLoad: beforeFirstLoad) }
                 try await session.withAdoptedContext { context in
                     try Task.checkCancellation()
                     session.install(try await session.store.activateSpace(target, from: context))
@@ -24,7 +25,7 @@ public extension BrowserWindowSession {
             }
             try Task.checkCancellation()
             var created: BrowserTab?
-            try await session.createTab(url: url, activate: activate, onCreate: { created = $0 })
+            try await session.createTab(url: url, activate: activate, onCreate: { created = $0 }, beforeFirstLoad: beforeFirstLoad)
             return created
         }
     }
@@ -158,7 +159,8 @@ extension BrowserWindowSession {
 
     /// Creates a background tab in an inactive Space and gives it a live surface in that Space's
     /// profile, without changing the visible Space or selection.
-    func openBackgroundTab(url: URL, inInactiveSpace spaceID: SpaceID) async throws -> BrowserTab? {
+    func openBackgroundTab(url: URL, inInactiveSpace spaceID: SpaceID,
+                           beforeFirstLoad: ((Surface) -> Void)?) async throws -> BrowserTab? {
         guard let (tab, state) = try await inInactiveSpace(spaceID, { context in
             try await store.openTabAndCaptureDelivery(url: url, from: context, activate: false)
         }) else { return nil }
@@ -168,7 +170,10 @@ extension BrowserWindowSession {
             recordBackgroundSurface(tab.occurrenceID, authority: $0, url: url)
         }
         install(state)
-        if let surface { startBackgroundSurface(surface, occurrenceID: tab.occurrenceID, url: url) }
+        if let surface, !isClosed, surfaces[tab.occurrenceID] === surface {
+            beforeFirstLoad?(surface)
+            startBackgroundSurface(surface, occurrenceID: tab.occurrenceID, url: url)
+        }
         return isClosed ? nil : tab
     }
 

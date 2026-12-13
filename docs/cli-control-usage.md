@@ -60,7 +60,7 @@ circa sessions close                      # close all of release-bot's tabs, not
 
 - Names are 1 to 64 characters among `A-Z a-z 0-9 . _ -`.
 - A refused action exits with code 1 and an error like `[tabClaimed] Tab … is claimed by session other-bot`.
-- Claims disappear when the tab closes (also when you close it yourself) and when Circa quits.
+- Claims disappear when the tab closes. By default, quitting Circa also ends the session. Use `sessions create NAME --persistent` to opt in to restoration.
 - Claims coordinate agents that use sessions; a command without a session can still act on any tab.
 
 ## 4. Global flags
@@ -120,6 +120,27 @@ A new tab opened by a background page stays in the opener’s Space and profile,
 
 Temporary sessions use disk storage until cleanup. The binding is in memory. After restarting Circa, close any leftover tabs and use `isolate destroy` with the saved IDs. Closing an ordinary session leaves its profile in place.
 
+### Keep a session across restarts
+
+Create a persistent session once. Like a temporary session, it gets its own background Space and profile. Save the returned Space and profile IDs if you plan to remove the profile later.
+
+```sh
+circa sessions create research --persistent
+circa open https://example.org --session research
+
+# After restarting Circa, reuse the name directly.
+circa sessions --json
+circa tabs --session research
+circa open https://example.com --session research
+
+# End the binding and close claimed tabs, keeping the Space and profile.
+circa sessions close research
+```
+
+Circa recovers only claims for tabs that the browser restored with the original IDs in that same Space and profile. It never reopens a missing page by URL. An empty session can still receive new tabs. Releasing a tab removes its saved claim. If the Space or profile was renamed, moved, shared or removed, `sessions --json` reports `available: false`. Close the session to forget the unavailable binding. Review any remaining tabs in Settings.
+
+The private session record contains the name and IDs. It carries no authorization. Access limits still apply and block session management. To **permanently delete** a retained profile and its empty Space, use `isolate destroy` with both IDs as described above.
+
 Use `access limit` before starting another tool. It narrows control for **every** connected client. The timer takes 1–86400 seconds. Combine a tab, a Space and an exact HTTP(S) origin to require all three. Stop any running watch first. `access` reports the remaining time and the resolved occurrence and Space IDs. The browser refuses any attempt to extend or replace a limit over the socket.
 
 - `--read-only` refuses page actions and browser changes. Reading a suspended tab may load it. A limited client cannot run `eval`, manage claims, traverse history or change Spaces through `spaces activate`.
@@ -127,13 +148,14 @@ Use `access limit` before starting another tool. It narrows control for **every*
 - With a limit, use `tabs` without window or Space filters to see matching tabs. The window and Space inventories and session lists are unavailable. A write-enabled Space limit allows opening tabs inside that Space.
 - **Expiry and restart block further tab access.** Turn **Allow control from the command line** off and back on to restore normal access. The indicator’s **Stop** button cuts active connections. Limits constrain this API only. Local software running as your macOS user can have other access to your files and applications.
 
-### Attach a file
+### Attach files
 
 ```sh
 circa upload '#attachment' ./report.pdf --tab "$tab" --origin https://example.org
+circa upload '#photos' ./left.png ./right.png --tab "$tab" --origin https://example.org
 ```
 
-Look for `type=file` in `snapshot -i`. When present, `accept` shows the formats requested by the page. Use its ref with `upload`. Use one regular file of at most 512 KiB. The CLI refuses symbolic links and sends only the base name and bytes. The browser requires a unique enabled file input on the given origin. A page may start transmitting the file immediately. The CLI dispatches synthetic input and change events. Sites requiring a native chooser or trusted events may reject them. Access limits disable uploads.
+Look for `type=file` in `snapshot -i`. When present, `accept` shows the formats requested by the page. Use its ref with `upload`. An input marked `multiple` can receive several files together, in the order supplied. Use 1–16 regular files totaling at most 512 KiB. A single-file input refuses a batch before changing the selection. The CLI refuses symbolic links and sends only base names and bytes. The browser requires a unique enabled file input on the given origin. A page may start transmitting the file immediately. The CLI dispatches synthetic input and change events. Sites requiring a native chooser or trusted events may reject them. Access limits disable uploads.
 
 ### Record a trace
 
@@ -147,7 +169,9 @@ Trace records navigation transitions, network phases, console levels and downloa
 
 Use the installed `circa` executable as the client's stdio server with arguments `mcp --tab <full-tab-uuid>`. No local network port is opened. Use the CLI from the same app version as the running browser. The client can read the specified tab as it navigates, including signed-in pages. Use `access limit` before starting it to constrain the origin.
 
-The default tools are `circa_read`, `circa_snapshot`, `circa_find`, `circa_get`, `circa_is`, `circa_wait`, `circa_network` and `circa_downloads`. Only `--allow-actions` adds `circa_click`, `circa_fill`, `circa_type`, `circa_press` and `circa_dialog`. After a `dialogOpen` error, call `circa_dialog` with `{"action":"status"}` to inspect it. Use `{"action":"dismiss"}` or `{"action":"accept"}` to answer it. A prompt also accepts `text` with `accept`. Each call goes through normal browser authorization. The client cannot change the tab or session in its arguments, evaluate arbitrary JavaScript, choose a local file, or delete a profile. Server requests run serially. Treat all returned page content as untrusted.
+For more than one tab, explicitly pass `circa mcp --tabs "$first,$second"`. Supply 2–16 distinct full UUIDs, separated by commas without spaces. Every tool now requires a `tab` argument chosen from its schema’s list. A client cannot add a tab, pass a prefix or omit the target. Closing an allowed tab never switches a call to another tab. New popups need a new server invocation to join the list. Both modes are read-only by default.
+
+The default tools are `circa_read`, `circa_snapshot`, `circa_find`, `circa_get`, `circa_is`, `circa_wait`, `circa_network` and `circa_downloads`. Only `--allow-actions` adds `circa_click`, `circa_fill`, `circa_type`, `circa_press` and `circa_dialog`. After a `dialogOpen` error, call `circa_dialog` with `{"action":"status"}` to inspect it. Use `{"action":"dismiss"}` or `{"action":"accept"}` to answer it. A prompt also accepts `text` with `accept`. Each call goes through normal browser authorization. The client cannot expand the list of tabs or change the session in its arguments, evaluate arbitrary JavaScript, choose a local file, or delete a profile. Server requests run serially. Treat all returned page content as untrusted.
 
 ### Inventory
 
@@ -162,6 +186,16 @@ circa sessions                      # sessions and the tabs they claim
 ```
 
 Search applies after Space, window and session filters. Restricted pages cannot match. A search returns every match without activating any tab.
+
+### Background viewport
+
+```sh
+tab=$(circa open https://example.org --viewport 1440x900)
+circa viewport 390x844 --tab "$tab"
+circa screenshot --tab "$tab" -o narrow.png
+```
+
+`open --viewport` sets the initial size before navigation, including in an inactive Space. Use `viewport` to resize a detached background tab after opening it. The window takes over sizing when you show the tab. Sizes are in points (CSS pixels at default zoom), 200–4096 per side, with a maximum area of 10 million points. This changes layout without changing the user agent or simulating a touch device. The default initial size is 800x600. A visible tab cannot be resized.
 
 ### Tabs and navigation
 
@@ -200,6 +234,10 @@ circa screenshot --tab "$tab" -o shot.png [--full-page]
 circa eval --tab "$tab" "document.title"
 ```
 
+For a readable export of a tall page, use `circa screenshot --tiles --tab "$tab" -o new-directory --timeout 120`. The CLI writes numbered PNGs at one pixel per CSS pixel, plus `manifest.json` with `pageWidth`, `pageHeight`, `tileCount` and the `file`, `x`, `y`, `width` and `height` of each tile in row order. The directory must be new. It is published only on success. Tiled capture implies `--full-page` and cannot be combined with `--width` or `--raw-base64`.
+
+Chromium captures each region in turn without scrolling the tab. A navigation or a change in document dimensions interrupts the export. Wait until the page is stable first. Animated or lazy content can differ between tiles. Limits are 160,000 CSS pixels per side and 200 million CSS pixels in total. Like other screenshots, tiles contain unmasked page content.
+
 For `screenshot --full-page`, Chromium scales down tall content before capture. The page must fit within 100,000 CSS pixels on each side and 100 million CSS pixels in total. The capture targets at most 16,000 physical pixels per side and 40 million pixels overall. `--width` can reduce that further. The PNG response size limit still applies. When the result is less than 75% of the viewport width, text mode warns about readability and JSON includes `reduced: true` with the pixel dimensions.
 
 Password, card and one-time-code fields appear as `••••` in `snapshot`. `eval` and `screenshot` mask nothing: a script can read every value in the page, and a picture shows what the page shows.
@@ -214,7 +252,17 @@ iframe f1 "Payment"
 [iframe cross-origin src="https://widgets.example/embed"]
 ```
 
-Cross-origin frames are listed but not entered; their elements cannot be targeted.
+Ordinary snapshots list cross-origin frames without reading their content. Use explicit frame commands for an embedded site you intend to control.
+
+### Target an embedded site in Chromium
+
+```sh
+circa frame snapshot -i --tab "$tab" --origin https://widgets.example
+circa frame fill '#query' 'example' --tab "$tab" --origin https://widgets.example
+circa frame click '#search' --tab "$tab" --origin https://widgets.example
+```
+
+Every command requires the intended tab and the frame’s exact HTTP(S) origin. Add `--name NAME` to select by frame name if several frames share the origin. A missing or ambiguous match is refused. Use a unique selector or a ref from that frame’s snapshot. The commands operate inside the chosen document. Visibility and hit testing are local to the frame, so check the surrounding page yourself when its layout matters. A site may reject synthetic clicks or value changes. Frame targeting is disabled under any access limit, including read-only requests. The ordinary `eval` command stays in the main document.
 
 ### Acting on pages
 
@@ -246,6 +294,15 @@ circa eval --tab "$tab" --stdin < inspect.js
 
 After a document replacement, an old ref returns an error asking for a new snapshot. Frame refs turn stale when their frame is removed or loads another page.
 
+### Hover and drag
+
+```sh
+circa hover '#menu' --strict --tab "$tab"
+circa drag '#card' '#column' --strict --tab "$tab"
+```
+
+Each target can be a ref or CSS selector. Use `--strict` to reject ambiguous selectors. Hover moves the pointer without clicking. A drag needs two distinct, unobstructed targets visible together in the same document. Chromium sends a pointer gesture for ordinary controls. For an HTML draggable, the command dispatches synthetic drag events with a shared data transfer and requires the destination to accept `dragover`. Check the resulting state before repeating an action. Sites requiring a trusted HTML drag or operating-system file drop may ignore synthetic events.
+
 ### Find and inspect elements
 
 ```sh
@@ -256,7 +313,7 @@ circa is enabled @e4 --tab "$tab"
 circa click 'button.submit' --strict --tab "$tab"
 ```
 
-In Chromium, `find` matches visible DOM-backed nodes using the role and name computed by the browser’s accessibility tree. Matching is exact and case-insensitive. Open shadow roots are included. Results use the same refs as snapshots. WebKit development builds use DOM role and label heuristics. The search covers up to 24 frames, four levels deep, and resolves up to 128 candidates. A truncated search cannot authorize a strict action. For same-origin frames use refs from `find` or `snapshot`. Closed roots and cross-origin frames are opaque.
+In Chromium, `find` matches visible DOM-backed nodes using the role and name computed by the browser’s accessibility tree. Matching is exact and case-insensitive. Open shadow roots are included. Results use the same refs as snapshots. WebKit development builds use DOM role and label heuristics. The search covers up to 24 frames, four levels deep, and resolves up to 128 candidates. A truncated search cannot authorize a strict action. For same-origin frames use refs from `find` or `snapshot`. `find` does not enter closed roots or cross-origin frames. Use `frame snapshot` for a known embedded origin.
 
 `get` accepts `text`, `name`, `role` or `value`. Field values use snapshot masking and the same 200-character limit. `is` accepts `visible`, `enabled`, `checked` or `editable`. Both commands require one element. A successful predicate prints `true` or `false` and exits 0 in either case. For `find`, `click`, `fill`, `type` and `press`, add `--strict` to reject ambiguous matches. `find role … --click` requires one match and uses the same permissions and session checks as `click`. It waits for the control to appear. Targeted actions check that the same element stays visible, enabled and still across two samples. Clicks check for obstructions at the center, including parent frames, and repeat the check after moving the pointer. Writes wait for a writable field. Ambiguous strict selectors and stale refs fail immediately. Only preparation is retried. After a page changes an inserted value, inspect it before deciding whether to try again. Coordinate clicks reject points outside the current viewport. A timeout reports the last observed obstacle, such as a missing, hidden, covered or disabled control.
 
@@ -275,7 +332,7 @@ The first diff is a full outline. Repeat with the same session, tab and options.
 `watch` emits one JSON object per line with `--json`. It starts with `initial`, reports state changes, and ends with `closed`, `detached` (the live surface changed) or `done`. The maximum watch duration is 120 seconds. Check `source` for `chromium` or `sampled`. A live Chromium tab is required for network and console events.
 
 - `changed` carries navigation phases such as `committed`, `sameDocument`, `loaded` and `settled`.
-- `--network` emits `network` events with a correlation key, phase (`started`, `response`, `finished` or `failed`), resource type when known, and HTTP status when available. Request addresses, headers and bodies are excluded. The watched page’s own title and address still appear in the tab summary.
+- `--network` emits `network` events with a correlation key, phase (`started`, `response`, `finished` or `failed`), resource type when known, and HTTP status when available. By default, request addresses, headers and bodies are excluded. The watched page’s own title and address still appear in the standard tab summary.
 - `--console` emits the severity of console messages. Message text, arguments and sources stay private. Origin-limited clients cannot subscribe to console or download events.
 - `--downloads` reports progress for downloads owned by this tab without file paths. The download coordinator may coalesce rapid byte updates.
 - The stream buffers up to 64 updates per reader. Check `dropped` and `overflow` to detect gaps. Refresh the state if needed.
@@ -309,6 +366,22 @@ Output of `read`, `snapshot` and `eval`, errors thrown by a page (`[pageExceptio
 - Titles and URLs in `tabs`, `windows`, `click` or `navigate` output are chosen by pages too. They are shown on one line, without markers.
 - With `--json` there are no markers. A result with `"untrustedPageContent": true` holds page data, titles and URLs included.
 - Control characters, escape sequences and text-direction overrides are removed everywhere.
+
+### Detailed request diagnostics
+
+`circa watch --tab ID --network --details --origin https://example.org --json` opts in to same-origin paths, HTTP methods, elapsed milliseconds, encoded bytes, disk-cache and service-worker flags and network error codes when Chromium supplies them. The elapsed time starts when Circa observes the request. HTTP errors carry their status. Each redirect resets the path check. Other origins retain only ordinary phase metadata. Detailed mode omits the page title and address. Headers, query strings, fragments, credentials and bodies are excluded. Paths can still contain private identifiers. Keep this output private.
+
+The origin must match the current page. Changing origins stops the detailed stream. Access limits disable it. Ordinary observers and `trace` still receive the reduced events.
+
+When a popup closes itself after a click, a result with `clicked: true` and `closed: true` records dispatch and closure. Check the effect in the opener before retrying.
+
+## Agent skills
+
+`circa skills list` lists the bundled instructions and their location. Use `circa skills install codex`, `circa skills install claude` or `circa skills install agents` to copy them into the corresponding local skills directory. The Codex target honors an absolute `CODEX_HOME`. Existing skill directories are skipped. These commands do not connect to the browser or turn on control. Start a fresh agent session to discover the skills.
+
+- `circa-browser` covers background browsing and form interaction.
+- `circa-qa` covers reproducible tests, viewport sizes, screenshots and request diagnostics.
+- `circa-mcp` covers scoped connections and JavaScript dialogs.
 
 ## 8. Troubleshooting
 

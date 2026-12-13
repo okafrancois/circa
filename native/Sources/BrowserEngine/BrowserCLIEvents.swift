@@ -1,10 +1,21 @@
 import Foundation
 
-/// Intentionally carries no addresses, raw console arguments, request headers or bodies.
+/// Only detailed subscribers receive this reduced projection. It excludes
+/// credentials, queries, fragments, headers and request/response bodies.
+public struct BrowserCLINetworkDetails: Decodable, Sendable, Equatable {
+    public let origin: String?
+    public let path: String?
+    public let method: String?
+    public let cached: Bool?
+    public let serviceWorker: Bool?
+    public let bytes: Int64?
+    public let error: String?
+}
+
 public enum BrowserCLIEvent: Sendable, Equatable {
     case navigation(String)
     case console(String)
-    case network(Phase, UInt64, String, Int)
+    case network(Phase, UInt64, String, Int, details: BrowserCLINetworkDetails? = nil)
     case gap
     case retired
 
@@ -17,6 +28,7 @@ public final class BrowserCLIObservers {
     private struct Listener {
         let network: Bool
         let console: Bool
+        let detailed: Bool
         let receive: @MainActor (BrowserCLIEvent) -> Void
     }
     private var resourceTypes: [UInt64: String] = [:]
@@ -24,10 +36,11 @@ public final class BrowserCLIObservers {
     public init() {}
     public var network: Bool { listeners.values.contains { $0.network } }
     public var console: Bool { listeners.values.contains { $0.console } }
+    public var detailed: Bool { listeners.values.contains { $0.detailed } }
     public var isEmpty: Bool { listeners.isEmpty }
 
-    public func add(_ id: UUID, network: Bool, console: Bool, receive: @escaping @MainActor (BrowserCLIEvent) -> Void) {
-        listeners[id] = Listener(network: network, console: console, receive: receive)
+    public func add(_ id: UUID, network: Bool, console: Bool, detailed: Bool = false, receive: @escaping @MainActor (BrowserCLIEvent) -> Void) {
+        listeners[id] = Listener(network: network, console: console, detailed: detailed && network, receive: receive)
     }
 
     public func remove(_ id: UUID) {
@@ -37,9 +50,11 @@ public final class BrowserCLIObservers {
 
     public func send(_ event: BrowserCLIEvent) {
         var event = event
-        if case .network(let phase, let key, let type, let status) = event {
+        var reduced = event
+        if case .network(let phase, let key, let type, let status, let metadata) = event {
             let known = type == "Other" ? resourceTypes[key] ?? type : type
-            event = .network(phase, key, known, status)
+            event = .network(phase, key, known, status, details: metadata)
+            reduced = .network(phase, key, known, status)
             if phase == .finished || phase == .failed { resourceTypes[key] = nil }
             else if resourceTypes.count < 4096 { resourceTypes[key] = known }
         }
@@ -49,7 +64,7 @@ public final class BrowserCLIObservers {
             case .console: guard listener.console else { continue }
             default: break
             }
-            listener.receive(event)
+            listener.receive(listener.detailed ? event : reduced)
         }
     }
 }

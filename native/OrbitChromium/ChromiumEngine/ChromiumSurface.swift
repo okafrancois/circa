@@ -268,6 +268,7 @@ public final class ChromiumSurface: BrowserEngineSurface {
     private var devTools: [Int32: DevToolsRequest] = [:]
     private var snapshotRequestID: Int32?
     var snapshotCaptureInFlight = false
+    lazy var cliTileIdentity = UUID()
     private var nativeSnapshotToken: UUID?
     private var nativeSnapshotContinuation: CheckedContinuation<BrowserNativeCapture, any Error>?
     private var devToolsTimeouts: [Int32: Task<Void, Never>] = [:]

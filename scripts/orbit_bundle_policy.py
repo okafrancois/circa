@@ -153,6 +153,12 @@ def validate_bundle_contents(bundle, own_icon_catalog=False):
             allowed = len(tail) == 1 and tail[0] in {'LICENSE.txt', 'Orbit.icns', 'Circa.sdef', 'OrbitLabNative_BrowserShell.bundle'}
             if tail == ('Circa.sdef',) and (entry.is_symlink() or not entry.is_file()):
                 raise RuntimeError('Invalid scripting dictionary resource: ' + str(relative))
+            if tail[0] == 'AgentSkills':
+                names = {'circa-browser', 'circa-qa', 'circa-mcp'}
+                directory = len(tail) == 1 or (len(tail) == 2 and tail[1] in names)
+                allowed = directory or (len(tail) == 3 and tail[1] in names and tail[2] == 'SKILL.md')
+                if entry.is_symlink() or (directory and not entry.is_dir()) or (not directory and not entry.is_file()):
+                    raise RuntimeError('Invalid agent skill resource type: ' + str(relative))
             if tail[0] == 'ContentBlocker':
                 resource = tail[1:]
                 directory = resource in {(), ('rulesets',)}

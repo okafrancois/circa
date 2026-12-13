@@ -1,3 +1,4 @@
+import BrowserCore
 import Foundation
 import BrowserEngine
 import OrbitChromiumBridge
@@ -78,6 +79,58 @@ extension ChromiumSurface: BrowserCLIControlSurface {
         _ = try await cliCall("Input.dispatchMouseEvent", ["type": "mouseMoved", "x": x, "y": y]) {
             BrowserCLIControlError.inputFailed($0)
         }
+    }
+
+    public func cliDispatchDrag(x: Double, y: Double, toX: Double, toY: Double) async throws {
+        let generation = documentGeneration
+        func send(_ type: String, _ px: Double, _ py: Double) async throws {
+            guard generation == documentGeneration else { throw BrowserEngineError.documentChanged }
+            let params: [String: Any] = ["type": type, "x": px, "y": py, "button": "left",
+                                        "buttons": type == "mouseReleased" ? 0 : 1,
+                                        "clickCount": type == "mousePressed" ? 1 : 0]
+            _ = try await cliCall("Input.dispatchMouseEvent", params) { BrowserCLIControlError.inputFailed($0) }
+        }
+        do {
+            try await send("mousePressed", x, y)
+            for i in 1...12 {
+                try await Task.sleep(for: .milliseconds(16))
+                let t = Double(i) / 12
+                try await send("mouseMoved", x + (toX - x) * t, y + (toY - y) * t)
+            }
+        } catch {
+            // A cancelled drag must not leave the pointer held. Never release into a new document.
+            if !isDisposed, generation == documentGeneration {
+                _ = ACRExecuteDevToolsMethod(token, "Input.dispatchMouseEvent",
+                    #"{"type":"mouseReleased","x":-1,"y":-1,"button":"left","buttons":0}"#)
+            }
+            throw error
+        }
+        try await send("mouseReleased", toX, toY)
+    }
+
+    public func cliFrameOperation(origin: String, name: String?, script: String) async throws -> BrowserCLIScriptResult {
+        let generation = documentGeneration
+        try await cliRequireWebDocument()
+        guard generation == documentGeneration else { throw BrowserEngineError.documentChanged }
+        let json = await withCheckedContinuation { (reply: CheckedContinuation<String?, Never>) in
+            let box = Unmanaged.passRetained(CLIFrameReply(reply))
+            let status = ACRCLIFrame(token, origin, name ?? "", script, { context, bytes in
+                guard let context else { return }
+                let pending = Unmanaged<CLIFrameReply>.fromOpaque(context).takeRetainedValue()
+                pending.reply.resume(returning: bytes.flatMap { String(validatingCString: $0) })
+            }, box.toOpaque())
+            guard status != 1 else { return }
+            box.release()
+            switch status {
+            case 0: reply.resume(returning: #"{"error":"not_found","message":"No frame matches the origin and name."}"#)
+            case -1: reply.resume(returning: #"{"error":"invalid_params","message":"Multiple frames match. Specify a unique frame name."}"#)
+            default: reply.resume(returning: nil)
+            }
+        }
+        try await cliRequireWebDocument()
+        guard generation == documentGeneration else { throw BrowserEngineError.documentChanged }
+        guard let json else { throw BrowserCLIControlError.unavailable("The frame is unavailable or did not answer.") }
+        return BrowserCLIScriptResult(valueJSON: json)
     }
 
     public func cliDispatchClick(x: Double, y: Double) async throws {
@@ -164,6 +217,71 @@ extension ChromiumSurface: BrowserCLIControlSurface {
         return try BrowserCLIPNG.encode(snapshot.image)
     }
 
+    public func cliCapturePNGTile(index: Int, source: String?) async throws
+        -> (region: CLIControlTileRegion, source: String, png: Data) {
+        try await beginSnapshotCapture()
+        defer { snapshotCaptureInFlight = false }
+        return try await captureTile(index: index, source: source, allowReflow: index == 0)
+    }
+
+    private func captureTile(index: Int, source: String?, allowReflow: Bool) async throws
+        -> (region: CLIControlTileRegion, source: String, png: Data) {
+        let generation = documentGeneration
+        let region = try await cliTileRegion(index: index)
+        let size = documentView.bounds.size
+        let identity = "\(cliTileIdentity.uuidString):\(generation):\(region.pageWidth)x\(region.pageHeight):\(size.width)x\(size.height)"
+        guard documentGeneration == generation, index == 0 ? source == nil : source == identity else {
+            throw BrowserCLIControlError.screenshotFailed("The tab, document or layout changed. Start a new tiled screenshot.")
+        }
+        try await cliRequireWebDocument()
+        guard documentGeneration == generation else { throw BrowserEngineError.documentChanged }
+        let clip = ["x": region.x, "y": region.y, "width": region.width, "height": region.height, "scale": 1]
+        let params: [String: Any] = ["clip": clip, "format": "png", "captureBeyondViewport": true]
+        let json = try JSONSerialization.data(withJSONObject: params)
+        let (ok, reply) = await devToolsCall("Page.captureScreenshot", params: String(decoding: json, as: UTF8.self))
+        try Task.checkCancellation()
+        guard ok, documentGeneration == generation else {
+            throw BrowserCLIControlError.screenshotFailed("The page did not return this tile. Try the capture again.")
+        }
+        // Render at native scale and normalize each PNG separately, so a Retina
+        // display never doubles the coordinates in the output manifest.
+        let worker = Task.detached(priority: .utility) { () throws -> Data in
+            guard let image = ChromiumSnapshotDecoder.decode(reply, width: CGFloat(region.width),
+                generation: generation)?.snapshot.image, image.width == region.width, image.height == region.height else {
+                throw BrowserCLIControlError.screenshotFailed("Chromium returned unexpected tile dimensions.")
+            }
+            try Task.checkCancellation()
+            return try BrowserCLIPNG.encode(image)
+        }
+        let png = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+        try Task.checkCancellation()
+        let current = try await cliTileRegion(index: index)
+        try await cliRequireWebDocument()
+        // The first capture beyond the viewport can hide a non-overlay scrollbar.
+        // Discard the unpublished tile and remeasure once. Never mix geometries
+        // after the client has received the source ID, or retry across navigation.
+        if allowReflow, documentGeneration == generation, size == documentView.bounds.size,
+           current.pageWidth > region.pageWidth, current.pageWidth - region.pageWidth <= 32 {
+            return try await captureTile(index: index, source: source, allowReflow: false)
+        }
+        guard documentGeneration == generation, size == documentView.bounds.size, region == current else {
+            throw BrowserCLIControlError.screenshotFailed("The document or layout changed during capture.")
+        }
+        return (region, identity, png)
+    }
+
+    private func cliTileRegion(index: Int) async throws -> CLIControlTileRegion {
+        let metrics = try await cliCall("Page.getLayoutMetrics", [:]) { .screenshotFailed($0) }
+        guard let content = metrics["cssContentSize"] as? [String: Any],
+              let w = content["width"] as? Double, let h = content["height"] as? Double,
+              let width = Int(exactly: w.rounded(.up)), let height = Int(exactly: h.rounded(.up)),
+              let region = CLIControlTileRegion(pageWidth: width, pageHeight: height, index: index) else {
+            throw BrowserCLIControlError.screenshotFailed(
+                "Invalid tile or page size. Limit: 160,000 CSS pixels per side and 200 million CSS pixels total.")
+        }
+        return region
+    }
+
     private static let cliForeignContent = BrowserCLIControlError.unavailable("This tab shows content the CLI cannot control")
 
     private func cliRequireDocument() throws {
@@ -203,6 +321,12 @@ extension ChromiumSurface: BrowserCLIControlSurface {
         let body = try JSONSerialization.data(withJSONObject: params)
         let (ok, reply) = await devToolsCall(method, params: String(decoding: body, as: UTF8.self), timeout: timeout, wakesPage: true)
         try Task.checkCancellation()
+        // A popup can close itself before Chromium acknowledges the mouse release.
+        // Never translate disposal during targeting or mouse-down into a click.
+        if isDisposed, method == "Input.dispatchMouseEvent", params["type"] as? String == "mouseReleased",
+           params["clickCount"] as? Int == 1 {
+            throw BrowserCLIControlError.closedAfterClick
+        }
         // The result, or the failure, of a document that became restricted meanwhile is discarded.
         try cliRequireDocument()
         guard ok else { throw failure("\(method) failed or timed out") }
@@ -233,6 +357,11 @@ extension ChromiumSurface: BrowserCLIControlSurface {
         }
         return String(decoding: data, as: UTF8.self)
     }
+}
+
+private final class CLIFrameReply: Sendable {
+    let reply: CheckedContinuation<String?, Never>
+    init(_ reply: CheckedContinuation<String?, Never>) { self.reply = reply }
 }
 
 private final class CLIPrintReply: Sendable {

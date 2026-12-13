@@ -51,7 +51,7 @@ struct CLIControlLimit: Sendable {
             guard origin == nil else { throw Self.denied }
         case .tabsOpen:
             guard !readOnly, occurrence == nil, origin == nil else { throw Self.denied }
-        case .tabsDialog, .tabsClick, .tabsFill, .tabsType, .tabsPress, .tabsReload, .tabsNavigate, .tabsActivate, .tabsClose:
+        case .tabsViewport, .tabsDialog, .tabsHover, .tabsDrag, .tabsClick, .tabsFill, .tabsType, .tabsPress, .tabsReload, .tabsNavigate, .tabsActivate, .tabsClose:
             guard !readOnly, origin == nil else { throw Self.denied }
         default: throw Self.denied
         }
@@ -114,8 +114,9 @@ extension CLIControlRouter {
         return try? BrowserCLIIsolation.load(id, root: root)
     }
 
-    func isolate(_ params: CLIControlParams, temporary: Bool = false) async throws -> CLIControlJSONValue {
-        let name = try params.required(temporary ? "session" : "name").trimmingCharacters(in: .whitespacesAndNewlines)
+    func isolate(_ params: CLIControlParams, session: Bool = false) async throws -> CLIControlJSONValue {
+        let name = try params.required(session ? "session" : "name").trimmingCharacters(in: .whitespacesAndNewlines)
+        let persistent = try params.bool("persistent") == true
         let activate = try params.bool("activate") ?? false
         guard !changingIsolation, let root = limitMarker?.deletingLastPathComponent(), let environment = app?.environment else {
             throw CLIControlErrorBody(.invalidRequest, "Cannot create an isolated Space right now.")
@@ -125,9 +126,9 @@ extension CLIControlRouter {
         let inventory = try await makeInventory()
         let window = try inventory.window(nil)
         guard !window.isStandalone else { throw CLIControlErrorBody(.invalidParams, "Use a regular window.") }
-        if temporary {
+        if session {
             _ = try CLIControlSessionRegistry.validate(name)
-            guard temporarySessions[name] == nil, sessions.claimedTabs(for: name).isEmpty else {
+            guard temporarySessions[name] == nil, sessions.persistent[name] == nil, sessions.claimedTabs(for: name).isEmpty else {
                 throw CLIControlErrorBody(.invalidParams, "This session is already in use.")
             }
         }
@@ -136,13 +137,28 @@ extension CLIControlRouter {
         catch BrowserStoreError.invalidSpaceName {
             throw CLIControlErrorBody(.invalidParams, "Use a new Space and profile name (1–64 characters).")
         }
-        if temporary { temporarySessions[name] = pair }
+        if persistent {
+            do {
+                try sessions.bind(pair)
+            } catch {
+                // A failed binding must never route the next open to a user's Space.
+                await environment.refreshSettingsCatalog()
+                try await removeIsolation(pair)
+                throw error
+            }
+        } else if session {
+            temporarySessions[name] = pair
+        }
         await environment.refreshSettingsCatalog()
         try Task.checkCancellation()
         if activate { await window.session.showForControl(spaceID: pair.spaceID) }
         var result: [String: CLIControlJSONValue] = ["spaceID": .string(pair.spaceID.rawValue.uuidString),
             "profileID": .string(pair.profileID.rawValue.uuidString), "active": .bool(window.session.snapshot?.activeSpaceID == pair.spaceID)]
-        if temporary { result["session"] = .string(name); result["temporary"] = true }
+        if session {
+            result["session"] = .string(name)
+            result["temporary"] = .bool(!persistent)
+            result["persistent"] = .bool(persistent)
+        }
         return .object(result)
     }
 
@@ -156,6 +172,7 @@ extension CLIControlRouter {
         defer { changingIsolation = false }
         try await removeIsolation(pair)
         temporarySessions = temporarySessions.filter { $0.value.spaceID != pair.spaceID }
+        if sessions.persistent[pair.name]?.spaceID == pair.spaceID { try sessions.removeSession(pair.name) }
         return ["spaceID": .string(id.uuidString), "profileID": .string(profile.uuidString), "destroyed": true]
     }
 

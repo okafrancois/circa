@@ -318,16 +318,86 @@ struct CLIControlServerTests {
         try registry.claim(tabID: a, session: "one", force: false)
         try registry.claim(tabID: b, session: "one.2_x-y", force: false)
         #expect(throws: CLIControlErrorBody.self) { try registry.claim(tabID: a, session: "two", force: false) }
-        #expect(!registry.release(tabID: a, session: "two"))
+        #expect(try !registry.release(tabID: a, session: "two"))
         try registry.claim(tabID: a, session: "two", force: true)
         #expect(registry.owner(of: a) == "two")
         #expect(registry.claimedTabs(for: "one").isEmpty)
         #expect(registry.listSessions().map(\.name) == ["one.2_x-y", "two"])
-        registry.prune(existingTabIDs: [b])
+        try registry.prune(existingTabIDs: [b])
         #expect(registry.owner(of: a) == nil)
         #expect(registry.listSessions().map(\.name) == ["one.2_x-y"])
-        #expect(registry.release(tabID: b, session: nil))
+        #expect(try registry.release(tabID: b, session: nil))
         #expect(registry.listSessions().isEmpty)
+    }
+
+    @Test("Persistent sessions restore only their own live tab UUIDs and forget released claims")
+    func persistentClaims() async throws {
+        let root = Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BrowserStore()
+        let main = await store.createProfile(name: "Main")
+        let home = try await store.createSpace(name: "Home", profileID: main)
+        let pair = try await store.createCLIIsolation(name: "saved", root: root)
+        let window = try await store.createWindow(activeSpaceID: pair.spaceID)
+        let context = try await store.captureContext(in: window)
+        let url = URL(string: "https://example.test/never-persist-this")!
+        let first = try await store.openTabAndCaptureDelivery(url: url, from: context, activate: false)
+        let second = try await store.openTabAndCaptureDelivery(url: url, from: context, activate: false)
+        let third = try await store.openTabAndCaptureDelivery(url: url, from: context, activate: false)
+        let homeWindow = try await store.createWindow(activeSpaceID: home)
+        let unrelated = try await store.openTabAndCaptureDelivery(url: url, from: store.captureContext(in: homeWindow), activate: false)
+        let registry = CLIControlSessionRegistry()
+        try registry.synchronize(with: await store.sessionDocument(), in: root)
+        try registry.bind(pair)
+        #expect(throws: CLIControlErrorBody.self) { try registry.bind(pair) }
+        for tab in [first, second, third] { try registry.claim(tabID: tab.id.rawValue, session: pair.name, force: false) }
+        try registry.claim(tabID: third.id.rawValue, session: "volatile", force: true)
+        try registry.claim(tabID: unrelated.id.rawValue, session: "volatile", force: false)
+        let file = root.appendingPathComponent("CLIIsolations/sessions.json")
+        let mode = try #require(Self.mode(file.path))
+        #expect(mode & 0o777 == 0o600)
+        let contents = try String(contentsOf: file, encoding: .utf8)
+        #expect(!contents.contains("never-persist-this") && !contents.contains("volatile"))
+        try await store.closeOccurrence(second.occurrenceID, from: context)
+        let restored = CLIControlSessionRegistry()
+        try restored.synchronize(with: await store.sessionDocument(), in: root)
+        #expect(restored.persistent[pair.name] == pair && restored.unavailable.isEmpty)
+        #expect(restored.claimedTabs(for: pair.name) == [first.id.rawValue])
+        #expect(restored.owner(of: unrelated.id.rawValue) == nil)
+        #expect(restored.owner(of: third.id.rawValue) == nil)
+        #expect(try restored.release(tabID: first.id.rawValue, session: pair.name))
+        let afterRelease = CLIControlSessionRegistry()
+        try afterRelease.synchronize(with: await store.sessionDocument(), in: root)
+        #expect(afterRelease.persistent[pair.name] == pair && afterRelease.claimedTabs(for: pair.name).isEmpty)
+        try afterRelease.removeSession(pair.name)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(try BrowserCLIIsolation.load(pair.spaceID, root: root) == pair)
+    }
+
+    @Test("Missing ownership records or foreign tabs cannot restore a persistent claim")
+    func stalePersistentClaims() async throws {
+        let root = Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BrowserStore()
+        let main = await store.createProfile(name: "Main")
+        let home = try await store.createSpace(name: "Home", profileID: main)
+        let window = try await store.createWindow(activeSpaceID: home)
+        let user = try await store.openTabAndCaptureDelivery(url: URL(string: "https://example.test")!,
+            from: store.captureContext(in: window), activate: true)
+        let pair = try await store.createCLIIsolation(name: "saved", root: root)
+        try BrowserCLISession.save([.init(isolation: pair, tabIDs: [user.id.rawValue])], in: root)
+        let registry = CLIControlSessionRegistry()
+        try registry.synchronize(with: await store.sessionDocument(), in: root)
+        #expect(registry.claimedTabs(for: pair.name).isEmpty)
+        #expect(try BrowserCLISession.load(in: root).first?.tabIDs.isEmpty == true)
+        try pair.forget(in: root)
+        let after = CLIControlSessionRegistry()
+        try after.synchronize(with: await store.sessionDocument(), in: root)
+        #expect(after.unavailable.contains(pair.name))
+        #expect(throws: CLIControlErrorBody.self) { try after.requireAvailable(pair.name) }
+        #expect(throws: CLIControlErrorBody.self) { try after.claim(tabID: user.id.rawValue, session: pair.name, force: true) }
+        try after.removeSession(pair.name)
+        #expect(after.persistent.isEmpty)
     }
 
     @Test("Same-origin frames get @f refs with top-level coordinates; cross-origin frames are only noted")
@@ -542,6 +612,7 @@ struct CLIControlServerTests {
         #expect(answer.error?.knownCode == .unauthorized)
         for (method, params) in [("spaces.destroyIsolation", ["spaceID": "1", "profileID": "2"]),
             ("sessions.create", ["session": "temp", "temporary": true]),
+            ("sessions.create", ["session": "saved", "persistent": true]),
             ("tabs.upload", ["tab": "id", "selector": "input", "origin": "https://example.test", "filename": "test", "dataBase64": ""])] as [(String, [String: CLIControlJSONValue])] {
             let refused = await router.handle(.init(id: .int(6), method: method, params: params))
             #expect(refused.error?.knownCode == .unauthorized)
@@ -672,6 +743,33 @@ struct CLIControlServerTests {
         #expect(try BrowserCLIIsolation.load(fresh.spaceID, root: root) == nil)
     }
 
+    @Test("Detailed observers keep request paths private and discard redirects outside the allowed origin")
+    func scopedNetworkDetails() throws {
+        let raw = #"{"origin":"https://example.test/","method":"POST","path":"/sample"}"#
+        let details = try JSONDecoder().decode(BrowserCLINetworkDetails.self, from: Data(raw.utf8))
+        let hub = BrowserCLIObservers()
+        var summary: [BrowserCLIEvent] = [], full: [BrowserCLIEvent] = []
+        let token = UUID()
+        hub.add(UUID(), network: true, console: false) { summary.append($0) }
+        hub.add(token, network: true, console: false, detailed: true) { full.append($0) }
+        let event = BrowserCLIEvent.network(.started, 10, "Fetch", 0, details: details)
+        hub.send(event)
+        #expect(summary == [.network(.started, 10, "Fetch", 0)] && full == [event])
+        hub.remove(token)
+        #expect(!hub.detailed && hub.network)
+        var requests = CLIRequestDetails(origin: "https://example.test:443")
+        let start = ContinuousClock.now
+        #expect(requests.project(.started, key: 10, status: 0, details: details, now: start)["path"] == "/sample")
+        _ = requests.project(.response, key: 10, status: 404, details: nil, now: start)
+        let done = requests.project(.finished, key: 10, status: 0, details: nil, now: start.advanced(by: .milliseconds(90)))
+        #expect(done["status"] == 404 && done["elapsedMs"] == 90 && done["method"] == "POST")
+        #expect(requests.project(.failed, key: 10, status: 0, details: nil).isEmpty)
+        _ = requests.project(.started, key: 11, status: 0, details: details)
+        let other = try JSONDecoder().decode(BrowserCLINetworkDetails.self, from: Data(raw.replacingOccurrences(of: "example.test", with: "other.test").utf8))
+        #expect(requests.project(.started, key: 11, status: 0, details: other).isEmpty)
+        #expect(requests.project(.finished, key: 11, status: 0, details: details).isEmpty)
+    }
+
     @Test("End events retain their resource type, then forget the correlation")
     func terminalResourceType() {
         let hub = BrowserCLIObservers()
@@ -682,6 +780,54 @@ struct CLIControlServerTests {
         hub.send(.network(.failed, 11, "Other", 0))
         #expect(received[1] == .network(.finished, 11, "Fetch", 0))
         #expect(received[2] == .network(.failed, 11, "Other", 0))
+    }
+
+    @Test("Multiple files are assigned together or refused before changing the control")
+    func attachmentBatch() async throws {
+        let page = try await ScriptPage.load("""
+          <input type=file multiple id=many onchange="window.n=(window.n||0)+1">
+          <input type=file id=one>
+          """)
+        let origin = try #require(try await page.value("location.protocol+'//'+location.hostname+':'+(location.port || (location.protocol==='https:'?'443':'80'))") as? String)
+        func script(_ selector: String) -> String {
+            CLIControlPageScripts.attachFiles(ref: nil, selector: selector, generation: nil, origin: origin,
+                files: [("first.txt", "QQ=="), ("second.txt", "QkM=")])
+        }
+        let refused = try await page.run(script("#one"))
+        #expect(refused["error"] as? String == "invalid_params")
+        #expect(try await page.value("document.querySelector('#one').files.length") as? Int == 0)
+        let attached = try await page.run(script("#many"))
+        #expect(attached["attached"] as? Bool == true)
+        let files = try await page.value("Array.from(document.querySelector('#many').files, f => f.name + ':' + f.size)") as? [String]
+        #expect(files == ["first.txt:1", "second.txt:2"])
+        #expect(try await page.value("window.n") as? Int == 1)
+    }
+
+    @Test("Frame operations reject the main document and obey access limits")
+    func explicitFrameGuards() async throws {
+        let page = try await ScriptPage.load("<button onclick='window.called=true'>Click</button>")
+        let script = CLIControlPageScripts.frameScript(origin: "https://example.test:443", action: "click",
+            ref: nil, selector: "button", generation: nil, value: nil, interactive: false, firstID: 1)
+        let result = try await page.run("JSON.parse(" + script + ")")
+        #expect(result["error"] as? String == "invalid_params")
+        #expect(try await page.value("window.called === true") as? Bool == false)
+        let limit = CLIControlLimit(deadline: .now.advanced(by: .seconds(30)))
+        #expect(throws: CLIControlErrorBody.self) { try limit.authorize(.tabsFrame) }
+        #expect(throws: CLIControlErrorBody.self) { try limit.authorize(.tabsDrag) }
+        #expect(throws: CLIControlErrorBody.self) { try limit.authorize(.tabsHover) }
+    }
+
+    @Test("Drag resolves both endpoints in one document and does not synthesize HTML events for pointer controls")
+    func dragTargets() async throws {
+        let page = try await ScriptPage.load("<button>One</button> <button>Two</button>")
+        let outline = try await page.run(CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 2, firstElementID: 1))
+        let key = try #require(outline["generation"] as? String)
+        let pointer = try await page.run(CLIControlPageScripts.dragScript(source: "@e1", destination: "@e2", generation: key))
+        #expect(pointer["mode"] as? String == "pointer")
+        let same = try await page.run(CLIControlPageScripts.dragScript(source: "@e1", destination: "@e1", generation: key))
+        #expect(same["error"] as? String == "invalid_params")
+        let stale = try await page.run(CLIControlPageScripts.dragScript(source: "@e1", destination: "@e2", generation: "old"))
+        #expect(stale["error"] as? String == "stale_ref")
     }
 
     @Test("Interactive snapshots identify file controls and advertised formats without a local value")

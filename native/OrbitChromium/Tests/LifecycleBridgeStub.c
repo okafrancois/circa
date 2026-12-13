@@ -262,6 +262,8 @@ int32_t ACRHasDevTools(uint64_t token) { return -1; }
 int32_t ACRExecuteChromeCommand(uint64_t token, const char *name) { return 0; }
 int32_t ACRSetCLIObservation(uint64_t token, int32_t network, int32_t console) { return 0; }
 int32_t ACRPrint(uint64_t token) { return 0; }
+int32_t ACRCLIFrame(uint64_t token, const char *origin, const char *name, const char *script,
+                    ACRCLIFrameCallback callback, void *context) { return 0; }
 int32_t ACRPrintPDF(uint64_t token, const char *path, ACRPDFCallback callback, void *context) { return 0; }
 static int32_t request_close_result = 2;
 void ACRStubSetRequestCloseResult(int32_t result) { request_close_result = result; }

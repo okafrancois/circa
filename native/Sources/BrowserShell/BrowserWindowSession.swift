@@ -960,7 +960,7 @@ public final class BrowserWindowSession<Surface: BrowserSurface> {
         }
     }
 
-    func install(_ state: BrowserWindowState) {
+    func install(_ state: BrowserWindowState, beforeFirstLoad: ((TabOccurrenceID, Surface) -> Void)? = nil) {
         let perfStart = BrowserPerformance.begin()
         defer { BrowserPerformance.end(.sessionInstall, since: perfStart) }
         guard !isClosed else { return }
@@ -1047,6 +1047,8 @@ public final class BrowserWindowSession<Surface: BrowserSurface> {
                     BrowserSurfaceProvenance.revoke(surface, ownedBy: self); disposeSurface(surface)
                     continue
                 }
+                beforeFirstLoad?(occurrenceID, surface)
+                guard !isClosed, surfaces[occurrenceID] === surface else { continue }
                 startSurface(surface, url)
             }
         }
@@ -1132,7 +1134,8 @@ public final class BrowserWindowSession<Surface: BrowserSurface> {
 
     func createTab(url: URL, activate: Bool, from capturedContext: BrowserContext? = nil,
                    expectedProfileID: ProfileID? = nil, onCreate: ((BrowserTab) -> Void)? = nil,
-                   nextTo: TabID? = nil, localDocument: BrowserLocalDocument? = nil) async throws {
+                   nextTo: TabID? = nil, localDocument: BrowserLocalDocument? = nil,
+                   beforeFirstLoad: ((Surface) -> Void)? = nil) async throws {
         let context: BrowserContext
         if let capturedContext {
             try validateContext(capturedContext)
@@ -1153,7 +1156,9 @@ public final class BrowserWindowSession<Surface: BrowserSurface> {
             requestedSurfaceIDs.insert(tab.occurrenceID)
             if let state = try await stateAfterMutation(current, revision: current.revision &+ (activate ? 1 : 0),
                 selection: activate ? tab.occurrenceID : current.selectedOccurrenceID, adoptingOrganizationChanges: true) {
-                install(state)
+                install(state) { id, surface in
+                    if id == tab.occurrenceID { beforeFirstLoad?(surface) }
+                }
             }
             return
         }
@@ -1163,7 +1168,9 @@ public final class BrowserWindowSession<Surface: BrowserSurface> {
         if let state = try await stateAfterMutation(context,
             revision: context.revision &+ (activate ? 1 : 0),
             selection: activate ? tab.occurrenceID : context.selectedOccurrenceID) {
-            install(state)
+            install(state) { id, surface in
+                if id == tab.occurrenceID { beforeFirstLoad?(surface) }
+            }
         }
     }
 

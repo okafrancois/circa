@@ -39,6 +39,14 @@ file(COPY_FILE "${CIRCA_CLI}" "${APP}/Contents/MacOS/circa")
 file(CHMOD "${APP}/Contents/MacOS/circa" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
     GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 file(COPY_FILE "${INFO_PLIST}" "${APP}/Contents/Info.plist")
+# Distribute only reviewed Markdown instructions.
+foreach(SKILL circa-browser circa-qa circa-mcp)
+  set(SKILL_SOURCE "${CMAKE_CURRENT_LIST_DIR}/../../skills/${SKILL}/SKILL.md")
+  if(NOT EXISTS "${SKILL_SOURCE}" OR IS_SYMLINK "${SKILL_SOURCE}")
+    message(FATAL_ERROR "Missing agent instructions for ${SKILL}")
+  endif()
+  file(COPY "${SKILL_SOURCE}" DESTINATION "${APP}/Contents/Resources/AgentSkills/${SKILL}")
+endforeach()
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/../Scripting/Circa.sdef" DESTINATION "${APP}/Contents/Resources")
 file(COPY "${BUILD_DIRECTORY}/OrbitLabNative_BrowserShell.bundle" DESTINATION "${APP}/Contents/Resources")
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/App/Branding/Orbit.icns"
