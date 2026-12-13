@@ -9,6 +9,88 @@
     <name>Circa</name>
   </author>
   <entry>
+    <id>https://circabrowser.com/changelog/0.78.0-nightly.1/</id>
+    <title>0.78.0-nightly.1 — Circa can resume a browser session, test different screen sizes and connect an agent to selected tabs.</title>
+    <link href="https://circabrowser.com/changelog/0.78.0-nightly.1/" />
+    <updated>2026-12-13T00:00:00Z</updated>
+    <published>2026-12-13T00:00:00Z</published>
+    <category term="nightly" />
+    <summary>Circa can resume a browser session, test different screen sizes and connect an agent to selected tabs.
+
+8 new · 1 fixed
+
+## New
+
+- Use `circa open URL --viewport 1440x900` to set the size before a background page loads. Resize a detached tab with `circa viewport 390x844 --tab ID`. Showing the tab returns sizing to its window.
+- Export a large page with `circa screenshot --tab ID --tiles -o NEW_DIRECTORY`. Each numbered PNG keeps one pixel per CSS pixel. A manifest records coordinates, dimensions and order.
+- Use `hover` to reveal a menu and `drag` to move between controls. Attach up to 16 files with `upload` when the field accepts multiple files. The combined limit is 512 KiB.
+- Use `frame snapshot`, `frame fill` and `frame click` in an embedded document, including a different origin. Supply the tab and the exact frame origin. Add `--name` when several frames share that origin.
+- `circa sessions create Research --persistent` saves the isolated Space, profile binding and tab claims across restarts. Leave the session open to resume it. Closing it closes claimed tabs and ends the binding while keeping the profile.
+- Use `circa mcp --tabs UUID1,UUID2` to share 2–16 specific tabs with one local client. Every tool call requires an allowed ID. Read-only access is still the default.
+- Run `circa skills list` to find the bundled browser, web testing and MCP instructions. Install them locally with `circa skills install codex`, `circa skills install claude` or `circa skills install agents`. Existing skill folders are preserved.
+- Add `--details --origin ORIGIN` to `watch --network` to inspect same-origin request paths, methods, timing, transfer sizes, cache and service worker flags, HTTP status and network errors. Query strings, headers and bodies are excluded.
+
+## Fixed
+
+- When a popup closes itself after a click, Circa reports `clicked: true` and `closed: true`. Check the result in the opener before considering a retry.
+
+## Known limits
+
+- Tiled exports need a stable layout and a new destination. A viewport resize changes dimensions only. It does not emulate a different device or user agent.
+- Embedded frame actions check obstructions inside that document. Some sites reject synthetic frame, file or drag events. Access limits disable explicit frame commands, file attachment and detailed request observation.
+- Paths can contain private identifiers. Use detailed diagnostics only on a trusted origin. Saved sessions recover tabs restored by Circa. They do not reopen missing tabs or grant additional permissions.
+</summary>
+    <content type="html">&lt;article class="release" id="v0.78.0-nightly.1" data-version="0.78.0-nightly.1" data-channel="nightly" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.78.0-nightly.1" aria-label="Link to version 0.78.0-nightly.1"&gt;0.78.0-nightly.1&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-13"&gt;December 13, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Nightly&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Circa can resume a browser session, test different screen sizes and connect an agent to selected tabs.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;8 new · 1 fixed&lt;/p&gt;
+  &lt;h4&gt;New&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Use &lt;code&gt;circa open URL --viewport 1440x900&lt;/code&gt; to set the size before a background page loads. Resize a detached tab with &lt;code&gt;circa viewport 390x844 --tab ID&lt;/code&gt;. Showing the tab returns sizing to its window.&lt;/li&gt;
+    &lt;li&gt;Export a large page with &lt;code&gt;circa screenshot --tab ID --tiles -o NEW_DIRECTORY&lt;/code&gt;. Each numbered PNG keeps one pixel per CSS pixel. A manifest records coordinates, dimensions and order.&lt;/li&gt;
+    &lt;li&gt;Use &lt;code&gt;hover&lt;/code&gt; to reveal a menu and &lt;code&gt;drag&lt;/code&gt; to move between controls. Attach up to 16 files with &lt;code&gt;upload&lt;/code&gt; when the field accepts multiple files. The combined limit is 512 KiB.&lt;/li&gt;
+    &lt;li&gt;Use &lt;code&gt;frame snapshot&lt;/code&gt;, &lt;code&gt;frame fill&lt;/code&gt; and &lt;code&gt;frame click&lt;/code&gt; in an embedded document, including a different origin. Supply the tab and the exact frame origin. Add &lt;code&gt;--name&lt;/code&gt; when several frames share that origin.&lt;/li&gt;
+    &lt;li&gt;&lt;code&gt;circa sessions create Research --persistent&lt;/code&gt; saves the isolated Space, profile binding and tab claims across restarts. Leave the session open to resume it. Closing it closes claimed tabs and ends the binding while keeping the profile.&lt;/li&gt;
+    &lt;li&gt;Use &lt;code&gt;circa mcp --tabs UUID1,UUID2&lt;/code&gt; to share 2–16 specific tabs with one local client. Every tool call requires an allowed ID. Read-only access is still the default.&lt;/li&gt;
+    &lt;li&gt;Run &lt;code&gt;circa skills list&lt;/code&gt; to find the bundled browser, web testing and MCP instructions. Install them locally with &lt;code&gt;circa skills install codex&lt;/code&gt;, &lt;code&gt;circa skills install claude&lt;/code&gt; or &lt;code&gt;circa skills install agents&lt;/code&gt;. Existing skill folders are preserved.&lt;/li&gt;
+    &lt;li&gt;Add &lt;code&gt;--details --origin ORIGIN&lt;/code&gt; to &lt;code&gt;watch --network&lt;/code&gt; to inspect same-origin request paths, methods, timing, transfer sizes, cache and service worker flags, HTTP status and network errors. Query strings, headers and bodies are excluded.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;When a popup closes itself after a click, Circa reports &lt;code&gt;clicked: true&lt;/code&gt; and &lt;code&gt;closed: true&lt;/code&gt;. Check the result in the opener before considering a retry.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Known limits&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Tiled exports need a stable layout and a new destination. A viewport resize changes dimensions only. It does not emulate a different device or user agent.&lt;/li&gt;
+    &lt;li&gt;Embedded frame actions check obstructions inside that document. Some sites reject synthetic frame, file or drag events. Access limits disable explicit frame commands, file attachment and detailed request observation.&lt;/li&gt;
+    &lt;li&gt;Paths can contain private identifiers. Use detailed diagnostics only on a trusted origin. Saved sessions recover tabs restored by Circa. They do not reopen missing tabs or grant additional permissions.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.78.0-nightly.1/sizes.jpg" aria-label="Open a wide background tab, resize it and export a 12,000-pixel report as three readable tiles."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.78.0-nightly.1/sizes.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.78.0-nightly.1/sizes.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Open a wide background tab, resize it and export a 12,000-pixel report as three readable tiles.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.78.0-nightly.1/controls.jpg" aria-label="Move a draft, attach two files and fill a review widget hosted on a different origin."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.78.0-nightly.1/controls.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.78.0-nightly.1/controls.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Move a draft, attach two files and fill a review widget hosted on a different origin.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.78.0-nightly.1/agents.jpg" aria-label="Install the agent skills, start a persistent session and read two selected tabs over MCP."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.78.0-nightly.1/agents.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.78.0-nightly.1/agents.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Install the agent skills, start a persistent session and read two selected tabs over MCP.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.78.0-nightly.1/requests.jpg" aria-label="Check a successful request, a missing resource and a network failure on the test site."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.78.0-nightly.1/requests.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.78.0-nightly.1/requests.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Check a successful request, a missing resource and a network failure on the test site.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.78.0-nightly.1/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
+  <entry>
     <id>https://circabrowser.com/changelog/0.77.0/</id>
     <title>0.77.0 — Get started in one click and automate tasks in a separate Space with Circa.</title>
     <link href="https://circabrowser.com/changelog/0.77.0/" />
