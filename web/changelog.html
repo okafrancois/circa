@@ -53,7 +53,8 @@
 <p class="mono vn-title">Releases</p>
 <label for="release-search" hidden id="search-label">Find a release</label>
 <input id="release-search" type="search" placeholder="Find a release" aria-label="Find a release" hidden>
-<nav aria-label="Versions" id="versions"><a href="#v0.78.0-nightly.1" data-channel="nightly" data-version="0.78.0-nightly.1">0.78.0-nightly.1</a>
+<nav aria-label="Versions" id="versions"><a href="#v0.78.0" data-channel="stable" data-version="0.78.0">0.78.0</a>
+<a href="#v0.78.0-nightly.1" data-channel="nightly" data-version="0.78.0-nightly.1">0.78.0-nightly.1</a>
 <a href="#v0.77.0" data-channel="stable" data-version="0.77.0">0.77.0</a>
 <a href="#v0.77.0-nightly.5" data-channel="nightly" data-version="0.77.0-nightly.5">0.77.0-nightly.5</a>
 <a href="#v0.77.0-nightly.4" data-channel="nightly" data-version="0.77.0-nightly.4">0.77.0-nightly.4</a>
@@ -263,7 +264,57 @@
 <a href="#v0.1.0" data-channel="stable" data-version="0.1.0">0.1.0</a></nav>
 <a class="archive-link" href="changelog.xml">Subscribe via Atom ↗</a>
 </aside>
-<div class="timeline"><div id="releases"><article class="release" id="v0.78.0-nightly.1" data-version="0.78.0-nightly.1" data-channel="nightly" data-latest="false">
+<div class="timeline"><div id="releases"><article class="release" id="v0.78.0" data-version="0.78.0" data-channel="stable" data-latest="true">
+  <div class="release-meta"><h2><a href="#v0.78.0" aria-label="Link to version 0.78.0">0.78.0</a></h2>
+  <time datetime="2026-12-13">December 13, 2026</time><span class="release-channel">Stable</span></div>
+  <div class="release-copy"><h3>Circa can resume a browser session, test different screen sizes and connect an agent to selected tabs.</h3>
+  <p class="release-counts">8 new · 1 fixed</p>
+  <h4>New</h4>
+  <ul>
+    <li>Use <code>circa open URL --viewport 1440x900</code> to set the size before a background page loads. Resize a detached tab with <code>circa viewport 390x844 --tab ID</code>. Showing the tab returns sizing to its window.</li>
+    <li>Export a large page with <code>circa screenshot --tab ID --tiles -o NEW_DIRECTORY</code>. Each numbered PNG keeps one pixel per CSS pixel. A manifest records coordinates, dimensions and order.</li>
+    <li>Use <code>hover</code> to reveal a menu and <code>drag</code> to move between controls. Attach up to 16 files with <code>upload</code> when the field accepts multiple files. The combined limit is 512 KiB.</li>
+    <li>Use <code>frame snapshot</code>, <code>frame fill</code> and <code>frame click</code> in an embedded document, including a different origin. Supply the tab and the exact frame origin. Add <code>--name</code> when several frames share that origin.</li>
+    <li><code>circa sessions create Research --persistent</code> saves the isolated Space, profile binding and tab claims across restarts. Leave the session open to resume it. Closing it closes claimed tabs and ends the binding while keeping the profile.</li>
+    <li>Use <code>circa mcp --tabs UUID1,UUID2</code> to share 2–16 specific tabs with one local client. Every tool call requires an allowed ID. Read-only access is still the default.</li>
+    <li>Run <code>circa skills list</code> to find the bundled browser, web testing and MCP instructions. Install them locally with <code>circa skills install codex</code>, <code>circa skills install claude</code> or <code>circa skills install agents</code>. Existing skill folders are preserved.</li>
+    <li>Add <code>--details --origin ORIGIN</code> to <code>watch --network</code> to inspect same-origin request paths, methods, timing, transfer sizes, cache and service worker flags, HTTP status and network errors. Query strings, headers and bodies are excluded.</li>
+  </ul>
+  <h4>Fixed</h4>
+  <ul>
+    <li>When a popup closes itself after a click, Circa reports <code>clicked: true</code> and <code>closed: true</code>. Check the result in the opener before considering a retry.</li>
+  </ul>
+  <h4>Known limits</h4>
+  <ul>
+    <li>Tiled exports need a stable layout and a new destination. A viewport resize changes dimensions only. It does not emulate a different device or user agent.</li>
+    <li>Embedded frame actions check obstructions inside that document. Some sites reject synthetic frame, file or drag events. Access limits disable explicit frame commands, file attachment and detailed request observation.</li>
+    <li>Paths can contain private identifiers. Use detailed diagnostics only on a trusted origin. Saved sessions recover tabs restored by Circa. They do not reopen missing tabs or grant additional permissions.</li>
+  </ul>
+  <p class="release-engine">Engine / bundled components: Chromium 160.0.8195.39 (r34), bundled agent skills tree 1ded15a9f1d7018df121bf0f75eb663bf3ef25fa</p>
+  <figure class="release-media">
+    <video muted loop playsinline controls preload="none" poster="assets/releases/0.78.0/sizes.jpg" aria-label="Open a wide background tab, resize it and export a 12,000-pixel report as three readable tiles.">
+      <source src="assets/releases/0.78.0/sizes.mp4" type="video/mp4">
+      <a href="assets/releases/0.78.0/sizes.mp4">Download the clip</a>
+    </video><figcaption>Open a wide background tab, resize it and export a 12,000-pixel report as three readable tiles.</figcaption></figure>
+  <figure class="release-media">
+    <video muted loop playsinline controls preload="none" poster="assets/releases/0.78.0/controls.jpg" aria-label="Move a draft, attach two files and fill a review widget hosted on a different origin.">
+      <source src="assets/releases/0.78.0/controls.mp4" type="video/mp4">
+      <a href="assets/releases/0.78.0/controls.mp4">Download the clip</a>
+    </video><figcaption>Move a draft, attach two files and fill a review widget hosted on a different origin.</figcaption></figure>
+  <figure class="release-media">
+    <video muted loop playsinline controls preload="none" poster="assets/releases/0.78.0/agents.jpg" aria-label="Install the agent skills, start a persistent session and read two selected tabs over MCP.">
+      <source src="assets/releases/0.78.0/agents.mp4" type="video/mp4">
+      <a href="assets/releases/0.78.0/agents.mp4">Download the clip</a>
+    </video><figcaption>Install the agent skills, start a persistent session and read two selected tabs over MCP.</figcaption></figure>
+  <figure class="release-media">
+    <video muted loop playsinline controls preload="none" poster="assets/releases/0.78.0/requests.jpg" aria-label="Check a successful request, a missing resource and a network failure on the test site.">
+      <source src="assets/releases/0.78.0/requests.mp4" type="video/mp4">
+      <a href="assets/releases/0.78.0/requests.mp4">Download the clip</a>
+    </video><figcaption>Check a successful request, a missing resource and a network failure on the test site.</figcaption></figure>
+  <a class="release-source" href="changelog/0.78.0/">Release permalink ↗</a>
+  </div>
+</article>
+<article class="release" id="v0.78.0-nightly.1" data-version="0.78.0-nightly.1" data-channel="nightly" data-latest="false">
   <div class="release-meta"><h2><a href="#v0.78.0-nightly.1" aria-label="Link to version 0.78.0-nightly.1">0.78.0-nightly.1</a></h2>
   <time datetime="2026-12-13">December 13, 2026</time><span class="release-channel">Nightly</span></div>
   <div class="release-copy"><h3>Circa can resume a browser session, test different screen sizes and connect an agent to selected tabs.</h3>
@@ -312,7 +363,7 @@
   <a class="release-source" href="changelog/0.78.0-nightly.1/">Release permalink ↗</a>
   </div>
 </article>
-<article class="release" id="v0.77.0" data-version="0.77.0" data-channel="stable" data-latest="true">
+<article class="release" id="v0.77.0" data-version="0.77.0" data-channel="stable" data-latest="false">
   <div class="release-meta"><h2><a href="#v0.77.0" aria-label="Link to version 0.77.0">0.77.0</a></h2>
   <time datetime="2026-12-13">December 13, 2026</time><span class="release-channel">Stable</span></div>
   <div class="release-copy"><h3>Get started in one click and automate tasks in a separate Space with Circa.</h3>
