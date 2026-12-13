@@ -1,4 +1,4 @@
-# Chromium 160.0.8195.40 security roll (r35)
+# Chromium 160.0.8195.40 maintained roll (r35)
 
 r35 moves the complete r34 fork from Chromium 160.0.8195.39 to **160.0.8195.40** on the supported CEF 8195 branch. The CEF tree, every Git dependency, side API v19 and wrapper API 15600 are unchanged.
 
