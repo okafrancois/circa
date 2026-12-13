@@ -129,15 +129,26 @@ struct NativePeekTests {
     func pinnedSourceRouting() async throws {
         let (_, controller, tab) = try await makePeekWindow()
         defer { controller.window?.close() }
+        let sourceID = try #require(controller.session.occurrenceID(for: tab))
+        // Each ordinary new tab can become selected after adoption. Re-select the
+        // pinned source before testing foreground routing on the next link.
+        func returnToSource() async throws {
+            try await waitForPeek { !controller.hasPendingNativePromotion }
+            controller.session.selectOccurrence(sourceID)
+            await controller.session.waitForPendingCommands()
+            try #require(controller.session.selectedSurface === tab)
+        }
         tab.openNewTarget(URL(string: "https://other.org/unclassified")!)
         await controller.session.waitForPendingCommands()
         #expect(!controller.isPeekPresented, "a Today tab never routes automatically")
 
+        try await returnToSource()
         controller.peek.sourceClassifier = { _ in (.pinned, URL(string: "https://app.example.com/")) }
         tab.openNewTarget(URL(string: "https://docs.example.com/same-site")!)
         await controller.session.waitForPendingCommands()
         #expect(!controller.isPeekPresented)
 
+        try await returnToSource()
         let peeked = try #require(tab.openNewTarget(URL(string: "https://other.org/story")!))
         #expect(controller.presentedPeekSurface === peeked)
         #expect(controller.peek.presentation?.trigger == .pinnedSourceLeavingSite)
@@ -148,6 +159,16 @@ struct NativePeekTests {
         await controller.session.waitForPendingCommands()
         #expect(!controller.isPeekPresented)
         #expect(controller.session.ownedSurfaces.count == 4)
+
+        try await waitForPeek { !controller.hasPendingNativePromotion }
+        let selected = try #require(controller.session.selectedSurface)
+        try #require(selected !== tab)
+        controller.peek.settings.opensPinnedLinksInPeek = true
+        tab.openNewTarget(URL(string: "https://other.org/background")!)
+        await controller.session.waitForPendingCommands()
+        #expect(!controller.isPeekPresented)
+        #expect(controller.session.selectedSurface === selected)
+        #expect(controller.session.ownedSurfaces.count == 5)
     }
 
     // MARK: Promotion

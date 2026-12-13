@@ -168,7 +168,14 @@ struct OrbitIconTests {
                         || nativeFallbacks[file.lastPathComponent]?.contains(name) == true,
                         "Unbundled interface literal in \(file.lastPathComponent): \(name)")
             }
-            if source.contains("NSImage(systemSymbolName:") || source.contains("Image(systemName:") {
+            // The address controls explicitly request light-weight native symbols.
+            // Exempt only this helper. Detect any additional constructor in the same file.
+            let checked = file.lastPathComponent == "OrbitControls.swift"
+                ? source.replacingOccurrences(
+                    of: #"static func lightSystemSymbol\([^{}]*\{\s*NSImage\(systemSymbolName: name,"#,
+                    with: "", options: .regularExpression)
+                : source
+            if checked.contains("NSImage(systemSymbolName:") || checked.contains("Image(systemName:") {
                 #expect(exclusions.contains(file.lastPathComponent), "Unrouted icon constructor: \(file.lastPathComponent)")
             }
         }
