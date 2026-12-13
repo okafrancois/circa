@@ -504,20 +504,41 @@ public actor BrowserStore {
     public func openTab(url: URL, from context: BrowserContext, activate: Bool, nextTo: TabID? = nil) throws -> TabOccurrenceID {
         let perfStart = BrowserPerformance.begin()
         defer { BrowserPerformance.end(.storeOpen, since: perfStart) }
-        guard isCurrent(context), var window = windows[context.windowID] else {
+        guard isCurrent(context), let window = windows[context.windowID] else {
             throw BrowserStoreError.staleContext
         }
+        return try insertTab(url: url, in: window, spaceID: context.spaceID, activate: activate, nextTo: nextTo)
+    }
+
+    /// The opener owns the destination, even when another Space is visible. Check its
+    /// exact occurrence and profile in the same actor turn as insertion. Never select it.
+    public func openBackgroundTab(url: URL, nextTo source: BrowserOccurrenceAuthority,
+                                  validating context: BrowserContext) throws -> TabOccurrenceID {
+        guard isCurrent(context), source.storeGeneration == storeGeneration, source.windowID == context.windowID,
+              let window = windows[source.windowID], let space = spaces[source.spaceID],
+              (window.standaloneProfileID ?? space.profileID) == source.profileID,
+              window.occurrenceIDsBySpace[source.spaceID]?.contains(source.occurrenceID) == true,
+              let tab = tabs[source.occurrenceID], tab.windowID == source.windowID, tab.spaceID == source.spaceID else {
+            throw BrowserStoreError.staleContext
+        }
+        try requireAvailableProfile(source.profileID)
+        return try insertTab(url: url, in: window, spaceID: source.spaceID, activate: false, nextTo: tab.id)
+    }
+
+    private func insertTab(url: URL, in current: WindowRecord, spaceID: SpaceID,
+                           activate: Bool, nextTo: TabID?) throws -> TabOccurrenceID {
+        var window = current
         try BrowserSessionDocument.validateDestination(url)
         let occurrenceID = TabOccurrenceID()
-        let tab = BrowserTab(id: TabID(), occurrenceID: occurrenceID, windowID: context.windowID, spaceID: context.spaceID, url: url)
+        let tab = BrowserTab(id: TabID(), occurrenceID: occurrenceID, windowID: window.id, spaceID: spaceID, url: url)
         if activate { markViewed(window) }
         tabs[occurrenceID] = tab
-        window.occurrenceIDsBySpace[context.spaceID, default: []].append(occurrenceID)
+        window.occurrenceIDsBySpace[spaceID, default: []].append(occurrenceID)
         if activate {
-            window.selectedOccurrenceBySpace[context.spaceID] = occurrenceID
+            window.selectedOccurrenceBySpace[spaceID] = occurrenceID
             window.revision &+= 1
         }
-        windows[context.windowID] = window
+        windows[window.id] = window
         organizationDidOpen(tab, nextTo: nextTo)
         if activate { markViewed(window) }
         return occurrenceID

@@ -116,6 +116,8 @@ circa read --tab "$tab"
 circa sessions close build-test
 ```
 
+A new tab opened by a background page stays in the opener’s Space and profile, including when another Space is visible. It inherits the opener’s session and appears in `tabs --session NAME`. Closing the session also closes those tabs.
+
 Temporary sessions use disk storage until cleanup. The binding is in memory. After restarting Circa, close any leftover tabs and use `isolate destroy` with the saved IDs. Closing an ordinary session leaves its profile in place.
 
 Use `access limit` before starting another tool. It narrows control for **every** connected client. The timer takes 1–86400 seconds. Combine a tab, a Space and an exact HTTP(S) origin to require all three. Stop any running watch first. `access` reports the remaining time and the resolved occurrence and Space IDs. The browser refuses any attempt to extend or replace a limit over the socket.
@@ -131,7 +133,7 @@ Use `access limit` before starting another tool. It narrows control for **every*
 circa upload '#attachment' ./report.pdf --tab "$tab" --origin https://example.org
 ```
 
-Use one regular file of at most 512 KiB. The CLI refuses symbolic links and sends only the base name and bytes. The browser requires a unique enabled file input on the given origin. A page may start transmitting the file immediately. The CLI dispatches synthetic input and change events. Sites requiring a native chooser or trusted events may reject them. Access limits disable uploads.
+Look for `type=file` in `snapshot -i`. When present, `accept` shows the formats requested by the page. Use its ref with `upload`. Use one regular file of at most 512 KiB. The CLI refuses symbolic links and sends only the base name and bytes. The browser requires a unique enabled file input on the given origin. A page may start transmitting the file immediately. The CLI dispatches synthetic input and change events. Sites requiring a native chooser or trusted events may reject them. Access limits disable uploads.
 
 ### Record a trace
 
@@ -145,7 +147,7 @@ Trace records navigation transitions, network phases, console levels and downloa
 
 Use the installed `circa` executable as the client's stdio server with arguments `mcp --tab <full-tab-uuid>`. No local network port is opened. Use the CLI from the same app version as the running browser. The client can read the specified tab as it navigates, including signed-in pages. Use `access limit` before starting it to constrain the origin.
 
-The default tools are `circa_read`, `circa_snapshot`, `circa_find`, `circa_get`, `circa_is`, `circa_wait`, `circa_network` and `circa_downloads`. Only `--allow-actions` adds `circa_click`, `circa_fill`, `circa_type` and `circa_press`. Each call goes through normal browser authorization. The client cannot change the tab or session in its arguments, evaluate arbitrary JavaScript, choose a local file, or delete a profile. Server requests run serially. Treat all returned page content as untrusted.
+The default tools are `circa_read`, `circa_snapshot`, `circa_find`, `circa_get`, `circa_is`, `circa_wait`, `circa_network` and `circa_downloads`. Only `--allow-actions` adds `circa_click`, `circa_fill`, `circa_type`, `circa_press` and `circa_dialog`. After a `dialogOpen` error, call `circa_dialog` with `{"action":"status"}` to inspect it. Use `{"action":"dismiss"}` or `{"action":"accept"}` to answer it. A prompt also accepts `text` with `accept`. Each call goes through normal browser authorization. The client cannot change the tab or session in its arguments, evaluate arbitrary JavaScript, choose a local file, or delete a profile. Server requests run serially. Treat all returned page content as untrusted.
 
 ### Inventory
 

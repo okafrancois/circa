@@ -268,6 +268,33 @@ struct BrowserPopupSessionTests {
         await harness.close()
     }
 
+    @Test("An inactive opener keeps its native child in its own Space without changing selection", arguments: [false, true])
+    func inactiveOpenerAdoptsChild(sameProfile: Bool) async throws {
+        let harness = try await popupHarness()
+        let session = harness.session, fixture = harness.fixture
+        let target = sameProfile ? fixture.sameProfileSpace : fixture.otherProfileSpace
+        let profile = sameProfile ? fixture.profileID : fixture.otherProfileID
+        let tab = try #require(await session.openTabForControl(url: URL(string: "https://popup.test/source")!,
+            spaceID: target, activate: false).value)
+        let opener = try #require(session.surface(for: tab.occurrenceID))
+        let child = PopupSurface(profileID: profile, url: URL(string: "https://popup.test/child")!)
+        child.opener = opener
+        let before = try await fixture.store.captureContext(in: fixture.windowID)
+        let id = try #require(await session.adoptSurface(child, from: opener, profileID: profile,
+            url: child.currentURL!, isLink: true).value)
+        let state = try await fixture.store.captureWindowState(from: before)
+        #expect(state.occurrenceAuthorities[id]?.spaceID == target)
+        #expect(state.occurrenceAuthorities[id]?.profileID == profile)
+        #expect(state.snapshot.activeSpaceID == fixture.home && state.snapshot.selectedOccurrenceID == fixture.selectedID)
+        #expect(session.surface(for: id) === child && child.opener === opener)
+        #expect(session.tabID(for: id) != nil && child.navigationCount == 0 && child.disposalCount == 0)
+        #expect(await session.closeOwnedSurface(child).value)
+        #expect(child.disposalCount == 1 && opener.disposalCount == 0)
+        #expect(try await fixture.store.captureContext(in: fixture.windowID) == before)
+        #expect(harness.recorder.errors.isEmpty)
+        await harness.close()
+    }
+
     @Test("A queued Space switch rejects the immutable old source even with the same profile", arguments: [false, true])
     func queuedSpaceSwitchRejectsOldSource(sameProfile: Bool) async throws {
         let harness = try await popupHarness()
@@ -1215,6 +1242,10 @@ struct BrowserPopupSessionTests {
         _ = try await harness.fixture.store.closeOwnedOccurrenceAndCaptureState(lease, validating: current)
         #expect(await harness.fixture.store.isCurrent(current))
         let document = await harness.fixture.store.sessionDocument()
+        let child = harness.providedSurface(from: target)
+        #expect(await session.adoptSurface(child, from: target, profileID: harness.fixture.profileID,
+            url: child.currentURL!).value == nil)
+        #expect(child.disposalCount == 1)
         #expect(!(await session.closeOwnedSurface(target).value))
         await session.waitForPendingCommands()
         #expect(await harness.fixture.store.sessionDocument() == document && target.disposalCount == 0)

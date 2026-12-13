@@ -125,7 +125,7 @@ enum CLIControlPageScripts {
       if (tag === "select") return el.multiple ? "listbox" : "combobox";
       if (tag === "textarea") return "textbox";
       if (tag === "input") {
-        if (["button", "submit", "reset", "image"].includes(type)) return "button";
+        if (["button", "submit", "reset", "image", "file"].includes(type)) return "button";
         if (type === "checkbox") return "checkbox";
         if (type === "radio") return "radio";
         if (type === "range") return "slider";
@@ -377,6 +377,10 @@ enum CLIControlPageScripts {
               if (frame) item.frame = frame.id;
               const type = el.getAttribute("type");
               if (type) item.type = type.toLowerCase();
+              if (tag === "input" && item.type === "file") {
+                const accept = clean(el.getAttribute("accept"));
+                if (accept) item.accept = accept;
+              }
               const value = valueOf(el);
               if (value !== null && value !== undefined) item.value = value;
               const placeholder = el.getAttribute("placeholder");
@@ -387,6 +391,8 @@ enum CLIControlPageScripts {
               else if (el.getAttribute("aria-checked")) item.checked = el.getAttribute("aria-checked") === "true";
               elements.push(item);
               let line = indent + (item.ref ? "[" + item.ref + "] " : "") + role + (name ? " " + JSON.stringify(name) : "");
+              if (tag === "input" && item.type === "file") line += " type=file";
+              if (item.accept) line += " accept=" + JSON.stringify(item.accept);
               if (item.value !== undefined && item.value !== "") line += " value=" + JSON.stringify(item.value);
               if (item.placeholder && !item.value) line += " placeholder=" + JSON.stringify(item.placeholder);
               if (item.checked !== undefined) line += item.checked ? " checked" : " unchecked";

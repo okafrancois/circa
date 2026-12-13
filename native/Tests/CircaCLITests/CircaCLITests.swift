@@ -103,11 +103,21 @@ struct CircaCLIParserTests {
             let tools = try #require(try send("tools/list")?["result"]?["tools"]?.arrayValue)
             let names = tools.compactMap { $0["name"]?.stringValue }
             #expect(names.contains("circa_click") == actions)
+            #expect(names.contains("circa_dialog") == actions)
+            for tool in tools {
+                let schema = try #require(tool["inputSchema"])
+                let required = schema["required"]?.arrayValue ?? []
+                #expect(!required.contains("tab") && !required.contains("session"))
+                if tool["name"] == "circa_dialog" { #expect(required == ["action"]) }
+            }
+            #expect(try send("tools/call", ["name": "circa_dialog", "arguments": ["tab": "other", "action": "accept"]])?["error"] != nil)
+            let dialog = try send("tools/call", ["name": "circa_dialog", "arguments": ["action": "dismiss"]])
+            #expect((dialog?["result"]?["isError"] == false) == actions)
             #expect(!names.contains("circa_eval") && !names.contains("circa_upload"))
             #expect(try send("tools/call", ["name": "circa_read", "arguments": ["tab": "other"]])?["error"] != nil)
             #expect(try send("tools/call", ["name": "circa_eval"])?["error"] != nil)
             #expect(try send("tools/call", ["name": "circa_read"])?["result"]?["isError"] == false)
-            #expect(calls == 1)
+            #expect(calls == (actions ? 2 : 1))
         }
     }
 

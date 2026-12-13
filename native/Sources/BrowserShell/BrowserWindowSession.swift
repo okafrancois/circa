@@ -179,12 +179,7 @@ private extension BrowserStore {
     ) throws -> (TabOccurrenceID, BrowserWindowState)? {
         try lifetime.whileActive { () throws -> (TabOccurrenceID, BrowserWindowState)? in
             try providedLifetime.whileActive { () throws -> (TabOccurrenceID, BrowserWindowState)? in
-                let before = try captureWindowState(from: context)
-                guard source.windowID == context.windowID, source.spaceID == context.spaceID,
-                      source.profileID == context.profileID,
-                      before.occurrenceAuthorities[source.occurrenceID] == source else { return nil }
-                let occurrenceID = try openTab(url: url, from: context, activate: false,
-                    nextTo: before.occurrenceTabIDs[source.occurrenceID])
+                let occurrenceID = try openBackgroundTab(url: url, nextTo: source, validating: context)
                 return (occurrenceID, try captureWindowState(from: context))
             } ?? nil
         } ?? nil
@@ -628,6 +623,9 @@ public final class BrowserWindowSession<Surface: BrowserSurface> {
         let reservation = BrowserSurfaceProvenance.reserve(surface, for: self)
         let sourceID = occurrenceID(for: sourceSurface)
         let sourceAuthority = sourceID.flatMap { authorities[$0] }
+        // A switch queued before this offer still invalidates it. An already inactive
+        // opener has its own authority, independent of the visible Space.
+        let visibleAtOffer = activeContext
         pendingCommandCount += 1
         let diagnostic = trackCommand(kind: #function)
         let previous = pending
@@ -650,8 +648,8 @@ public final class BrowserWindowSession<Surface: BrowserSurface> {
             do {
                 guard let context = try await validatedContext(),
                       sourceAuthority.windowID == context.windowID,
-                      sourceAuthority.spaceID == context.spaceID,
-                      sourceAuthority.profileID == context.profileID,
+                      visibleAtOffer?.spaceID == context.spaceID,
+                      visibleAtOffer?.profileID == context.profileID,
                       BrowserSurfaceProvenance.isReserved(reservation, surface: surface, for: self) else { return nil }
                 // The target may have redirected since creation; record where it is now.
                 let recordedURL = surface.currentURL ?? url

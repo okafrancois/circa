@@ -17,7 +17,7 @@ struct CircaCLIMCP {
         self.session = session
         self.version = version
         var allowed: Set<CLIControlMethod> = [.tabsRead, .tabsSnapshot, .tabsFind, .tabsGet, .tabsIs, .tabsWait, .tabsNetwork, .tabsDownloads]
-        if actions { allowed.formUnion([.tabsClick, .tabsFill, .tabsType, .tabsPress]) }
+        if actions { allowed.formUnion([.tabsClick, .tabsFill, .tabsType, .tabsPress, .tabsDialog]) }
         tools = CLIControlCatalog.catalog.filter { descriptor in
             CLIControlMethod(rawValue: descriptor.name).map(allowed.contains) ?? false
         }
@@ -30,7 +30,17 @@ struct CircaCLIMCP {
     private func definition(_ descriptor: CLIControlMethodDescriptor) -> JSON {
         var schema = descriptor.params.objectValue ?? [:]
         schema["properties"] = .object(descriptor.properties.filter { !["tab", "session"].contains($0.key) })
-        let description = descriptor.name == "tabs.find" ? "Find controls by role and accessible name." : descriptor.description
+        // Bound launch arguments are injected after the tool call. Clients must
+        // never be asked to provide them, even for methods requiring a tab.
+        if let required = schema["required"]?.arrayValue {
+            schema["required"] = .array(required.filter { $0 != "tab" && $0 != "session" })
+        }
+        let description: String
+        switch descriptor.name {
+        case "tabs.find": description = "Find controls by role and accessible name."
+        case "tabs.dialog": description = "Inspect or answer the current JavaScript dialog. Use text only when accepting a prompt."
+        default: description = descriptor.description
+        }
         return ["name": .string(toolName(descriptor)), "description": .string(description),
                 "inputSchema": .object(schema), "annotations": ["readOnlyHint": .bool(!descriptor.mutates)]]
     }

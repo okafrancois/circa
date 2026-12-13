@@ -684,6 +684,19 @@ struct CLIControlServerTests {
         #expect(received[2] == .network(.failed, 11, "Other", 0))
     }
 
+    @Test("Interactive snapshots identify file controls and advertised formats without a local value")
+    func fileControlsInSnapshots() async throws {
+        let page = try await ScriptPage.load("<input type='FILE' accept='.pdf, image/png'><input type='file'>")
+        let script = CLIControlPageScripts.snapshotScript(interactive: true, selector: nil, maxElements: 10, firstElementID: 1)
+        let result = try await page.run(script)
+        let rows = try #require(result["elements"] as? [[String: Any]])
+        try #require(rows.count == 2)
+        #expect(rows.allSatisfy { $0["role"] as? String == "button" && $0["type"] as? String == "file" && $0["value"] == nil })
+        #expect(rows[0]["accept"] as? String == ".pdf, image/png" && rows[1]["accept"] == nil)
+        let text = try #require(result["text"] as? String)
+        #expect(text.contains(#"type=file accept=".pdf, image/png""#))
+    }
+
     @Test("Readiness probes wait for writable, visible controls without focusing or changing them")
     func actionProbe() async throws {
         let page = try await ScriptPage.load("<input readonly value='keep'>")
