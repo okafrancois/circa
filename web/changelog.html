@@ -53,7 +53,8 @@
 <p class="mono vn-title">Releases</p>
 <label for="release-search" hidden id="search-label">Find a release</label>
 <input id="release-search" type="search" placeholder="Find a release" aria-label="Find a release" hidden>
-<nav aria-label="Versions" id="versions"><a href="#v0.77.0-nightly.4" data-channel="nightly" data-version="0.77.0-nightly.4">0.77.0-nightly.4</a>
+<nav aria-label="Versions" id="versions"><a href="#v0.77.0-nightly.5" data-channel="nightly" data-version="0.77.0-nightly.5">0.77.0-nightly.5</a>
+<a href="#v0.77.0-nightly.4" data-channel="nightly" data-version="0.77.0-nightly.4">0.77.0-nightly.4</a>
 <a href="#v0.77.0-nightly.3" data-channel="nightly" data-version="0.77.0-nightly.3">0.77.0-nightly.3</a>
 <a href="#v0.77.0-nightly.2" data-channel="nightly" data-version="0.77.0-nightly.2">0.77.0-nightly.2</a>
 <a href="#v0.77.0-nightly.1" data-channel="nightly" data-version="0.77.0-nightly.1">0.77.0-nightly.1</a>
@@ -260,7 +261,33 @@
 <a href="#v0.1.0" data-channel="stable" data-version="0.1.0">0.1.0</a></nav>
 <a class="archive-link" href="changelog.xml">Subscribe via Atom ↗</a>
 </aside>
-<div class="timeline"><div id="releases"><article class="release" id="v0.77.0-nightly.4" data-version="0.77.0-nightly.4" data-channel="nightly" data-latest="false">
+<div class="timeline"><div id="releases"><article class="release" id="v0.77.0-nightly.5" data-version="0.77.0-nightly.5" data-channel="nightly" data-latest="false">
+  <div class="release-meta"><h2><a href="#v0.77.0-nightly.5" aria-label="Link to version 0.77.0-nightly.5">0.77.0-nightly.5</a></h2>
+  <time datetime="2026-12-13">December 13, 2026</time><span class="release-channel">Nightly</span></div>
+  <div class="release-copy"><h3>Links and popups now stay with their opener in background Spaces.</h3>
+  <p class="release-counts">2 new · 1 fixed</p>
+  <h4>New</h4>
+  <ul>
+    <li>With <code>circa mcp --tab ID --allow-actions</code>, use <code>circa_dialog</code> to inspect, accept or dismiss JavaScript dialogs and reply to prompts. Read-only clients cannot answer dialogs.</li>
+    <li><code>circa snapshot -i</code> marks file inputs with <code>type=file</code> and shows the formats requested by the page when available. Use the displayed ref with <code>upload</code>.</li>
+  </ul>
+  <h4>Fixed</h4>
+  <ul>
+    <li>A link or script that opened a new tab in an inactive Space could lose the tab immediately. The new tab now keeps the opener’s Space, profile and session without changing the visible tab. This also applies to temporary sessions and isolated Spaces. Use <code>tabs --session NAME</code> to find the new tab and <code>sessions close NAME</code> to close the session’s tabs.</li>
+  </ul>
+  <h4>Known limits</h4>
+  <ul>
+    <li>A page can still be prevented from opening a popup by its own policies or the browser’s popup settings. The file formats listed in a snapshot are hints from the page.</li>
+  </ul>
+  <figure class="release-media">
+    <video muted loop playsinline controls preload="none" poster="assets/releases/0.77.0-nightly.5/dialogs.jpg" aria-label="Identify a file input in a snapshot, then inspect and accept a confirmation through MCP.">
+      <source src="assets/releases/0.77.0-nightly.5/dialogs.mp4" type="video/mp4">
+      <a href="assets/releases/0.77.0-nightly.5/dialogs.mp4">Download the clip</a>
+    </video><figcaption>Identify a file input in a snapshot, then inspect and accept a confirmation through MCP.</figcaption></figure>
+  <a class="release-source" href="changelog/0.77.0-nightly.5/">Release permalink ↗</a>
+  </div>
+</article>
+<article class="release" id="v0.77.0-nightly.4" data-version="0.77.0-nightly.4" data-channel="nightly" data-latest="false">
   <div class="release-meta"><h2><a href="#v0.77.0-nightly.4" aria-label="Link to version 0.77.0-nightly.4">0.77.0-nightly.4</a></h2>
   <time datetime="2026-12-13">December 13, 2026</time><span class="release-channel">Nightly</span></div>
   <div class="release-copy"><h3>Circa keeps isolated work in the background and can clean up a temporary profile when you finish.</h3>

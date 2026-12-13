@@ -9,6 +9,57 @@
     <name>Circa</name>
   </author>
   <entry>
+    <id>https://circabrowser.com/changelog/0.77.0-nightly.5/</id>
+    <title>0.77.0-nightly.5 — Links and popups now stay with their opener in background Spaces.</title>
+    <link href="https://circabrowser.com/changelog/0.77.0-nightly.5/" />
+    <updated>2026-12-13T00:00:00Z</updated>
+    <published>2026-12-13T00:00:00Z</published>
+    <category term="nightly" />
+    <summary>Links and popups now stay with their opener in background Spaces.
+
+2 new · 1 fixed
+
+## New
+
+- With `circa mcp --tab ID --allow-actions`, use `circa_dialog` to inspect, accept or dismiss JavaScript dialogs and reply to prompts. Read-only clients cannot answer dialogs.
+- `circa snapshot -i` marks file inputs with `type=file` and shows the formats requested by the page when available. Use the displayed ref with `upload`.
+
+## Fixed
+
+- A link or script that opened a new tab in an inactive Space could lose the tab immediately. The new tab now keeps the opener’s Space, profile and session without changing the visible tab. This also applies to temporary sessions and isolated Spaces. Use `tabs --session NAME` to find the new tab and `sessions close NAME` to close the session’s tabs.
+
+## Known limits
+
+- A page can still be prevented from opening a popup by its own policies or the browser’s popup settings. The file formats listed in a snapshot are hints from the page.
+</summary>
+    <content type="html">&lt;article class="release" id="v0.77.0-nightly.5" data-version="0.77.0-nightly.5" data-channel="nightly" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.77.0-nightly.5" aria-label="Link to version 0.77.0-nightly.5"&gt;0.77.0-nightly.5&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-13"&gt;December 13, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Nightly&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Links and popups now stay with their opener in background Spaces.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;2 new · 1 fixed&lt;/p&gt;
+  &lt;h4&gt;New&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;With &lt;code&gt;circa mcp --tab ID --allow-actions&lt;/code&gt;, use &lt;code&gt;circa_dialog&lt;/code&gt; to inspect, accept or dismiss JavaScript dialogs and reply to prompts. Read-only clients cannot answer dialogs.&lt;/li&gt;
+    &lt;li&gt;&lt;code&gt;circa snapshot -i&lt;/code&gt; marks file inputs with &lt;code&gt;type=file&lt;/code&gt; and shows the formats requested by the page when available. Use the displayed ref with &lt;code&gt;upload&lt;/code&gt;.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;A link or script that opened a new tab in an inactive Space could lose the tab immediately. The new tab now keeps the opener’s Space, profile and session without changing the visible tab. This also applies to temporary sessions and isolated Spaces. Use &lt;code&gt;tabs --session NAME&lt;/code&gt; to find the new tab and &lt;code&gt;sessions close NAME&lt;/code&gt; to close the session’s tabs.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Known limits&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;A page can still be prevented from opening a popup by its own policies or the browser’s popup settings. The file formats listed in a snapshot are hints from the page.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.77.0-nightly.5/dialogs.jpg" aria-label="Identify a file input in a snapshot, then inspect and accept a confirmation through MCP."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.77.0-nightly.5/dialogs.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.77.0-nightly.5/dialogs.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Identify a file input in a snapshot, then inspect and accept a confirmation through MCP.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.77.0-nightly.5/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
+  <entry>
     <id>https://circabrowser.com/changelog/0.77.0-nightly.4/</id>
     <title>0.77.0-nightly.4 — Circa keeps isolated work in the background and can clean up a temporary profile when you finish.</title>
     <link href="https://circabrowser.com/changelog/0.77.0-nightly.4/" />
