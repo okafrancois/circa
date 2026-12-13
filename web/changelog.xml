@@ -9,6 +9,53 @@
     <name>Circa</name>
   </author>
   <entry>
+    <id>https://circabrowser.com/changelog/0.79.0/</id>
+    <title>0.79.0 — Set up your first Space and choose how AI can help in Circa.</title>
+    <link href="https://circabrowser.com/changelog/0.79.0/" />
+    <updated>2026-12-13T00:00:00Z</updated>
+    <published>2026-12-13T00:00:00Z</published>
+    <category term="stable" />
+    <summary>Set up your first Space and choose how AI can help in Circa.
+
+4 new
+
+## New
+
+- On your first launch, a welcome screen changes with the time of day. Skip setup to start browsing immediately, or choose a browser profile to import and review the import after setup.
+- Pick favorites for your first Space and see them appear in the sidebar as you go. Choose from YouTube, Google, Gmail, Slack, GitHub, Figma, Google Calendar and Spotify. You can also turn on iCloud sync when available.
+- Try a sample summary before choosing an AI provider. Choose which features to enable and whether Circa can read the current tab at your request.
+- Install the `circa` command and optional agent skills from the AI settings during setup. Controlling Circa from the command line requires separate confirmation.
+
+## Known limits
+
+- Existing installations keep their current Spaces and settings. Updating Circa does not replay the welcome screen.
+</summary>
+    <content type="html">&lt;article class="release" id="v0.79.0" data-version="0.79.0" data-channel="stable" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.79.0" aria-label="Link to version 0.79.0"&gt;0.79.0&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-13"&gt;December 13, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Stable&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Set up your first Space and choose how AI can help in Circa.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;4 new&lt;/p&gt;
+  &lt;h4&gt;New&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;On your first launch, a welcome screen changes with the time of day. Skip setup to start browsing immediately, or choose a browser profile to import and review the import after setup.&lt;/li&gt;
+    &lt;li&gt;Pick favorites for your first Space and see them appear in the sidebar as you go. Choose from YouTube, Google, Gmail, Slack, GitHub, Figma, Google Calendar and Spotify. You can also turn on iCloud sync when available.&lt;/li&gt;
+    &lt;li&gt;Try a sample summary before choosing an AI provider. Choose which features to enable and whether Circa can read the current tab at your request.&lt;/li&gt;
+    &lt;li&gt;Install the &lt;code&gt;circa&lt;/code&gt; command and optional agent skills from the AI settings during setup. Controlling Circa from the command line requires separate confirmation.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Known limits&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Existing installations keep their current Spaces and settings. Updating Circa does not replay the welcome screen.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.79.0/first-space.jpg" aria-label="Choose favorite sites for the sidebar, try a sample summary and explore the optional AI settings."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.79.0/first-space.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.79.0/first-space.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Choose favorite sites for the sidebar, try a sample summary and explore the optional AI settings.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.79.0/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
+  <entry>
     <id>https://circabrowser.com/changelog/0.78.1/</id>
     <title>0.78.1 — Stability fixes for page rendering and the Chromium engine.</title>
     <link href="https://circabrowser.com/changelog/0.78.1/" />
