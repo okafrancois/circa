@@ -6,7 +6,7 @@ import Foundation
 /// File System Access pickers on a real hosted Chromium tab (`--orbit-smoke-file-system-access`).
 /// The responder answers as the native panel would for each requested mode: a file panel cannot
 /// return a folder. Chrome's own access dialog is accepted through its in-process accessibility
-/// tree. Synthetic files only, under the run root. Requires engine r30 for the directory picker.
+/// tree. Synthetic files only, in a private temporary folder. Requires engine r30 for the directory picker.
 extension OrbitSmokeDriver {
     func fileSystemAccess(_ window: OrbitWindowController, _ engine: ChromiumBrowserEngine) async {
         let url = URL(string: "/essentials/fsa", relativeTo: fixture)!.absoluteURL
@@ -94,7 +94,11 @@ extension OrbitSmokeDriver {
             return ["pageBefore=" + before, "pressed=" + pressed] + shown.map(title)
         }
 
-        let reports = runRoot.appendingPathComponent("reports", isDirectory: true)
+        // Chromium refuses every path below a hidden folder of the home directory, where a worktree
+        // and its run root may live. The files stay in a private temporary folder, removed at the end.
+        let reports = FileManager.default.temporaryDirectory
+            .appendingPathComponent("circa-fsa-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: reports) }
         let folder = reports.appendingPathComponent("fsa-folder", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? Data("one".utf8).write(to: folder.appendingPathComponent("one.txt"))

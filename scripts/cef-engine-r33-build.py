@@ -44,7 +44,8 @@ def check_pins(pins):
             raise SystemExit('Dependency revision mismatch: ' + name)
     if git(x2.FORK / 'depot_tools', 'rev-parse', 'HEAD') != pins['depot_tools']:
         raise SystemExit('depot_tools revision mismatch')
-    patch = PATCHES / 'cef.patch'
+    # A same-branch roll references the unchanged patch files of the previous engine.
+    patch = PATCHES / pins.get('cef_patch', 'cef.patch')
     if hashlib.sha256(patch.read_bytes()).hexdigest() != pins['cef_patch_sha256']:
         raise SystemExit('CEF patch checksum mismatch')
     if subprocess.run(['git', 'merge-base', '--is-ancestor', pins['cef_base'], 'HEAD'], cwd=x2.CEF_REPO).returncode:

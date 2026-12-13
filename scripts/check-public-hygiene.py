@@ -166,6 +166,7 @@ ALLOWED_HEX = {
     # Public DRM format modifier in an upstream CEF patch's video frame test.
     "native/OrbitChromium/cef-patches/engine-r33/chromium.patch": ("020000001046BB04",),
     "native/OrbitChromium/cef-patches/engine-r34/chromium.patch": ("020000001046BB04",),
+    "native/OrbitChromium/cef-patches/engine-r35/chromium.patch": ("020000001046BB04",),
 }
 ADDRESS = re.compile(r"(?i)\b0x[0-9a-f]{8,}\b")
 LOWER_NAME = re.escape(SOURCE_NAME.lower())

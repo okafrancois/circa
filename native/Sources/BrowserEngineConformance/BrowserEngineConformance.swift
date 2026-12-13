@@ -20,6 +20,8 @@ public enum BrowserEngineConformance {
     /// Probe expression returning the keys the current document received (fixture pages record
     /// them; the synthetic engine answers from its document responder).
     public static let typedKeysScript = "window.__orbitKeys"
+    /// Probe expression telling whether the current document has shown its first content.
+    static let firstPaintScript = "performance.getEntriesByName('first-contentful-paint').length > 0 ? 'painted' : 'pending'"
 
     public static func check<Engine: BrowserEngine>(_ engine: Engine) async -> [String] {
         var failures: [String] = []
@@ -297,6 +299,13 @@ public enum BrowserEngineConformance {
                 "focusDocument must move first responder into the host view")
         if let probe {
             await settle()
+            // Chromium drops input until a new document has painted, so a loaded machine needs longer
+            // than a fixed pause. The key is still sent once, painted or not.
+            if hostsWebContent {
+                _ = await eventually {
+                    await ((try? probe.evaluateScript(firstPaintScript, in: surface)) ?? nil)?.contains("painted") == true
+                }
+            }
             // A whole key press: the key-up also leaves AppKit's current event in a neutral state for
             // the rest of the process (menu validation reads `NSApp.currentEvent`).
             for type in [NSEvent.EventType.keyDown, .keyUp] {
