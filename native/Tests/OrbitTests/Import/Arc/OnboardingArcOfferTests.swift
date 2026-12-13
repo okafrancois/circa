@@ -6,6 +6,19 @@ import OrbitImportSynthetic
 
 /// The first-run onboarding replaces the Arc import offer, and its import step runs Arc in place.
 struct OnboardingArcOfferTests {
+    @Test("Only imports that take a single profile offer a choice between multiple profiles")
+    func profilePicker() {
+        let profiles: [OrbitOnboardingSource.Profile] = [
+            .init(directory: "Default", name: "One"), .init(directory: "Profile 1", name: "Two")
+        ]
+        func source(_ id: String, count: Int) -> OrbitOnboardingSource {
+            .init(id: id, name: "Fixture", bundleIdentifier: nil, profiles: Array(profiles.prefix(count)))
+        }
+        #expect(!source(OrbitApplication.onboardingArcSourceID, count: 2).offersProfilePicker)
+        #expect(!source("fixture", count: 1).offersProfilePicker)
+        #expect(source("fixture", count: 2).offersProfilePicker)
+    }
+
     @Test("The Arc import offer never shows once an onboarding record exists")
     func arcOfferReplaced() {
         let location = ArcImportDataLocation(sessionFile: URL(fileURLWithPath: "/tmp/orbit-onboarding-offer/session.json"))

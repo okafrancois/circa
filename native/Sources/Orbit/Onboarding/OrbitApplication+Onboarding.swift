@@ -122,6 +122,7 @@ extension OrbitApplication {
             let welcome = OrbitWelcomeWindowController { [weak self] welcome in
                 self?.completeOnboarding(.init(state: .completed, step: .finish), controller: welcome, dataDirectory: dataDirectory)
             }
+            configureFirstSpace(welcome, profile: profileID, directory: dataDirectory, synthetic: synthetic)
             onboarding = welcome
             if synthetic { OrbitOnboardingProof.start(welcome, application: self) }
             return

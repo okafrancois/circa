@@ -11,10 +11,10 @@ public struct BrowserOnboardingFavourite: Codable, Equatable, Sendable {
     }
 
     public static var starter: [Self] {
-        let sites = [("Gmail", "https://mail.google.com/"), ("Google Calendar", "https://calendar.google.com"),
-                     ("YouTube", "https://youtube.com"), ("Notion", "https://notion.so"),
-                     ("GitHub", "https://github.com"), ("Figma", "https://figma.com"),
-                     ("X", "https://x.com"), ("Wikipedia", "https://wikipedia.org")]
+        let sites = [("YouTube", "https://www.youtube.com/"), ("Google", "https://www.google.com/"),
+                     ("Gmail", "https://mail.google.com/"), ("Slack", "https://slack.com/"),
+                     ("GitHub", "https://github.com/"), ("Figma", "https://www.figma.com/"),
+                     ("Google Calendar", "https://calendar.google.com/"), ("Spotify", "https://open.spotify.com/")]
         return sites.enumerated().map { .init(title: $0.element.0, url: URL(string: $0.element.1)!, selected: $0.offset < 3) }
     }
 
@@ -35,8 +35,8 @@ public struct BrowserOnboardingFavourite: Codable, Equatable, Sendable {
 
 extension BrowserStore {
     /// Favorites belong to a profile and are consequently visible in all its Spaces.
-    public func addOnboardingFavourites(_ sites: [BrowserOnboardingFavourite]) throws {
-        for profile in profileOrder {
+    public func addOnboardingFavourites(_ sites: [BrowserOnboardingFavourite], in target: ProfileID? = nil) throws {
+        for profile in profileOrder where target == nil || profile == target {
             guard let space = spaceOrder.first(where: { spaces[$0]?.profileID == profile }) else { continue }
             let window = try createWindow(activeSpaceID: space)
             var context = try captureContext(in: window)

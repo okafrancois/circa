@@ -20,7 +20,7 @@ Start with the surface you are changing. Use the assets in this checkout. Archiv
 Follow the Mac appearance and the system accent. Use AppKit text styles, label, separator and background colors. Check light, dark and increased contrast. System focus, selection and user-chosen Space colors may be blue.
 
 - Start with the [interface mark](../../native/Sources/Orbit/Theme/OrbitInterfaceMark.swift). Small marks inherit their local ink. The welcome mark keeps a warm sun. Day and Night app icons and older saved choices follow the [packaging rules](../../native/OrbitChromium/App/Branding/README.md).
-- Keep first launch to one action opening a focused new tab. Import, favorites, sync, appearance and default-browser settings remain available afterwards. Restore existing sessions and respect external URLs.
+- Offer a one-click skip to a focused new tab. The guided path offers import, first-Space favorites and sync, then an offline AI example. Keep command-line access behind its own consent, even with AI enabled. Restore existing sessions and respect external URLs.
 - The first Space is neutral. Switching, editing, reopening and upgrading must preserve custom names, icons, themes and tabs. Never overwrite an existing preference to refresh the brand.
 - Localize user-facing strings with `uiText`. Preserve the technical identifiers used for signing, updates, storage and migration.
 

@@ -6,7 +6,7 @@ import Testing
 extension NativeWebKitTests {
 @Suite(.serialized) @MainActor
 struct WelcomeWindowTests {
-    @Test("The first window follows macOS and centres its content without an entrance animation")
+    @Test("The first window follows macOS and centres the welcome panel, primary action and skip action")
     func welcome() throws {
         _ = NSApplication.shared
         let controller = OrbitWelcomeWindowController { _ in }
@@ -18,6 +18,7 @@ struct WelcomeWindowTests {
         #expect(view.frame.size == NSSize(width: 1024, height: 640))
         #expect(view.headline.stringValue == uiText("Welcome to Circa"))
         #expect(view.button.title == uiText("Get Started"))
+        #expect(view.skip.title == uiText("Skip setup"))
         #expect(view.button.keyEquivalent == "\r")
         #expect(view.button.accessibilityRole() == .button)
         #expect(view.button.accessibilityLabel() == view.button.title)
@@ -31,24 +32,24 @@ struct WelcomeWindowTests {
             view.layoutSubtreeIfNeeded()
             #expect(view.mark.image === (appearance == .aqua ? light : dark))
             #expect(view.mark.image?.representations.first is NSPDFImageRep)
-            #expect(view.mark.frame == NSRect(x: 470, y: 180, width: 84, height: 84))
-            #expect(view.headline.frame.midY == 307)
+            #expect(view.mark.frame == NSRect(x: 472, y: 201, width: 80, height: 80))
+            #expect(view.headline.frame.minY == 301)
             #expect(view.headline.frame.midX == view.mark.frame.midX)
             let title = view.headline.attributedStringValue
             let paragraph = try #require(title.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
             #expect(paragraph.alignment == .center)
             #expect(view.headline.maximumNumberOfLines == 1)
             #expect(view.headline.frame.width > title.size().width + 8)
-            #expect(view.button.frame == NSRect(x: 442, y: 379, width: 140, height: 36))
+            #expect(view.button.frame == NSRect(x: 430.5, y: 371, width: 163, height: 39))
         }
         window.setContentSize(NSSize(width: 780, height: 510))
         view.layoutSubtreeIfNeeded()
         #expect(view.mark.frame.midX == view.bounds.midX)
         #expect(view.headline.frame.midX == view.bounds.midX)
-        #expect(view.button.frame.midY == view.bounds.midY + 77)
+        #expect(view.button.frame.midY == view.bounds.midY + 70.5)
     }
 
-    @Test("Get Started waits for the real window and hands off exactly once with no implied consent")
+    @Test("Skip setup waits for the real window and hands off exactly once with no implied consent")
     func firstTab() async throws {
         let directory = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("circa-welcome-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -63,7 +64,7 @@ struct WelcomeWindowTests {
             app.completeOnboarding(.init(state: .completed, step: .finish), controller: controller, dataDirectory: directory)
         }
         app.onboarding = welcome
-        let button = welcome.welcome.button
+        let button = welcome.welcome.skip
         #expect(!button.isEnabled)
         _ = button.accessibilityPerformPress()
         #expect(app.onboarding === welcome)
@@ -134,7 +135,7 @@ struct WelcomeWindowTests {
         let url = try #require(URL(string: "https://synthetic.invalid/#welcome"))
         app.application(NSApp, open: [url])
         #expect(app.pendingExternalURLs == [url] && browser.session.snapshot?.tabs.isEmpty == true)
-        _ = welcome.welcome.button.accessibilityPerformPress()
+        _ = welcome.welcome.skip.accessibilityPerformPress()
         var launch = browser.launchNewTab
         let wouldPresent = launch.shouldPresent(isKeyWindow: true, isApplicationActive: true)
         #expect(!wouldPresent)

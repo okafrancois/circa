@@ -41,3 +41,9 @@ Bricolage Grotesque (800), DM Sans (400–700), and DM Mono (400) are distribute
 - DM Mono: https://github.com/google/fonts/tree/main/ofl/dmmono
 
 Copyright notices and full licenses are bundled alongside the fonts in `native/Sources/BrowserShell/Resources/BrandFonts/*-OFL.txt`.
+
+## First-run favorite icons
+
+The setup screen identifies YouTube, Google, Gmail, Slack, GitHub, Figma, Google Calendar and Spotify with their site icons. The names and marks belong to their respective owners. Local copies let the chooser render without contacting those sites.
+
+The Gmail and Calendar images come from Google’s [mail icon](https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico) and [calendar icon](https://ssl.gstatic.com/calendar/images/dynamiclogo_2020q4/calendar_31_2x.png). The other images are favicons for www.youtube.com, www.google.com, slack.com, github.com, figma.com and open.spotify.com, retrieved through Google’s favicon service.

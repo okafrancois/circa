@@ -64,6 +64,12 @@ extension OrbitApplication {
     }
 }
 
+extension OrbitOnboardingSource {
+    var offersProfilePicker: Bool {
+        profiles.count > 1 && id != OrbitApplication.onboardingArcSourceID
+    }
+}
+
 extension OrbitOnboardingFlow {
     var importsSpaceConfiguration: Bool {
         if case let .browser(id, _) = importChoice { return id == OrbitApplication.onboardingArcSourceID }

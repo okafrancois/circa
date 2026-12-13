@@ -22,9 +22,45 @@ enum OrbitOnboardingProof {
                       mark === OrbitInterfaceMark.welcome(for: cover.effectiveAppearance) else { throw Failure.state("welcome") }
                 let dark = OrbitAppearance.isDark(cover.effectiveAppearance)
                 result["dark"] = dark
-                try await capture(cover, to: output.appendingPathComponent("welcome.png"))
+                let guided = CommandLine.arguments.contains("--orbit-proof-first-space")
+                guard owns(cover) else { throw Failure.ownership }
+                cover.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                try await wait(2) { cover.isKeyWindow && owns(cover) }
+                try String(cover.windowNumber).write(to: output.appendingPathComponent("window-id"), atomically: true, encoding: .utf8)
                 try await Task.sleep(for: .seconds(2))
-                try await press(controller.welcome.button)
+                try await capture(cover, to: output.appendingPathComponent("welcome.png"))
+                if guided, let model = controller.setup {
+                    guard owns(cover) else { throw Failure.ownership }
+                    controller.welcome.playIntro()
+                    try await Task.sleep(for: .milliseconds(2300))
+                    try await press(controller.welcome.button)
+                    try await wait(5) { model.sources != nil }
+                    try await capture(cover, to: output.appendingPathComponent("import.png"))
+                    guard owns(cover) else { throw Failure.ownership }
+                    model.page = .space
+                    for i in [0, 2, 3, 6] {
+                        try await Task.sleep(for: .milliseconds(240))
+                        guard owns(cover) else { throw Failure.ownership }
+                        model.togglePin(i)
+                    }
+                    try await capture(cover, to: output.appendingPathComponent("space.png"))
+                    try await Task.sleep(for: .milliseconds(700))
+                    guard owns(cover) else { throw Failure.ownership }
+                    model.page = .demo
+                    try await capture(cover, to: output.appendingPathComponent("demo.png"))
+                    try await Task.sleep(for: .milliseconds(500))
+                    guard owns(cover) else { throw Failure.ownership }
+                    model.summarized = true
+                    try await Task.sleep(for: .milliseconds(700))
+                    guard owns(cover) else { throw Failure.ownership }
+                    model.configure()
+                    model.choices.provider = .codex
+                    try await capture(cover, to: output.appendingPathComponent("ai.png"))
+                    try await Task.sleep(for: .seconds(1))
+                    guard owns(cover) else { throw Failure.ownership }
+                    model.finish(includeAI: true)
+                } else { try await press(controller.welcome.skip) }
                 try await wait(15) {
                     NSApp.windows.contains { $0.isKeyWindow && $0.windowController is OrbitWindowController }
                 }
@@ -37,14 +73,14 @@ enum OrbitOnboardingProof {
                 try await capture(window, to: output.appendingPathComponent("main.png"))
                 guard let record = try BrowserOnboardingFiles.load(dataDirectory: configuration.dataRoot),
                       record.state == .completed, record.importChoice == nil, record.syncChoice == nil,
-                      record.defaultBrowserChoice == nil, record.favourites == nil else { throw Failure.state("record") }
+                      record.defaultBrowserChoice == nil, (record.favourites?.count ?? 0) == (guided ? 4 : 0) else { throw Failure.state("record") }
                 guard let space = browser.session.catalog?.spaces.first, space.theme == OrbitOnboardingFirstSpace.neutral,
                       browser.sidebar.page.usesDefaultMark, OrbitAppearance.isDark(window.effectiveAppearance) == dark else {
                     throw Failure.state("first-space")
                 }
                 guard browser.palette.isPresented, browser.palette.mode == .newTab,
                       browser.palette.view.showsInterfaceMark, browser.palette.view.input.currentEditor() != nil,
-                      browser.session.snapshot?.tabs.isEmpty == true else { throw Failure.state("new-tab") }
+                      (guided ? browser.session.organization?.favorites.count == 4 : browser.session.snapshot?.tabs.isEmpty == true) else { throw Failure.state("new-tab") }
                 try await Task.sleep(for: .seconds(2))
                 if CommandLine.arguments.contains("--orbit-proof-settings") {
                     for section in [BrowserSettingsSection.appearance, .spaces, .about] {
