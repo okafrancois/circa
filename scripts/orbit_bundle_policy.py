@@ -17,13 +17,15 @@ DOCK_TILE_PATHS = frozenset({'', 'Contents', 'Contents/Info.plist', 'Contents/Ma
                              'Contents/MacOS/' + DOCK_TILE_EXECUTABLE,
                              'Contents/_CodeSignature', 'Contents/_CodeSignature/CodeResources'})
 WELCOME_RESOURCES = frozenset({'welcome-dark.pdf', 'interface-mark.pdf'})
-ORBIT_RESOURCE_FILES = WELCOME_RESOURCES | frozenset({
-    'README.md', 'sign-color.pdf', 'sign-color.svg',
-    'vector-provenance.json', 'wordmark.pdf', 'wordmark.svg',
-    'planet-work.png', 'planet-home.png', 'planet-read.png', 'planet-side.png', 'planet-sky.png', 'planet-night.png', 'empty-space.png',
+SETUP_RESOURCES = frozenset({
     'setup-day.webp', 'setup-dusk.webp', 'setup-night.webp',
     'setup-youtube.png', 'setup-google.png', 'setup-gmail.png', 'setup-slack.png',
     'setup-github.png', 'setup-figma.png', 'setup-calendar.png', 'setup-spotify.png',
+})
+ORBIT_RESOURCE_FILES = WELCOME_RESOURCES | SETUP_RESOURCES | frozenset({
+    'README.md', 'sign-color.pdf', 'sign-color.svg',
+    'vector-provenance.json', 'wordmark.pdf', 'wordmark.svg',
+    'planet-work.png', 'planet-home.png', 'planet-read.png', 'planet-side.png', 'planet-sky.png', 'planet-night.png', 'empty-space.png',
     'onboarding-trajectory.png',
     'onboarding-sync-label-first.png', 'onboarding-sync-label-second.png', 'onboarding-sync-star-0.png', 'onboarding-sync-star-1.png', 'onboarding-trajectory-star-0.png', 'onboarding-trajectory-star-1.png', 'onboarding-trajectory-star-2.png', 'onboarding-default-star-0.png', 'onboarding-default-star-1.png', 'onboarding-default.png', 'onboarding-planet-0.png', 'onboarding-planet-1.png', 'onboarding-planet-2.png', 'onboarding-planet-3.png', 'onboarding-moon-body.png', 'onboarding-moon-frame.png', 'onboarding-moon-front.png', 'paper-grain.png',
     'settings-nav-general.png', 'settings-nav-profiles.png', 'settings-nav-spaces.png', 'settings-nav-shortcuts.png', 'settings-nav-links.png', 'settings-nav-ai.png', 'settings-nav-privacy.png', 'settings-nav-advanced.png', 'settings-nav-appearance.png', 'settings-nav-about.png', 'onboarding-sync-first.png', 'onboarding-sync-second.png', 'onboarding-sync-link.png', 'onboarding-horizon-moon.png', 'onboarding-horizon-flag.png', 'onboarding-horizon-satellite.png', 'onboarding-horizon-star-0.png', 'onboarding-horizon-star-1.png', 'onboarding-horizon-star-2.png', 'onboarding-horizon-star-3.png', 'onboarding-horizon-star-4.png', 'sputnik.png',
@@ -281,13 +283,15 @@ def validate_bundle_contents(bundle, own_icon_catalog=False):
                 raise RuntimeError('Missing or invalid required interface icon resource: ' + str(resource.relative_to(bundle)))
 
     # Legacy bundles without Orbit remain valid. Require a single complete layout.
-    # Older synthetic upgrade fixtures may predate both additional welcome resources.
+    # Synthetic upgrade fixtures can predate an entire artwork set. Partial sets are invalid.
     if len(orbit_directories) > 1:
         raise RuntimeError('Ambiguous Orbit resource layouts refused')
     for directory in orbit_directories:
         required = ORBIT_RESOURCE_FILES
-        if own_icon_catalog and not any((directory / name).exists() for name in WELCOME_RESOURCES):
-            required = required - WELCOME_RESOURCES
+        if own_icon_catalog:
+            for group in (WELCOME_RESOURCES, SETUP_RESOURCES):
+                if not any((directory / name).exists() for name in group):
+                    required = required - group
         for name in sorted(required):
             resource = directory / name
             if resource.is_symlink() or not resource.is_file():

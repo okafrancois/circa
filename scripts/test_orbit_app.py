@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent))
-from orbit_bundle_policy import BRAND_FONT_FILES, HELPERS, set_helper_bundle_identifiers, validate_bundle_contents
+from orbit_bundle_policy import BRAND_FONT_FILES, HELPERS, SETUP_RESOURCES, set_helper_bundle_identifiers, validate_bundle_contents
 spec = importlib.util.spec_from_file_location('orbit_app', Path(__file__).with_name('orbit-app.py'))
 app = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app)
@@ -255,6 +255,28 @@ class SyntheticDefaultTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'required Orbit resource'):
                 validate_bundle_contents(bundle)
             validate_bundle_contents(bundle, own_icon_catalog=True)
+
+    def test_only_older_fixtures_can_omit_the_entire_setup_artwork_set(self):
+        source = Path(__file__).resolve().parents[1] / 'native/Sources/BrowserShell'
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle = Path(temporary) / 'Orbit.app'
+            resources = bundle / 'Contents/Resources/OrbitLabNative_BrowserShell.bundle/Contents/Resources'
+            shutil.copytree(source / 'Icons', resources / 'Icons')
+            artwork = resources / 'Orbit'
+            shutil.copytree(source / 'Resources/Orbit', artwork)
+            self.assertEqual(SETUP_RESOURCES, {file.name for file in artwork.glob('setup-*')})
+            (artwork / 'setup-calendar.png').unlink()
+            for fixture in (False, True):
+                with self.assertRaisesRegex(RuntimeError, 'required Orbit resource.*setup-calendar'):
+                    validate_bundle_contents(bundle, own_icon_catalog=fixture)
+            for name in SETUP_RESOURCES:
+                (artwork / name).unlink(missing_ok=True)
+            validate_bundle_contents(bundle, own_icon_catalog=True)
+            with self.assertRaisesRegex(RuntimeError, 'required Orbit resource.*setup-'):
+                validate_bundle_contents(bundle)
+            (artwork / 'welcome-dark.pdf').unlink()
+            with self.assertRaisesRegex(RuntimeError, 'required Orbit resource.*welcome-dark'):
+                validate_bundle_contents(bundle, own_icon_catalog=True)
 
     def test_interface_icons_are_complete_and_bounded_in_both_resource_layouts(self):
         source = Path(__file__).resolve().parents[1] / 'native/Sources/BrowserShell/Icons'
