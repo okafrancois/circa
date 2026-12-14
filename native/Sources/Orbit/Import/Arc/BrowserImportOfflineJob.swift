@@ -86,6 +86,20 @@ final class BrowserImportOfflineJob: @unchecked Sendable {
             try BrowserImportMetadata.writeResult(JSONEncoder().encode(BrowserImportResult(cancelled: true)), root: configuration.dataRoot)
         }
     }
+    private func authenticationKey() throws -> SymmetricKey {
+        if configuration.usesMockKeychain { return try ChromiumAuthenticationStartup.recoveryKey(configuration) }
+        guard case .keychain(let service, _) = configuration.secureStorage else {
+            throw BrowserAuthenticationImportError.invalidState
+        }
+        let product: OrbitNativeRecoveryKeyProvider.Product = service == "Orbit Live Safe Storage" ? .live : .daily
+        let backend = OrbitSystemRecoverySecItems()
+        let root = configuration.dataRoot
+        if let existing = try? BrowserAuthenticationRunKey.load(dataRoot: root, product: product, backend: backend) {
+            return existing
+        }
+        return try BrowserAuthenticationRunKey.prepare(dataRoot: root, product: product, backend: backend, userConsented: true)
+    }
+
     private func performOffline() async throws {
         try BrowserImportUISynthetic.checkpoint("ui-offline-ready", configuration: configuration)
         try Task.checkCancellation()
@@ -101,41 +115,34 @@ final class BrowserImportOfflineJob: @unchecked Sendable {
             let previous = try BrowserAuthenticationRun.open(dataRoot: root, recoveryKey: ChromiumAuthenticationStartup.recoveryKey(configuration))
             _ = try previous.archiveCompleted()
         }
-        let key: SymmetricKey
-        if configuration.usesMockKeychain { key = try ChromiumAuthenticationStartup.recoveryKey(configuration) }
-        else {
-            let product: OrbitNativeRecoveryKeyProvider.Product
-            switch configuration.secureStorage {
-            case .keychain(let service, _): product = service == "Orbit Live Safe Storage" ? .live : .daily
-            case .mockKeychain: throw BrowserAuthenticationImportError.invalidState
-            }
-            if let existing = try? BrowserAuthenticationRunKey.load(dataRoot: root, product: product, backend: OrbitSystemRecoverySecItems()) { key = existing }
-            else { key = try BrowserAuthenticationRunKey.prepare(dataRoot: root, product: product, backend: OrbitSystemRecoverySecItems(), userConsented: true) }
-        }
         let target = try ArcOfflineImportTarget(sessionFile: configuration.sessionFile,
             usage: ImportRecoveryAlert.OfflineUsage(), separatedFrom: importer.source)
         do {
             let refreshed = await preparation.excluding([], for: target)
-            let checkpoint: (String) throws -> Void = { point in
-                try BrowserImportUISynthetic.checkpoint(point, configuration: self.configuration)
-            }
             if adapter is ArcBrowserImportAdapter {
+                // Connections are a separate, opt-in step after relaunch. The session has its own backup.
                 _ = try await importer.apply(refreshed, to: target)
-            } else if let batch {
-                _ = try await BrowserAuthenticationRun.applyBatch(batch, importer: importer, target: target,
-                    recoveryKey: key, elapsedBeforeApply: elapsedBeforeApply, checkpoint: checkpoint)
-            } else if let safari = adapter as? SafariBrowserImportAdapter {
-                _ = try await BrowserAuthenticationRun.applySafariExport(preparation: refreshed, importer: importer,
-                    target: target, adapter: safari, consent: true, recoveryKey: key, checkpoint: checkpoint)
-            } else if let firefox = adapter as? FirefoxBrowserImportAdapter {
-                _ = try await BrowserAuthenticationRun.applyFirefox(preparation: refreshed, importer: importer,
-                    target: target, adapter: firefox, passwordCSV: passwordCSV, consent: true,
-                    targetPassword: authentication.targetPassword, recoveryKey: key, checkpoint: checkpoint)
-            } else if let snapshot = authentication.snapshot {
-                _ = try await BrowserAuthenticationRun.apply(preparation: refreshed, importer: importer, target: target,
-                    authentication: snapshot, sourcePassword: authentication.sourcePassword,
-                    targetPassword: authentication.targetPassword, recoveryKey: key, checkpoint: checkpoint)
-            } else { throw BrowserAuthenticationImportError.invalidState }
+            } else {
+                let key = try authenticationKey()
+                let checkpoint: (String) throws -> Void = { point in
+                    try BrowserImportUISynthetic.checkpoint(point, configuration: self.configuration)
+                }
+                if let batch {
+                    _ = try await BrowserAuthenticationRun.applyBatch(batch, importer: importer, target: target,
+                        recoveryKey: key, elapsedBeforeApply: elapsedBeforeApply, checkpoint: checkpoint)
+                } else if let safari = adapter as? SafariBrowserImportAdapter {
+                    _ = try await BrowserAuthenticationRun.applySafariExport(preparation: refreshed, importer: importer,
+                        target: target, adapter: safari, consent: true, recoveryKey: key, checkpoint: checkpoint)
+                } else if let firefox = adapter as? FirefoxBrowserImportAdapter {
+                    _ = try await BrowserAuthenticationRun.applyFirefox(preparation: refreshed, importer: importer,
+                        target: target, adapter: firefox, passwordCSV: passwordCSV, consent: true,
+                        targetPassword: authentication.targetPassword, recoveryKey: key, checkpoint: checkpoint)
+                } else if let snapshot = authentication.snapshot {
+                    _ = try await BrowserAuthenticationRun.apply(preparation: refreshed, importer: importer, target: target,
+                        authentication: snapshot, sourcePassword: authentication.sourcePassword,
+                        targetPassword: authentication.targetPassword, recoveryKey: key, checkpoint: checkpoint)
+                } else { throw BrowserAuthenticationImportError.invalidState }
+            }
             await target.close()
             try BrowserImportMetadata.writeResult(JSONEncoder().encode(BrowserImportResult(report: preparation.report, hasPasswordCSV: passwordCSV != nil, sourceID: adapter.descriptor.id)), root: root)
         } catch {
@@ -150,6 +157,7 @@ struct BrowserImportResult: Codable {
     var restored = false
     var cancelled: Bool? = nil
     var failed = false
+    var failure: BrowserImportFailure? = nil
     var report: ArcImportReport? = nil
     var hasPasswordCSV: Bool? = nil
     var sourceID: String? = nil
@@ -177,7 +185,7 @@ extension OrbitApplication {
             }
             if result.failed {
                 try? BrowserImportMetadata.removeResult(root: configuration.dataRoot)
-                BrowserImportPicker().failure(BrowserAuthenticationImportError.invalidState)
+                BrowserImportPicker().failure(result.failure ?? .unknown)
                 return
             }
             if result.sourceID == "arc", !result.restored {

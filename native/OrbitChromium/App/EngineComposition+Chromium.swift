@@ -461,7 +461,8 @@ enum OrbitLauncher {
                 do { try await worker.value }
                 catch {
                     BrowserImportUISynthetic.recordFailure(error, configuration: configuration)
-                    try? BrowserImportMetadata.writeResult(JSONEncoder().encode(BrowserImportResult(failed: true)), root: configuration.dataRoot)
+                    let result = BrowserImportResult(failed: true, failure: BrowserImportFailure(error))
+                    try? BrowserImportMetadata.writeResult(JSONEncoder().encode(result), root: configuration.dataRoot)
                     FileHandle.standardError.write(Data("orbit: browser import stopped; launch recovery retained\n".utf8))
                 }
                 finished = true

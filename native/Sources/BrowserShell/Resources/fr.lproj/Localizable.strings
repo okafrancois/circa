@@ -1225,6 +1225,15 @@
 "Choose Password CSV…" = "Choisir un CSV de mots de passe…";
 "Continue Without Passwords" = "Continuer sans mots de passe";
 "Browser Import Could Not Be Completed" = "Impossible de terminer l’importation du navigateur";
+"Another process is using this Circa session. Close other copies of Circa and try again." = "Un autre processus utilise cette session Circa. Fermez les autres instances de Circa et réessayez.";
+"Circa could not read the saved session or its import records. Check that you can open your session before trying again." = "Circa n’a pas pu lire la session enregistrée ou ses données d’importation. Vérifiez que vous pouvez ouvrir votre session avant de réessayer.";
+"Circa could not create or verify the session backup. Check free disk space and folder permissions before trying again." = "Circa n’a pas pu créer ou vérifier la sauvegarde de la session. Vérifiez l’espace disque disponible et les autorisations du dossier avant de réessayer.";
+"Circa could not access its import recovery key. Unlock your login keychain and try again. Keep existing keychain items." = "Circa n’a pas pu accéder à sa clé de récupération pour l’importation. Déverrouillez votre trousseau de session et réessayez. Conservez les éléments existants du trousseau.";
+"Circa could not read the history database. Quit the source browser before retrying the import." = "Circa n’a pas pu lire la base de données de l’historique. Quittez le navigateur source avant de relancer l’importation.";
+"There isn’t enough disk space to finish the import. Free up space and try again." = "L’espace disque est insuffisant pour terminer l’importation. Libérez de l’espace et réessayez.";
+"The imported tabs would make this session too large to reopen. Reduce the number of tabs and try again." = "Les onglets importés rendraient la session trop volumineuse pour être rouverte. Réduisez le nombre d’onglets et réessayez.";
+"Circa stopped the import because a file is linked or the source and destination overlap. Use a separate copy of the source folder." = "Circa a arrêté l’importation car un fichier est lié ou les dossiers source et de destination se chevauchent. Utilisez une copie séparée du dossier source.";
+"Circa could not finish the import. Check your session after reopening Circa. If it is incomplete, use the import recovery option before trying again." = "Circa n’a pas pu terminer l’importation. Vérifiez votre session à la réouverture de Circa. Si elle est incomplète, utilisez l’option de récupération de l’importation avant de réessayer.";
 "From selected CSV" = "Depuis le CSV sélectionné";
 "Choose the folder for %@. This profile is stored outside the browser’s standard profile folder." = "Choisissez le dossier de %@. Ce profil est stocké en dehors du dossier de profils standard du navigateur.";
 "Import Cancelled" = "Importation annulée";

@@ -152,6 +152,51 @@ struct BrowserImportUITests {
         job?.discard(); job = nil
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == before)
     }
+    @Test func restartKeepsOnlyTheFailureCategory() throws {
+        let failed = BrowserImportResult(failed: true, failure: BrowserImportFailure(ArcImportError.targetInUse))
+        let payload = try JSONEncoder().encode(failed)
+        let result = try JSONDecoder().decode(BrowserImportResult.self, from: payload)
+        #expect(result.failed && result.failure == .inUse)
+        #expect(BrowserImportFailure(OrbitNativeRecoveryKeyProvider.Failure.unavailable) == .key)
+        #expect(BrowserImportFailure(ArcImportError.insufficientDiskSpace(requiredBytes: 9, availableBytes: 1)) == .disk)
+        let error = NSError(domain: "synthetic", code: 1, userInfo: [NSFilePathErrorKey: "/synthetic/private"])
+        let unknown = try JSONEncoder().encode(BrowserImportFailure(error))
+        #expect(String(decoding: unknown, as: UTF8.self) == #""unknown""#)
+        let legacy = Data(#"{"failed":true,"restored":false}"#.utf8)
+        let old = try JSONDecoder().decode(BrowserImportResult.self, from: legacy)
+        #expect(old.failed && old.failure == nil)
+    }
+
+    @Test func offlineSidebarImportDoesNotRequireAnAuthenticationKey() async throws {
+        let base = try ArcSyntheticData.temporaryDirectory("offline-sidebar")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = base.appendingPathComponent("Target")
+        let source = try ArcSyntheticData.writeDataDirectory(at: base.appendingPathComponent("Source"), historyVisits: 5)
+        let configuration = OrbitProductConfiguration(dataRoot: root, secureStorage: .mockKeychain)
+        let store = BrowserStore()
+        let profile = await store.createProfile(name: "Existing")
+        _ = try await store.createSpace(name: "Existing", profileID: profile)
+        try BrowserSessionFileStore().save(await store.sessionDocument(), to: configuration.sessionFile)
+        let snapshots = base.appendingPathComponent("Snapshots")
+        try FileManager.default.createDirectory(at: snapshots, withIntermediateDirectories: true)
+        let importer = BrowserImportOrchestrator(source: source, probe: BrowserImportRunningProbe(running: { false }),
+                                                snapshotParent: snapshots)
+        let target = try ArcOfflineImportTarget(sessionFile: configuration.sessionFile, usage: ImportRecoveryAlert.OfflineUsage())
+        let preparation = try await importer.prepare(for: target)
+        await target.close()
+        let job = BrowserImportOfflineJob(configuration: configuration, importer: importer, preparation: preparation,
+                                          adapter: ArcBrowserImportAdapter(options: importer.options))
+        try await job.run()
+        let document = try BrowserSessionFileStore().load(from: configuration.sessionFile)
+        #expect(document.spaces.count == 4)
+        #expect(document.profiles.contains { $0.id == profile })
+        #expect(!document.organization.tabs.isEmpty)
+        let bytes = try #require(try BrowserImportMetadata.readResult(root: root))
+        let result = try JSONDecoder().decode(BrowserImportResult.self, from: bytes)
+        #expect(result.sourceID == "arc")
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("AuthenticationImport").path))
+    }
+
     @Test func offlineJobRetainsPreparedSnapshotThroughShutdownAndRestore() async throws {
         let base = URL(fileURLWithPath: "/private/tmp/import-ui-job-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: base) }

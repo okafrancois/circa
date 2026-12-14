@@ -1,6 +1,49 @@
 import BrowserCore
 import Foundation
 
+/// Only an allowlisted code crosses the restart boundary. Never persist an underlying error or path.
+enum BrowserImportFailure: String, Codable, Error {
+    case inUse, session, backup, key, history, disk, size, unsafePath, unknown
+
+    init(_ error: any Error) {
+        switch error {
+        case ArcImportError.targetInUse, ArcImportError.importInProgress, OrbitRecoveryFailure.busy: self = .inUse
+        case ArcImportError.targetUnreadable, ArcImportError.stateFileUnreadable: self = .session
+        case ArcImportError.backupFailed, ArcImportError.backupInvalid, ArcImportError.backupNotFound: self = .backup
+        case is OrbitNativeRecoveryKeyProvider.Failure, OrbitRecoveryFailure.keyUnavailable: self = .key
+        case ArcImportError.historyDatabaseUnreadable: self = .history
+        case ArcImportError.insufficientDiskSpace: self = .disk
+        case ArcImportError.sessionTooLarge: self = .size
+        case ArcImportError.hardLinkedFile, ArcImportError.symbolicLinkInPath, ArcImportError.sourceOverlapsTarget: self = .unsafePath
+        case let error as CocoaError where error.code == .fileWriteOutOfSpace: self = .disk
+        default: self = .unknown
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .inUse:
+            uiText("Another process is using this Circa session. Close other copies of Circa and try again.")
+        case .session:
+            uiText("Circa could not read the saved session or its import records. Check that you can open your session before trying again.")
+        case .backup:
+            uiText("Circa could not create or verify the session backup. Check free disk space and folder permissions before trying again.")
+        case .key:
+            uiText("Circa could not access its import recovery key. Unlock your login keychain and try again. Keep existing keychain items.")
+        case .history:
+            uiText("Circa could not read the history database. Quit the source browser before retrying the import.")
+        case .disk:
+            uiText("There isn’t enough disk space to finish the import. Free up space and try again.")
+        case .size:
+            uiText("The imported tabs would make this session too large to reopen. Reduce the number of tabs and try again.")
+        case .unsafePath:
+            uiText("Circa stopped the import because a file is linked or the source and destination overlap. Use a separate copy of the source folder.")
+        case .unknown:
+            uiText("Circa could not finish the import. Check your session after reopening Circa. If it is incomplete, use the import recovery option before trying again.")
+        }
+    }
+}
+
 enum BrowserImportText {
     static func extensionNotes(_ report: ArcImportReport) -> String {
         var lines = [uiFormat("Compatible extension packages found: %@. Chromium verifies them after restart.", ArcImportText.number(report.sourceCounts?["extensions"] ?? 0)),
@@ -99,6 +142,8 @@ enum BrowserImportText {
     }
     static func failure(_ error: any Error) -> String {
         switch error {
+        case let failure as BrowserImportFailure:
+            failure.message
         case BrowserAuthenticationImportError.keychainDenied:
             uiText("Keychain access was denied. Nothing was imported. Try again and allow the source browser’s normal Safe Storage prompt.")
         case BrowserAuthenticationImportError.sourceKeyMissing:

@@ -1436,6 +1436,15 @@
 "Choose Password CSV…" = "Choose Password CSV…";
 "Continue Without Passwords" = "Continue Without Passwords";
 "Browser Import Could Not Be Completed" = "Browser Import Could Not Be Completed";
+"Another process is using this Circa session. Close other copies of Circa and try again." = "Another process is using this Circa session. Close other copies of Circa and try again.";
+"Circa could not read the saved session or its import records. Check that you can open your session before trying again." = "Circa could not read the saved session or its import records. Check that you can open your session before trying again.";
+"Circa could not create or verify the session backup. Check free disk space and folder permissions before trying again." = "Circa could not create or verify the session backup. Check free disk space and folder permissions before trying again.";
+"Circa could not access its import recovery key. Unlock your login keychain and try again. Keep existing keychain items." = "Circa could not access its import recovery key. Unlock your login keychain and try again. Keep existing keychain items.";
+"Circa could not read the history database. Quit the source browser before retrying the import." = "Circa could not read the history database. Quit the source browser before retrying the import.";
+"There isn’t enough disk space to finish the import. Free up space and try again." = "There isn’t enough disk space to finish the import. Free up space and try again.";
+"The imported tabs would make this session too large to reopen. Reduce the number of tabs and try again." = "The imported tabs would make this session too large to reopen. Reduce the number of tabs and try again.";
+"Circa stopped the import because a file is linked or the source and destination overlap. Use a separate copy of the source folder." = "Circa stopped the import because a file is linked or the source and destination overlap. Use a separate copy of the source folder.";
+"Circa could not finish the import. Check your session after reopening Circa. If it is incomplete, use the import recovery option before trying again." = "Circa could not finish the import. Check your session after reopening Circa. If it is incomplete, use the import recovery option before trying again.";
 "From selected CSV" = "From selected CSV";
 "Choose the folder for %@. This profile is stored outside the browser’s standard profile folder." = "Choose the folder for %@. This profile is stored outside the browser’s standard profile folder.";
 "Import Cancelled" = "Import Cancelled";
