@@ -91,7 +91,8 @@ def clean_preferences():
 CHANNEL_CASES = ('channel-stable', 'channel-opt-in', 'channel-opt-out', 'channel-tampered', 'channel-staged-opt-out')
 
 
-SIGNED_NEXT_CASES = ('signed-next', 'signed-tampered', 'signed-unsigned')
+SIGNED_REJECTION_CASES = ('signed-tampered', 'signed-unsigned', 'signed-wrong-bundle', 'signed-missing-bundle', 'signed-package')
+SIGNED_NEXT_CASES = ('signed-next', *SIGNED_REJECTION_CASES)
 
 
 def case_versions(name):
@@ -248,7 +249,7 @@ def case(work, name, evidence):
                 shutil.copyfile(valid, work / 'feed/appcast.xml')
                 time.sleep(.5)  # Let Sparkle finish scheduling after the previous cycle.
                 command('check')
-            if name in ('broken', 'signed-tampered', 'signed-unsigned', 'channel-tampered'):
+            if name in ('broken', *SIGNED_REJECTION_CASES, 'channel-tampered'):
                 wait(lambda _: 'aborted-code-' in log.read_text(), 'signature rejection')
                 checks[name.replace('-', '_') + '_has_no_card'] = not state()['update']['card']
                 checks['rejected_before_archive_download'] = name == 'broken' or archive_requests() == 0
@@ -284,6 +285,8 @@ def case(work, name, evidence):
             checks['new_version'] = after['update']['version'] == new_version
             installed_info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
             checks['installed_requires_signed_feed'] = installed_info.get('SURequireSignedFeed') is True
+            checks['installed_requires_feed_identity'] = installed_info.get('SURequireFeedBundleIdentifier') is True
+            checks['installed_disallows_packages'] = installed_info.get('SUAllowsPackageUpdates') is False
             checks['session_restored'] = after['update']['tabs'] == before
             checks['no_standard_windows_after'] = not any('SU' in c or 'SPU' in c for c in after['update']['windowClasses'])
             if name == 'channel-opt-in':
@@ -892,7 +895,7 @@ def main():
 
             def do_GET(self):
                 with (work / 'requests.log').open('a') as handle:
-                    handle.write('archive\n' if self.path.endswith('.zip') else 'delta\n' if self.path.endswith('.delta') else 'feed\n')
+                    handle.write('archive\n' if self.path.endswith(('.zip', '.pkg')) else 'delta\n' if self.path.endswith('.delta') else 'feed\n')
                 super().do_GET()
         server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=feed))
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -932,6 +935,8 @@ try key.publicKey.rawRepresentation.base64EncodedData().write(to: URL(fileURLWit
                         SUFeedURL='http://127.0.0.1:%d/appcast.xml' % server.server_port,
                         NSAppTransportSecurity={'NSAllowsLocalNetworking': True})
             info['SURequireSignedFeed'] = True
+            info['SURequireFeedBundleIdentifier'] = True
+            info['SUAllowsPackageUpdates'] = False
             info['OrbitBundleSealQualification'] = any(name in SEAL_CASES for name in args.cases)
             infofile.write_bytes(plistlib.dumps(info))
             sign_chromium_bundle(base)
@@ -941,6 +946,7 @@ try key.publicKey.rawRepresentation.base64EncodedData().write(to: URL(fileURLWit
             copy(base, legacy)
             legacy_info = dict(info)
             legacy_info.pop('SURequireSignedFeed')
+            legacy_info.pop('SURequireFeedBundleIdentifier')
             (legacy / 'Contents/Info.plist').write_bytes(plistlib.dumps(legacy_info))
             sign_chromium_bundle(legacy)
             previous = None
@@ -977,7 +983,8 @@ try key.publicKey.rawRepresentation.base64EncodedData().write(to: URL(fileURLWit
                 archive = feed / ('update-%s.zip' % version)
                 run('/usr/bin/ditto', '-c', '-k', '--keepParent', target, archive)
                 signature = subprocess.check_output([str(sparkle), '--ed-key-file', str(key), str(archive)], text=True).strip()
-                xml = ('<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>'
+                xml = ('<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>'
+                       '<sparkle:bundleIdentifier>' + TEST_ID + '</sparkle:bundleIdentifier><item>'
                        '<sparkle:version>%s</sparkle:version><sparkle:shortVersionString>%s</sparkle:shortVersionString>'
                        '<enclosure url="http://127.0.0.1:%d/update-%s.zip" type="application/octet-stream" %s/>'
                        '</item></channel></rss>') % (version, info['CFBundleShortVersionString'], server.server_port, version, signature)
@@ -1001,9 +1008,19 @@ try key.publicKey.rawRepresentation.base64EncodedData().write(to: URL(fileURLWit
                 nightly = signed_feed(work / 'channel-nightly.xml', nightly_xml('2'))
                 newer_nightly = signed_feed(work / 'channel-newer-nightly.xml', nightly_xml('4'))
                 following = (work / 'unsigned-3.xml').read_text().replace('</channel>',
-                    nightly_xml('2').split('<channel>')[1].split('</channel>')[0] + '</channel>')
+                    '<item>' + nightly_xml('2').split('<item>', 1)[1].split('</channel>')[0] + '</channel>')
                 signed_feed(work / 'channel-stable-next.xml', following)
-            empty = signed_feed(work / 'empty.xml', '<rss><channel/></rss>')
+            empty = signed_feed(work / 'empty.xml',
+                '<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>'
+                '<sparkle:bundleIdentifier>' + TEST_ID + '</sparkle:bundleIdentifier></channel></rss>')
+            identity = '<sparkle:bundleIdentifier>' + TEST_ID + '</sparkle:bundleIdentifier>'
+            signed_feed(work / 'signed-wrong-bundle.xml', (work / 'unsigned-3.xml').read_text().replace(
+                identity, '<sparkle:bundleIdentifier>invalid.fixture</sparkle:bundleIdentifier>'))
+            signed_feed(work / 'signed-missing-bundle.xml', (work / 'unsigned-3.xml').read_text().replace(identity, ''))
+            # A signed feed and archive are insufficient when the host disallows package installs.
+            # The payload is still the inert app ZIP; rejection must precede any download.
+            signed_feed(work / 'signed-package.xml', (work / 'unsigned-3.xml').read_text().replace(
+                '<enclosure ', '<enclosure sparkle:installationType="package" '))
             broken = signed_feed(work / 'broken.xml', re.sub(
                 r'sparkle:edSignature="[^"]+"', 'sparkle:edSignature="' + base64.b64encode(bytes(64)).decode() + '"',
                 (work / 'unsigned-2.xml').read_text()))
@@ -1046,6 +1063,8 @@ try key.publicKey.rawRepresentation.base64EncodedData().write(to: URL(fileURLWit
                     content = tampered
                 if name == 'signed-unsigned':
                     content = (work / 'unsigned-3.xml').read_bytes()
+                if name in ('signed-wrong-bundle', 'signed-missing-bundle', 'signed-package'):
+                    content = (work / (name + '.xml')).read_bytes()
                 (feed / 'appcast.xml').write_bytes(content)
                 run('/usr/bin/lockf', '-k', '/tmp/orbit-gui-slot.lock', sys.executable, __file__, '--case', name,
                     '--work', work, '--evidence', args.evidence)

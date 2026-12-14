@@ -93,14 +93,27 @@ enum OrbitUpdateFeed {
             return try latestVersion(data: data, allowedChannels: allowedChannels, phasing: phasing)
         }
         guard let key = info["SUPublicEDKey"] as? String else { throw URLError(.cannotParseResponse) }
-        return try latestVersion(data: verifiedContent(data, publicKey: key), allowedChannels: allowedChannels, phasing: phasing)
+        let content = try verifiedContent(data, publicKey: key)
+        var identifier: String?
+        if info["SURequireFeedBundleIdentifier"] as? Bool == true {
+            guard let value = info["CFBundleIdentifier"] as? String, !value.isEmpty else {
+                throw URLError(.cannotParseResponse)
+            }
+            identifier = value
+        }
+        return try latestVersion(data: content, allowedChannels: allowedChannels, phasing: phasing,
+                                 bundleIdentifier: identifier)
     }
 
-    static func latestVersion(data: Data, allowedChannels: Set<String> = [], phasing: Phasing? = nil) throws -> String {
+    static func latestVersion(data: Data, allowedChannels: Set<String> = [], phasing: Phasing? = nil,
+                              bundleIdentifier: String? = nil) throws -> String {
         let reader = Reader()
         let parser = XMLParser(data: data)
         parser.delegate = reader
         guard parser.parse() else { throw URLError(.cannotParseResponse) }
+        if let bundleIdentifier, reader.bundleIdentifiers != [bundleIdentifier] {
+            throw URLError(.cannotParseResponse)
+        }
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let currentOS = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
         guard let latest = reader.items.filter({ item in
@@ -122,6 +135,7 @@ enum OrbitUpdateFeed {
     }
     private final class Reader: NSObject, XMLParserDelegate {
         var items: [Item] = []
+        var bundleIdentifiers: [String] = []
         private var path: [String] = []
         private var item = Item()
         private var text = ""
@@ -139,6 +153,9 @@ enum OrbitUpdateFeed {
         }
         func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
         func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+            if path == ["rss", "channel", "sparkle:bundleIdentifier"] {
+                bundleIdentifiers.append(text.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
             if path.count == 4 && path.prefix(3) == ["rss", "channel", "item"] {
                 let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 switch elementName {
