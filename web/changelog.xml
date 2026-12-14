@@ -4,10 +4,51 @@
   <title>Circa releases</title>
   <link href="https://circabrowser.com/changelog.xml" rel="self" />
   <link href="https://circabrowser.com/changelog" rel="alternate" />
-  <updated>2026-12-13T00:00:00Z</updated>
+  <updated>2026-12-14T00:00:00Z</updated>
   <author>
     <name>Circa</name>
   </author>
+  <entry>
+    <id>https://circabrowser.com/changelog/0.79.1/</id>
+    <title>0.79.1 — Automatic updates require a signed feed that identifies Circa.</title>
+    <link href="https://circabrowser.com/changelog/0.79.1/" />
+    <updated>2026-12-14T00:00:00Z</updated>
+    <published>2026-12-14T00:00:00Z</published>
+    <category term="stable" />
+    <summary>Automatic updates require a signed feed that identifies Circa.
+
+2 fixed
+
+## Fixed
+
+- Updated Sparkle to 2.11.0 with its latest security and reliability fixes. Signed update feeds must identify Circa before an update can be offered; unused package installers are disabled.
+- Refreshed the built-in advertising and tracking protection lists.
+
+## Known limits
+
+- Chromium remains on the maintained 160.0.8195.40 engine. This release does not change website compatibility.
+
+Engine / bundled components: Chromium 160.0.8195.40; maintained engine r35; Sparkle 2.11.0; EasyList / EasyPrivacy pin 724ee21004759dd34d3a1aa2b12fef30b68de6a4
+</summary>
+    <content type="html">&lt;article class="release" id="v0.79.1" data-version="0.79.1" data-channel="stable" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.79.1" aria-label="Link to version 0.79.1"&gt;0.79.1&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-14"&gt;December 14, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Stable&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Automatic updates require a signed feed that identifies Circa.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;2 fixed&lt;/p&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Updated Sparkle to 2.11.0 with its latest security and reliability fixes. Signed update feeds must identify Circa before an update can be offered; unused package installers are disabled.&lt;/li&gt;
+    &lt;li&gt;Refreshed the built-in advertising and tracking protection lists.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Known limits&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Chromium remains on the maintained 160.0.8195.40 engine. This release does not change website compatibility.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;p class="release-engine"&gt;Engine / bundled components: Chromium 160.0.8195.40; maintained engine r35; Sparkle 2.11.0; EasyList / EasyPrivacy pin 724ee21004759dd34d3a1aa2b12fef30b68de6a4&lt;/p&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.79.1/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
   <entry>
     <id>https://circabrowser.com/changelog/0.79.0/</id>
     <title>0.79.0 — Set up your first Space and choose how AI can help in Circa.</title>
