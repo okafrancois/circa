@@ -14,13 +14,13 @@
   `scripts/package_ci_engine.py` produces the archive and descriptor for `release/engine.json`.
 - Install Xcode/CLT, Python 3, CMake, Ninja, and `gh`; authenticate `gh` for the public
   repository `okafrancois/circa`. Nothing is published without `--publish`.
-- Sparkle **2.10.1** is downloaded from its official GitHub release and SHA-256 checked.
-  Source: https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1
+- Sparkle **2.11.0** is downloaded from its official GitHub release and SHA-256 checked.
+  Source: https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0
 
 ## Production EdDSA key (PM + user, not created by this implementation)
 1. Run `python3 scripts/sparkle_setup.py` to fetch the pinned tools.
-2. Run `.tools/sparkle-2.10.1/bin/generate_keys --account orbit-browser` once.
-3. Back up securely with `.tools/sparkle-2.10.1/bin/generate_keys --account orbit-browser -x /secure/backup/orbit-ed-key`.
+2. Run `.tools/sparkle-2.11.0/bin/generate_keys --account orbit-browser` once.
+3. Back up securely with `.tools/sparkle-2.11.0/bin/generate_keys --account orbit-browser -x /secure/backup/orbit-ed-key`.
 4. Put only the printed public key in `public_ed_key`. Keep the backup outside Git.
    Local releases read the private key from the Keychain. Hosted releases receive the exported
    key as the `CIRCA_SPARKLE_PRIVATE_KEY` secret (see below). Alternatively use an external private
@@ -74,11 +74,13 @@
 - Feed: `https://github.com/<repository>/releases/download/update-feed/appcast.xml`.
   The feed is signed: builds set `SURequireSignedFeed`, `generate_appcast` embeds the EdDSA
   feed signature, `release.py` re-signs idempotently with `sign_update`, requires the trailer and
-  verifies it against `public_ed_key` before publishing. Builds without the key still read the
+  verifies it against `public_ed_key` before publishing. Feeds must carry exactly one channel-level
+  `sparkle:bundleIdentifier` matching the host (`SURequireFeedBundleIdentifier`). Package
+  updates are disabled (`SUAllowsPackageUpdates=false`); Circa distributes app archives. Builds without the key still read the
   signed feed, so the first signed release is also the transition. Editing a published feed by
   hand invalidates it for every current build: regenerate or re-sign it instead.
   `scripts/test_update_ux.py` covers the transition, the next signed feed and tampered or
-  unsigned feeds (`signed-*` cases).
+  unsigned feeds, feeds bound to another or no application, and package offers (`signed-*` cases).
   For an engine migration, also run `--cases engine-transition --previous-app <verified-previous-app>`
   with the new product as `--source-app`. This re-signs a temporary copy of the previous
   product as a confined mock fixture and checks installation, relaunch and session restoration
@@ -135,7 +137,7 @@
 - One signed `update-feed/appcast.xml` serves everyone. Stable items have no channel; nightly
   items have `<sparkle:channel>nightly</sparkle:channel>`. Sparkle's delegate and the app's
   signed-feed freshness check both admit nightly only for opted-in users. Stable is always
-  admitted. Sparkle 2.10.1 supports this directly (`allowedChannels`, `generate_appcast --channel`).
+  admitted. Sparkle 2.11.0 supports this directly (`allowedChannels`, `generate_appcast --channel`).
 - **Cut a nightly:** choose the upcoming stable X.Y.Z and next N; commit 1–3 lines
   of user-facing notes to `release/notes/nightly/X.Y.Z-nightly.N.md`, then create and push
   `vX.Y.Z-nightly.N` through the normal release workflow. Locally, prepare with
@@ -195,7 +197,7 @@
 
 - Every stable candidate is generated with `generate_appcast --phased-rollout-interval 86400`:
   its item carries `<sparkle:phasedRolloutInterval>86400</sparkle:phasedRolloutInterval>` and
-  a `pubDate`. Sparkle 2.10.1 splits installations into seven random, persistent groups
+  a `pubDate`. Sparkle 2.11.0 splits installations into seven random, persistent groups
   (`SUUpdateGroupIdentifier` % 7); group N sees the update N days after `pubDate` on scheduled
   background checks, so everyone has it after six days. Nightly items and isolated
   `--local-test-root` updater feeds are never phased.

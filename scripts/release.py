@@ -66,7 +66,8 @@ def update_info(info, config, version, build, local_test_root=None, feed_url=Non
                 CFBundleVersion=str(build), OrbitDeveloperTeamID=config.get('team_id', ''),
                 OrbitRepository=config['repository'], SUFeedURL=feed_url or update_feed_url(config['repository']),
                 SUPublicEDKey=key, SUEnableAutomaticChecks=True, SUAllowsAutomaticUpdates=True,
-                SUVerifyUpdateBeforeExtraction=True, SURequireSignedFeed=True, SUAutomaticallyUpdate=True,
+                SUVerifyUpdateBeforeExtraction=True, SURequireSignedFeed=True, SURequireFeedBundleIdentifier=True,
+                SUAllowsPackageUpdates=False, SUAutomaticallyUpdate=True,
                 SUScheduledCheckInterval=3600, LSFileQuarantineEnabled=True)
     for name in ('OrbitSyntheticBundle', 'OrbitDataRoot', 'OrbitUseMockKeychain', 'OrbitUpdaterLocalTest',
                  'LSUIElement', 'LSBackgroundOnly'):
@@ -350,11 +351,15 @@ def verify_feed_signature(path, public_key):
         run('swift', ROOT / 'scripts/sparkle_verify.swift', public_key, signature, content.name)
 
 
-def validate_appcast(path, build):
+def validate_appcast(path, build, bundle_id):
     """A publishable feed must offer this build as a full update, regardless of deltas, and be signed."""
     feed_signature(Path(path).read_bytes())
     namespace = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
-    items = ET.parse(path).findall('./channel/item')
+    tree = ET.parse(path)
+    identifiers = tree.findall('./channel/' + namespace + 'bundleIdentifier')
+    if not bundle_id or len(identifiers) != 1 or identifiers[0].text != bundle_id:
+        raise ValueError('Appcast must be bound to the exact application bundle identifier')
+    items = tree.findall('./channel/item')
     versions = [int(item.findtext(namespace + 'version') or
                     item.find('enclosure').get(namespace + 'version', '0')) for item in items]
     if not versions or max(versions) != build:
@@ -775,7 +780,7 @@ def main():
     # generate_appcast signs the feed when the new archive requires it; signing again is idempotent
     # and also covers an older feed in the archive directory.
     run(sparkle / 'bin/sign_update', *signing, feed, capture_output=True)
-    validate_appcast(feed, build)
+    validate_appcast(feed, build, config['bundle_id'])
     validate_rollout(feed, build, nightly, critical, bool(args.local_test_root))
     verify_feed_signature(feed, config['public_ed_key'])
     if args.publish:

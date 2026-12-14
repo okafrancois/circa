@@ -123,6 +123,20 @@ jobs:
           python3 native/OrbitChromium/Tests/FaviconR2/run_callbacks.py
           cmake --build "$BUILD" --target FaviconReplayTests
           "$BUILD/Tests/FaviconReplayTests" native/OrbitChromium/build/favicon-r2/callback
+      - name: Qualify signed update feeds and application identity
+        run: |
+          ENGINE_FLAVOR=$(python3 -c 'import json; print(json.load(open("release/config.json"))["cef_flavor"])')
+          python3 scripts/test_update_ux.py --source-app "native/OrbitChromium/build/app-$ENGINE_FLAVOR/product/Orbit.app" --cases signed-transition signed-next signed-tampered signed-unsigned signed-wrong-bundle signed-missing-bundle signed-package --evidence "$RUNNER_TEMP/signed-update-feeds"
+      - name: Retain signed update feed evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Circa-signed-feeds-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/signed-update-feeds/*.json
+            ${{ runner.temp }}/signed-update-feeds/*.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Update preservation gate (published release to this build)
         # The same mandatory gate as release.py: sign-ins and installed extensions survive the
         # update from the current public release. No credentials; fails if the GUI is unavailable.

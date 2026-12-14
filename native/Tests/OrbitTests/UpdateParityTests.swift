@@ -126,6 +126,22 @@ struct UpdateParityTests {
         }
         // Bundles from before the requirement keep reading the unsigned hint.
         #expect(try OrbitUpdateFeed.latestVersion(data: Data(xml.utf8), info: [:]) == "27")
+
+        let identifier = "io.github.okatech.orbit.test.update"
+        let binding = "<sparkle:bundleIdentifier>\(identifier)</sparkle:bundleIdentifier>"
+        let bound = xml.replacingOccurrences(of: "<channel>", with: "<channel>" + binding)
+        let boundInfo: [String: Any] = ["SURequireSignedFeed": true, "SUPublicEDKey": publicKey,
+                                      "SURequireFeedBundleIdentifier": true, "CFBundleIdentifier": identifier]
+        #expect(try OrbitUpdateFeed.latestVersion(data: signed(bound), info: boundInfo) == "27")
+        // Even a legitimately signed feed for another application cannot refresh a staged update.
+        for invalid in [xml, bound.replacingOccurrences(of: identifier, with: "other.fixture"),
+                        bound.replacingOccurrences(of: binding, with: binding + binding),
+                        xml.replacingOccurrences(of: "<item>", with: "<item>" + binding)] {
+            #expect(throws: (any Error).self) { try OrbitUpdateFeed.latestVersion(data: signed(invalid), info: boundInfo) }
+        }
+        var missingIdentity = boundInfo
+        missingIdentity.removeValue(forKey: "CFBundleIdentifier")
+        #expect(throws: (any Error).self) { try OrbitUpdateFeed.latestVersion(data: signed(bound), info: missingIdentity) }
     }
 
     @Test("A pending intermediate update is cancelled before downloading the latest and never offered")

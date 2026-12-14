@@ -77,6 +77,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(info['SUAllowsAutomaticUpdates'])
         self.assertTrue(info['SUVerifyUpdateBeforeExtraction'])
         self.assertIs(info['SURequireSignedFeed'], True)
+        self.assertIs(info['SURequireFeedBundleIdentifier'], True)
+        self.assertIs(info['SUAllowsPackageUpdates'], False)
         self.assertTrue(info['SUAutomaticallyUpdate'])
         self.assertEqual(info['SUFeedURL'], release.update_feed_url(self.config['repository']))
 
@@ -245,7 +247,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('*rollout_arguments(nightly, critical, bool(args.local_test_root))',
                       source[generate:source.index('archives)', generate)])
         check = source.index('validate_rollout(feed, build, nightly, critical, bool(args.local_test_root))')
-        self.assertLess(source.index('validate_appcast(feed, build)'), check)
+        self.assertLess(source.index("validate_appcast(feed, build, config['bundle_id'])"), check)
         self.assertLess(check, source.index('publish_release(config, version, archive, dmg, archives'))
         self.assertIn("critical = notes is not None and load(notes, ROOT).update == 'critical'", source)
 
@@ -291,18 +293,19 @@ class ReleaseTests(unittest.TestCase):
 
     def test_feed_requires_the_newest_release_and_a_full_signed_archive(self):
         content = ('<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>'
+                   '<sparkle:bundleIdentifier>io.github.okatech.orbit</sparkle:bundleIdentifier>'
                    '<item><sparkle:version>27</sparkle:version><enclosure url="https://example.test/latest.zip" '
                    'sparkle:edSignature="test"/><sparkle:deltas><enclosure sparkle:version="999"/></sparkle:deltas></item>'
                    '<item><sparkle:version>25</sparkle:version></item></channel></rss>')
         with tempfile.TemporaryDirectory() as temporary:
             feed = Path(temporary) / 'appcast.xml'
             feed.write_bytes(self.signed(content))
-            release.validate_appcast(feed, 27)
+            release.validate_appcast(feed, 27, self.config['bundle_id'])
             with self.assertRaises(ValueError):
-                release.validate_appcast(feed, 25)
+                release.validate_appcast(feed, 25, self.config['bundle_id'])
             feed.write_bytes(self.signed(content.replace('sparkle:edSignature="test"', '')))
             with self.assertRaises(ValueError):
-                release.validate_appcast(feed, 27)
+                release.validate_appcast(feed, 27, self.config['bundle_id'])
 
     def test_feed_signature_is_required_and_covers_the_whole_feed(self):
         content = ('<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>'
@@ -315,7 +318,7 @@ class ReleaseTests(unittest.TestCase):
             feed = Path(temporary) / 'appcast.xml'
             feed.write_text(content)
             with self.assertRaisesRegex(ValueError, 'feed signature'):
-                release.validate_appcast(feed, 27)
+                release.validate_appcast(feed, 27, self.config['bundle_id'])
         tampered = self.signed(content).replace(b'<sparkle:version>27', b'<sparkle:version>28')
         release.feed_signature(tampered)  # Same length: only the cryptographic check can reject it.
         for data in [self.signed(content).replace(b'</rss>', b'</rss>\n'), self.signed(content) + b'<extra/>',
@@ -323,13 +326,35 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.feed_signature(data)
 
+    def test_feed_identity_must_match_exactly_once_at_channel_scope(self):
+        identity = '<sparkle:bundleIdentifier>io.github.okatech.orbit</sparkle:bundleIdentifier>'
+        item = ('<item><sparkle:version>27</sparkle:version>'
+                '<enclosure url="https://example.test/latest.zip" sparkle:edSignature="test"/></item>')
+        def feed(binding, entry=item):
+            return ('<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>'
+                    + binding + entry + '</channel></rss>')
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'appcast.xml'
+            path.write_bytes(self.signed(feed(identity)))
+            release.validate_appcast(path, 27, self.config['bundle_id'])
+            for content in [feed(''), feed(identity.replace('orbit</', 'other</')),
+                            feed(identity + identity), feed('', item.replace('<item>', '<item>' + identity))]:
+                path.write_bytes(self.signed(content))
+                with self.assertRaisesRegex(ValueError, 'bundle identifier'):
+                    release.validate_appcast(path, 27, self.config['bundle_id'])
+
     def test_every_product_plist_requires_a_signed_feed(self):
         spec = importlib.util.spec_from_file_location('orbit_app_info', Path(__file__).parent / 'orbit-app.py')
         packaging = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(packaging)
-        self.assertIs(packaging.bundle_info('0.1.0')['SURequireSignedFeed'], True)
+        info = packaging.bundle_info('0.1.0')
+        self.assertIs(info['SURequireSignedFeed'], True)
+        self.assertIs(info['SURequireFeedBundleIdentifier'], True)
+        self.assertIs(info['SUAllowsPackageUpdates'], False)
         template = (Path(__file__).parents[1] / 'native/OrbitChromium/App/Info.plist.in').read_text()
         self.assertIn('<key>SURequireSignedFeed</key><true/>', template)
+        self.assertIn('<key>SURequireFeedBundleIdentifier</key><true/>', template)
+        self.assertIn('<key>SUAllowsPackageUpdates</key><false/>', template)
 
     def test_synthetic_roots_do_not_leak_into_product(self):
         info = release.update_info({'OrbitDataRoot': '/tmp/test', 'OrbitSyntheticBundle': True,
