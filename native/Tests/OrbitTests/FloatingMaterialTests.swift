@@ -164,6 +164,10 @@ struct FloatingAlertMaterialTests {
         #expect(content.bounds.width >= 480)
         #expect(alert.buttons.allSatisfy { $0.target === alert })
         #expect(alert.buttons.map(\.tag) == [0, 1])
+        let primary = try #require(alert.buttons.first)
+        #expect(alert.window.defaultButtonCell === primary.cell)
+        #expect(primary.contentTintColor == nil)
+        #expect(primary.bezelColor == nil)
     }
 }
 }

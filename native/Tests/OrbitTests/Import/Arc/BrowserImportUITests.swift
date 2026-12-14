@@ -27,6 +27,29 @@ private final class ReviewProfileEngine: BrowserEngine {
 }
 
 struct BrowserImportUITests {
+    @Test("The browser picker offers a local Arc sidebar as one source alongside detected profiles")
+    func localSidebarChoice() throws {
+        let root = try ArcSyntheticData.temporaryDirectory("local-picker")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let profile = BrowserImportSourceProfile(directory: "Default", name: "Work")
+        let chrome = BrowserImportChoice(descriptor: ChromiumImportRegistry.descriptors[0], root: root, profile: profile)
+        let source = root.appendingPathComponent("source")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        #expect(BrowserImportInventory.pickerChoices([chrome], arcRoot: source).count == 1)
+        // The metadata check must succeed even without parseable content or a Local State file.
+        try Data().write(to: source.appendingPathComponent("StorableSidebar.json"))
+        #expect(BrowserImportInventory.pickerChoices([], arcRoot: nil).isEmpty)
+        let only = BrowserImportInventory.pickerChoices([], arcRoot: source)
+        try #require(only.count == 1)
+        #expect(only[0].isArc && only[0].profile == nil)
+        #expect(only[0].title == "Arc")
+        #expect(only[0].root == source)
+        let choices = BrowserImportInventory.pickerChoices([chrome], arcRoot: source)
+        #expect(choices.map(\.descriptor.id) == ["arc", chrome.descriptor.id])
+        let requested = BrowserImportPreselection(sourceID: chrome.descriptor.id, profileDirectory: profile.directory)
+        #expect(requested.match(in: choices)?.profile == profile)
+    }
+
     @Test func metadataOnlyInventoryKeepsProfilesAndUnavailableSources() throws {
         let root = URL(fileURLWithPath: "/private/tmp/import-ui-test-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

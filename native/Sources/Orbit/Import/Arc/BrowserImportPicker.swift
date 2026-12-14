@@ -6,15 +6,25 @@ struct BrowserImportChoice: Sendable {
     let descriptor: BrowserImportDescriptor
     let root: URL
     let profile: BrowserImportSourceProfile?
+    var isArc: Bool { descriptor.id == ArcBrowserImportAdapter().descriptor.id }
     var isSafari: Bool { descriptor.id == "safari" }
     var isFirefox: Bool { FirefoxImportRegistry.descriptors.contains(descriptor) }
     var title: String {
+        if isArc { return descriptor.name }
         if isSafari && profile == nil { return uiFormat("%@ — Export ZIP", descriptor.name) }
         return uiFormat("%@ — %@", descriptor.name, profile?.name ?? uiText("Profile unavailable"))
     }
 }
 
 enum BrowserImportInventory {
+    /// A single local sidebar can span several profiles. Offer it as one import, even
+    /// after uninstalling the source app. Discovery never needs to open the sidebar.
+    static func pickerChoices(_ profiles: [BrowserImportChoice], arcRoot: URL?) -> [BrowserImportChoice] {
+        guard let arcRoot, ArcImportText.localFilesHint(source: arcRoot) != nil else { return profiles }
+        let local = BrowserImportChoice(descriptor: ArcBrowserImportAdapter().descriptor, root: arcRoot, profile: nil)
+        return [local] + profiles
+    }
+
     static func choices(descriptors: [BrowserImportDescriptor], support: URL) -> [BrowserImportChoice] {
         descriptors.flatMap { descriptor -> [BrowserImportChoice] in
             let root = support.appendingPathComponent(descriptor.supportPath)
@@ -55,13 +65,12 @@ private final class BrowserImportSourcePopup: NSPopUpButton, NSMenuDelegate {
 
 @MainActor
 final class BrowserImportPicker {
-    func choose(_ choices: [BrowserImportChoice], exportProfile: Bool = false, localFilesHint: String? = nil) -> BrowserImportChoice? {
+    func choose(_ choices: [BrowserImportChoice], exportProfile: Bool = false) -> BrowserImportChoice? {
         let alert = OrbitFloatingMaterial.alert()
         alert.messageText = uiText("Import from Another Browser")
 
         if choices.isEmpty {
             alert.informativeText = uiText("No supported browsers were detected. Install a supported browser, then try again.")
-            if let localFilesHint { alert.informativeText += "\n\n" + localFilesHint }
             alert.addButton(withTitle: uiText("OK"))
             alert.runModal()
             return nil
@@ -69,7 +78,7 @@ final class BrowserImportPicker {
         alert.informativeText = exportProfile
             ? uiText("Choose a profile from the selected export. Any shared bookmarks and passwords will be added to its new Circa profile.")
             : uiText("Choose a browser and profile. Circa reads profile names here; no passwords or browsing data are read until you continue.")
-        if let localFilesHint { alert.informativeText += "\n\n" + localFilesHint }
+        if choices.contains(where: \.isArc) { alert.informativeText += "\n\n" + ArcImportText.localFilesHint }
         let popup = BrowserImportSourcePopup(frame: NSRect(x: 0, y: 0, width: 360, height: 28), pullsDown: false)
         let menu = NSMenu()
         for choice in choices { menu.addItem(withTitle: choice.title, action: nil, keyEquivalent: "") }

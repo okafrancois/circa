@@ -277,8 +277,8 @@ final class OrbitFrostAlert: NSAlert {
             button.target = self
             button.action = #selector(choose(_:))
         }
-        buttons.first?.bezelColor = .controlAccentColor
-        buttons.first?.contentTintColor = OrbitFloatingMaterial.accentText
+        // The default cell lets AppKit pair the title with the rendered bezel in
+        // each appearance. Its actual fill can differ from the raw accent color.
         localPanel = panel
         return panel
     }

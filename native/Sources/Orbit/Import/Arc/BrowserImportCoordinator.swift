@@ -9,13 +9,13 @@ final class BrowserImportCoordinator {
     private let progress = ArcImportAlertPresenter(browserImport: true)
     private var cancelCurrent: (() -> Void)?
 
-    static func localFilesHint(_ configuration: OrbitProductConfiguration) -> String? {
+    private static func arcRoot(_ configuration: OrbitProductConfiguration) -> URL? {
         let arguments = ProcessInfo.processInfo.arguments
         guard !configuration.usesMockKeychain || arguments.contains("--arc-import-source") else { return nil }
         let source = OrbitImportLaunchOptions.source(arguments)
         if configuration.usesMockKeychain,
            (try? BrowserImportUISynthetic.checkDirectory(source, configuration: configuration)) == nil { return nil }
-        return ArcImportText.localFilesHint(source: source)
+        return source
     }
 
     /// `preselected` (first-run onboarding) replaces the picker when that source and profile are
@@ -28,11 +28,23 @@ final class BrowserImportCoordinator {
               target.location.sessionFile == configuration.sessionFile else { NSSound.beep(); return }
         isRunning = true
         Task {
-            defer { isRunning = false; progress.hideProgress(); cancelCurrent = nil }
+            var handOffToArc = false
+            defer {
+                isRunning = false
+                progress.hideProgress()
+                cancelCurrent = nil
+                // The dedicated importer checks that the generic picker has finished.
+                if handOffToArc { application.startArcImport() }
+            }
             do {
-                let choices = try await Self.inventory(configuration)
-                let chosen = preselected.flatMap { $0.match(in: choices) } ?? picker.choose(choices, localFilesHint: Self.localFilesHint(configuration))
-                guard var choice = chosen, picker.explain(choice) else { return }
+                let profiles = try await Self.inventory(configuration)
+                let choices = BrowserImportInventory.pickerChoices(profiles, arcRoot: Self.arcRoot(configuration))
+                guard var choice = preselected.flatMap({ $0.match(in: choices) }) ?? picker.choose(choices) else { return }
+                if choice.isArc {
+                    handOffToArc = true
+                    return
+                }
+                guard picker.explain(choice) else { return }
                 var csv: Data?
                 if choice.isFirefox {
                     switch picker.passwordCSVChoice() {
