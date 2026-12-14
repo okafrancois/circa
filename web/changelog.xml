@@ -9,6 +9,36 @@
     <name>Circa</name>
   </author>
   <entry>
+    <id>https://circabrowser.com/changelog/0.79.2-nightly.2/</id>
+    <title>0.79.2-nightly.2 — Circa imports your Spaces and tabs before asking about saved logins.</title>
+    <link href="https://circabrowser.com/changelog/0.79.2-nightly.2/" />
+    <updated>2026-12-14T00:00:00Z</updated>
+    <published>2026-12-14T00:00:00Z</published>
+    <category term="nightly" />
+    <summary>Circa imports your Spaces and tabs before asking about saved logins.
+
+2 fixed
+
+## Fixed
+
+- A missing recovery key for saved logins could stop a sidebar import after restart. Circa now imports Spaces, folders, tabs and history separately. You can decide whether to bring over passwords and site connections afterward.
+- If an import fails during restart, Circa now explains common causes such as a busy session or low disk space. It saves only an error category, without file paths or browsing details.
+</summary>
+    <content type="html">&lt;article class="release" id="v0.79.2-nightly.2" data-version="0.79.2-nightly.2" data-channel="nightly" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.79.2-nightly.2" aria-label="Link to version 0.79.2-nightly.2"&gt;0.79.2-nightly.2&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-14"&gt;December 14, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Nightly&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Circa imports your Spaces and tabs before asking about saved logins.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;2 fixed&lt;/p&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;A missing recovery key for saved logins could stop a sidebar import after restart. Circa now imports Spaces, folders, tabs and history separately. You can decide whether to bring over passwords and site connections afterward.&lt;/li&gt;
+    &lt;li&gt;If an import fails during restart, Circa now explains common causes such as a busy session or low disk space. It saves only an error category, without file paths or browsing details.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.79.2-nightly.2/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
+  <entry>
     <id>https://circabrowser.com/changelog/0.79.2-nightly.1/</id>
     <title>0.79.2-nightly.1 — Circa makes browser imports easier to find and dialog buttons easier to read.</title>
     <link href="https://circabrowser.com/changelog/0.79.2-nightly.1/" />
