@@ -61,6 +61,10 @@ final class BrowserPageDialogView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        updateCardColors()
+    }
+
+    private func updateCardColors() {
         card.layer?.backgroundColor = NSColor.windowBackgroundColor.resolvedCGColor(for: effectiveAppearance)
         card.layer?.borderColor = NSColor.separatorColor.resolvedCGColor(for: effectiveAppearance)
     }
@@ -97,8 +101,8 @@ final class BrowserPageDialogView: NSView {
     private func build() {
         card.wantsLayer = true
         card.layer?.cornerRadius = 12
-        card.layer?.backgroundColor = BrandPalette.pageWhite.cgColor
-        card.layer?.borderColor = NSColor.separatorColor.cgColor
+        // A dialog opened in the current appearance may never receive a change callback.
+        updateCardColors()
         card.layer?.borderWidth = 0.5
         card.shadow = {
             let shadow = NSShadow()

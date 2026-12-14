@@ -155,6 +155,26 @@ struct NativePageInteractionTests {
                 "beforeunload never offers prevention")
     }
 
+    @Test("Reload dialogs use the system card colors from creation through appearance changes")
+    func reloadDialogAppearance() throws {
+        let spec = BrowserPageDialogText.spec(for: BrowserJavaScriptDialog(kind: .beforeUnload(isReload: true),
+                                                                         message: "", origin: nil),
+                                              offersPrevention: false)
+        let dialog = BrowserPageDialogView(spec: spec) { _ in }
+        let card = try #require(dialog.subviews.first)
+        func checkColors() {
+            #expect(card.layer?.backgroundColor == NSColor.windowBackgroundColor.resolvedCGColor(for: card.effectiveAppearance))
+            #expect(card.layer?.borderColor == NSColor.separatorColor.resolvedCGColor(for: card.effectiveAppearance))
+        }
+        // A window can already have the same appearance, so no change callback is guaranteed.
+        checkColors()
+        for name: NSAppearance.Name in [.darkAqua, .aqua, .darkAqua] {
+            dialog.appearance = try #require(NSAppearance(named: name))
+            #expect(card.effectiveAppearance.name == name)
+            checkColors()
+        }
+    }
+
     @Test("Dialog wording follows Chromium's strings")
     func dialogWording() {
         #expect(BrowserPageDialogText.javaScriptTitle(origin: "http://127.0.0.1:4100") == "127.0.0.1:4100 says")
