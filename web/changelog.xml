@@ -9,6 +9,34 @@
     <name>Circa</name>
   </author>
   <entry>
+    <id>https://circabrowser.com/changelog/0.79.2-nightly.3/</id>
+    <title>0.79.2-nightly.3 — Circa keeps page dialogs readable in light and dark windows.</title>
+    <link href="https://circabrowser.com/changelog/0.79.2-nightly.3/" />
+    <updated>2026-12-14T00:00:00Z</updated>
+    <published>2026-12-14T00:00:00Z</published>
+    <category term="nightly" />
+    <summary>Circa keeps page dialogs readable in light and dark windows.
+
+1 fixed
+
+## Fixed
+
+- When you reload or leave a page with unsaved changes, the warning and Cancel button could appear white on a pale background. Page dialogs now match the window’s appearance as soon as they open.
+</summary>
+    <content type="html">&lt;article class="release" id="v0.79.2-nightly.3" data-version="0.79.2-nightly.3" data-channel="nightly" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.79.2-nightly.3" aria-label="Link to version 0.79.2-nightly.3"&gt;0.79.2-nightly.3&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-14"&gt;December 14, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Nightly&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Circa keeps page dialogs readable in light and dark windows.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;1 fixed&lt;/p&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;When you reload or leave a page with unsaved changes, the warning and Cancel button could appear white on a pale background. Page dialogs now match the window’s appearance as soon as they open.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.79.2-nightly.3/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
+  <entry>
     <id>https://circabrowser.com/changelog/0.79.2-nightly.2/</id>
     <title>0.79.2-nightly.2 — Circa imports your Spaces and tabs before asking about saved logins.</title>
     <link href="https://circabrowser.com/changelog/0.79.2-nightly.2/" />
