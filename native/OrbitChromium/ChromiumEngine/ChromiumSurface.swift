@@ -10,6 +10,7 @@ import OSLog
 @MainActor
 final class ChromiumHostView: NSView {
     weak var surface: ChromiumSurface?
+    var pendingFileDrop: ChromiumFileDrop.Pending?
     var linkActivationModifiers: BrowserModifierKeys = []
     var linkActivation: (point: NSPoint, timestamp: TimeInterval, generation: UInt64)?
     private(set) var paintGeometryGeneration: UInt64 = 0
@@ -1048,6 +1049,15 @@ public final class ChromiumSurface: BrowserEngineSurface {
     func decideNewSurface(url: String?, disposition: Int32, userGesture: Bool, keepsOpener: Bool,
                           reopenable: Bool = false, engineTab: Bool = false) -> ChromiumSurface? {
         guard !isDisposed, let delegate, let engine else { return nil }
+        // Blink requests a new foreground tab only after the document declined the drop.
+        if let host = documentView as? ChromiumHostView, let drop = host.pendingFileDrop {
+            host.pendingFileDrop = nil
+            if !keepsOpener, userGesture, disposition == 3, drop.generation == documentGeneration,
+               drop.deadline > .now, let url, URL(string: url) == drop.file {
+                _ = delegate.surface(self, openDroppedFiles: [drop.file])
+                return nil
+            }
+        }
         // A context-menu link (Chrome's own command, the frame as initiator) is placed as chosen.
         let placement = contextMenuLinkPlacement.flatMap { pending in
             url.flatMap(URL.init(string:)) == pending.url ? pending.modifiers : nil
@@ -1375,6 +1385,7 @@ public final class ChromiumSurface: BrowserEngineSurface {
             observePageLifecycle()
             installOptionLinks()
             installSecureInputFocus()
+            installWebImageDrop()
             Task { [weak self] in
                 guard let self else { return }
                 let (ok, _) = await self.devToolsCall("WebAudio.enable")
