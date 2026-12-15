@@ -53,7 +53,8 @@
 <p class="mono vn-title">Releases</p>
 <label for="release-search" hidden id="search-label">Find a release</label>
 <input id="release-search" type="search" placeholder="Find a release" aria-label="Find a release" hidden>
-<nav aria-label="Versions" id="versions"><a href="#v0.79.2-nightly.4" data-channel="nightly" data-version="0.79.2-nightly.4">0.79.2-nightly.4</a>
+<nav aria-label="Versions" id="versions"><a href="#v0.79.2" data-channel="stable" data-version="0.79.2">0.79.2</a>
+<a href="#v0.79.2-nightly.4" data-channel="nightly" data-version="0.79.2-nightly.4">0.79.2-nightly.4</a>
 <a href="#v0.79.2-nightly.3" data-channel="nightly" data-version="0.79.2-nightly.3">0.79.2-nightly.3</a>
 <a href="#v0.79.2-nightly.2" data-channel="nightly" data-version="0.79.2-nightly.2">0.79.2-nightly.2</a>
 <a href="#v0.79.2-nightly.1" data-channel="nightly" data-version="0.79.2-nightly.1">0.79.2-nightly.1</a>
@@ -271,7 +272,25 @@
 <a href="#v0.1.0" data-channel="stable" data-version="0.1.0">0.1.0</a></nav>
 <a class="archive-link" href="changelog.xml">Subscribe via Atom ↗</a>
 </aside>
-<div class="timeline"><div id="releases"><article class="release" id="v0.79.2-nightly.4" data-version="0.79.2-nightly.4" data-channel="nightly" data-latest="false">
+<div class="timeline"><div id="releases"><article class="release" id="v0.79.2" data-version="0.79.2" data-channel="stable" data-latest="true">
+  <div class="release-meta"><h2><a href="#v0.79.2" aria-label="Link to version 0.79.2">0.79.2</a></h2>
+  <time datetime="2026-12-15">December 15, 2026</time><span class="release-channel">Stable</span></div>
+  <div class="release-copy"><h3>Circa updates Chromium and keeps imports, dialogs and extension tabs reliable.</h3>
+  <p class="release-counts">6 fixed</p>
+  <h4>Fixed</h4>
+  <ul>
+    <li>When Circa detects a local sidebar, its browser appears in Import from Another Browser. You can review and import Spaces, folders, tabs and history before deciding whether to bring over saved logins and site connections.</li>
+    <li>A new sidebar import no longer needs to set up a saved-login recovery key before restarting. If an import fails, Circa explains common causes such as a busy session or low disk space without saving file paths or browsing details in the error report.</li>
+    <li>Default dialog buttons follow the macOS accent text color. Page warnings and their Cancel buttons match light and dark windows as soon as they open.</li>
+    <li>Repeated extension requests keep one tab for the same viewer address and at most three different documents in that viewer per window, profile and Space. You can reopen a document after closing its tab or after ten seconds without another request.</li>
+    <li>The maintained Chromium engine includes upstream fixes for page memory handling, media response validation, WebRTC teardown and permission decisions.</li>
+    <li>Refreshed the built-in advertising and tracking protection lists.</li>
+  </ul>
+  <p class="release-engine">Engine / bundled components: Chromium 160.0.8195.43; maintained engine r36; EasyList / EasyPrivacy pin 2eb4d55943b9eb5b6f0e4bd8c1e995158c2fc2c7</p>
+  <a class="release-source" href="changelog/0.79.2/">Release permalink ↗</a>
+  </div>
+</article>
+<article class="release" id="v0.79.2-nightly.4" data-version="0.79.2-nightly.4" data-channel="nightly" data-latest="false">
   <div class="release-meta"><h2><a href="#v0.79.2-nightly.4" aria-label="Link to version 0.79.2-nightly.4">0.79.2-nightly.4</a></h2>
   <time datetime="2026-12-15">December 15, 2026</time><span class="release-channel">Nightly</span></div>
   <div class="release-copy"><h3>Circa stops extensions from filling your sidebar with duplicate tabs.</h3>
@@ -321,7 +340,7 @@
   <a class="release-source" href="changelog/0.79.2-nightly.1/">Release permalink ↗</a>
   </div>
 </article>
-<article class="release" id="v0.79.1" data-version="0.79.1" data-channel="stable" data-latest="true">
+<article class="release" id="v0.79.1" data-version="0.79.1" data-channel="stable" data-latest="false">
   <div class="release-meta"><h2><a href="#v0.79.1" aria-label="Link to version 0.79.1">0.79.1</a></h2>
   <time datetime="2026-12-14">December 14, 2026</time><span class="release-channel">Stable</span></div>
   <div class="release-copy"><h3>Automatic updates require a signed feed that identifies Circa.</h3>
