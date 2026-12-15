@@ -153,6 +153,12 @@ struct OrbitIconTests {
                                        "OrbitOnboardingControls.swift", "OrbitOnboardingSyncDiagram.swift",
                                        "RichTabPreviewView.swift", "BrowserSettingsPresentation.swift"]
         let nativeFallbacks: [String: Set<String>] = ["BrowserOverlayScrollbars.swift": ["scroll"]]
+        // Onboarding uses the system checkbox state and dismiss glyph. Exempt the
+        // exact constructors so another icon in either file still needs routing.
+        let nativeControls: [String: [String]] = [
+            "OrbitSetupView.swift": [#"Image(systemName: checked ? "checkmark.square.fill" : "square")"#],
+            "OrbitApplication+FirstSpace.swift": [#"Image(systemName: "xmark")"#]
+        ]
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
         for case let file as URL in files where file.pathExtension == "swift" {
             let source = try String(contentsOf: file, encoding: .utf8)
@@ -170,11 +176,14 @@ struct OrbitIconTests {
             }
             // The address controls explicitly request light-weight native symbols.
             // Exempt only this helper. Detect any additional constructor in the same file.
-            let checked = file.lastPathComponent == "OrbitControls.swift"
+            var checked = file.lastPathComponent == "OrbitControls.swift"
                 ? source.replacingOccurrences(
                     of: #"static func lightSystemSymbol\([^{}]*\{\s*NSImage\(systemSymbolName: name,"#,
                     with: "", options: .regularExpression)
                 : source
+            for constructor in nativeControls[file.lastPathComponent] ?? [] {
+                checked = checked.replacingOccurrences(of: constructor, with: "")
+            }
             if checked.contains("NSImage(systemSymbolName:") || checked.contains("Image(systemName:") {
                 #expect(exclusions.contains(file.lastPathComponent), "Unrouted icon constructor: \(file.lastPathComponent)")
             }
