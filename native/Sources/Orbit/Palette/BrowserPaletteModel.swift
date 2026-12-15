@@ -211,18 +211,31 @@ enum BrowserPaletteRanking {
         var rows = prefix([.tabs, .pinned])
         rows += historyRows
         let hasPageMatches = !rows.isEmpty
-        let isSingleTerm = BrowserSuggestionText.terms(input).count == 1
-        let commandRows = actions.enumerated().compactMap { index, result -> (BrowserPaletteResult, Int, Int)? in
+        typealias RankedCommand = (result: BrowserPaletteResult, score: Int, offset: Int, preferredIndex: Int?)
+        var commands = actions.enumerated().compactMap { index, result -> RankedCommand? in
             guard result.action != .command(.newTab), result.action != .command(.openCommandBar),
                   let score = commandScore(input, result: result) else { return nil }
-            // Short generic aliases such as "get extensions" cannot displace matching pages.
-            if hasPageMatches, !input.isEmpty, isSingleTerm, score < 1000 { return nil }
-            return (result, score, index)
-        }.sorted { $0.1 == $1.1 ? $0.2 < $1.2 : $0.1 > $1.1 }.map(\.0)
+            var preferredIndex: Int?
+            if hasPageMatches, case .search = destination, case .command = result.action {
+                if score == exactCommandScore { preferredIndex = 0 }
+                else if input.count >= 3, score == commandPrefixScore { preferredIndex = 1 }
+            }
+            if hasPageMatches, scoreTerms.count == 1, score < exactCommandScore, preferredIndex == nil { return nil }
+            return (result, score, index, preferredIndex)
+        }.sorted { $0.score == $1.score ? $0.offset < $1.offset : $0.score > $1.score }
         if input.isEmpty {
+            let commandRows = commands.map(\.result)
             let basic = commandRows.filter { $0.action == .command(.newWindow) || $0.action == .command(.newIncognitoWindow) || $0.action == .command(.manageExtensions) || $0.action == .command(.addExtension) }
             rows = basic + rows + commandRows.filter { !basic.contains($0) }
-        } else { rows += commandRows }
+        } else {
+            // Reserve one built-in action before the cap. A prefix leaves the leading page
+            // and its inline URL completion in place. Merging then adds the exact search.
+            if let best = commands.firstIndex(where: { $0.preferredIndex != nil }),
+               let index = commands[best].preferredIndex {
+                rows.insert(commands.remove(at: best).result, at: index)
+            }
+            rows += commands.map(\.result)
+        }
         rows += prefix([.archive], excluding: rows)
         rows = deduplicatingTitlesAndHosts(rows)
         // URL input remains authoritative (an exact open URL may switch to its live tab).
@@ -235,11 +248,6 @@ enum BrowserPaletteRanking {
                     rows.insert(typed, at: 1)
                 } else { rows.insert(typed, at: 0) }
                 return Array(rows.prefix(limit))
-            }
-            if !hasPageMatches, input.count >= 3, let command = commandRows.first,
-               (commandScore(input, result: command) ?? 0) >= 600 {
-                rows.removeAll { $0.id == command.id }
-                rows.insert(command, at: 0)
             }
             if rows.isEmpty { return [typed] }
             if limit == 1 { return Array(rows.prefix(1)) }
@@ -284,6 +292,9 @@ enum BrowserPaletteRanking {
         return value
     }
 
+    private static let exactCommandScore = 1000
+    private static let commandPrefixScore = 850
+
     /// Match each localized phrase separately: unrelated aliases must not manufacture a match.
     /// Word prefixes and ordered subsequences allow "nouv fen" and "new wndw" without networking.
     static func commandScore(_ query: String, result: BrowserPaletteResult) -> Int? {
@@ -294,8 +305,8 @@ enum BrowserPaletteRanking {
         let phrases = [result.title] + result.searchAliases.components(separatedBy: "|")
         return phrases.compactMap { phrase -> Int? in
             let text = BrowserSuggestionText.fold(phrase)
-            if text == input { return 1000 }
-            if text.hasPrefix(input) { return 850 }
+            if text == input { return exactCommandScore }
+            if text.hasPrefix(input) { return commandPrefixScore }
             let words = BrowserSuggestionText.terms(text)
             var cursor = words.startIndex
             var score = 750 - max(0, words.count - terms.count) * 8

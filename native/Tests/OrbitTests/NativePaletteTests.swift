@@ -899,6 +899,37 @@ extension NativeWebKitTests.NativePaletteTests {
         try await h.close()
     }
 
+    @Test("Manually selected prefix commands survive async history and remote suggestions",
+          arguments: [BrowserPaletteMode.newTab, .currentTab])
+    func selectedCommandWithSuggestions(mode: BrowserPaletteMode) async throws {
+        let h = try await PaletteHarness()
+        for index in 0..<6 { h.window.session.openTab(url: URL(string: "https://history\(index).test/")!) }
+        await h.settle()
+        let visits = (0..<12).map { BrowserHistoryVisit(url: URL(string: "https://archive.test/\($0)")!, title: "History \($0)") }
+        #expect(try await h.recorder.importDocument(.init(profileID: h.profileID, visits: visits)) == 12)
+        let palette = try #require(h.window.palette)
+        palette.searchSuggestions = PaletteSuggestionURLProtocol.service()
+        await h.show(mode)
+        palette.query("hist")
+        let row = try #require(palette.results.prefix(5).firstIndex { $0.action == .command(.viewHistory) })
+        palette.move(row)
+        await palette.waitForResults()
+        #expect(palette.results.filter { $0.section == .tabs }.count == 6)
+        #expect(palette.results.contains { $0.section == .history })
+        #expect(palette.results.contains { $0.remoteSuggestion == "hist news" })
+        let selected = palette.selection.index
+        #expect(palette.results[selected].action == .command(.viewHistory))
+        let table = try #require(palette.view.scroll.documentView as? NSTableView)
+        #expect(table.selectedRow == selected && selected < 5)
+        let cell = try #require(table.view(atColumn: 0, row: selected, makeIfNecessary: true) as? PaletteResultCell)
+        #expect(cell.titleLabel.stringValue == h.registry.definition(.viewHistory)?.localizedTitle)
+        palette.accept()
+        await h.settle()
+        #expect(h.window.library.isPresented && h.window.library.category == .history)
+        #expect(!palette.isPresented)
+        try await h.close()
+    }
+
     @Test("Remote suggestions arrive independently of local rows and deletion hides them for the palette session")
     func remoteSuggestionIntegration() async throws {
         let h = try await PaletteHarness()
