@@ -173,7 +173,7 @@ extension ChromiumSurface: BrowserSiteEngineSwitching {
     /// Chromium document events that would overwrite the WebKit document's state.
     static func webContentMasksEvent(_ kind: ACREventKind) -> Bool {
         [ACR_EVENT_ADDRESS, ACR_EVENT_TITLE, ACR_EVENT_LOADING, ACR_EVENT_DOCUMENT, ACR_EVENT_LOAD_END,
-         ACR_EVENT_LOAD_ERROR, ACR_EVENT_FAVICON].contains(kind)
+         ACR_EVENT_LOAD_ERROR, ACR_EVENT_FAVICON, ACR_EVENT_LINK_TARGET].contains(kind)
     }
 }
 
