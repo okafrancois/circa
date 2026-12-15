@@ -197,6 +197,7 @@ final class BrowserWindowController<Engine: BrowserEngine>: NSWindowController, 
     var onCreateSpaceProfile: ((String) async throws -> ProfileID)?
     var onDeleteSpace: ((SpaceID, ProfileID) async throws -> Void)?
     var nativeCreations: [ObjectIdentifier: NativeCreation] = [:]
+    var extensionTabOpenings = ExtensionTabOpenings()
     var pendingNativeClosures: Set<ObjectIdentifier> = []
     var explicitInputToken = UUID()
     struct NativePromotion {

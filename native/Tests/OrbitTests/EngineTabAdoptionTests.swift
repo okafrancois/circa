@@ -48,6 +48,79 @@ struct EngineTabAdoptionTests {
         #expect(controller.session.selectedSurface === foreground, "a background engine tab never takes the selection")
     }
 
+    @Test("Repeated extension requests do not create more tabs or steal focus from the document")
+    func repeatedExtensionTab() async throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let (_, controller, engine, source) = try await window()
+        defer { controller.window?.close() }
+        let id = try #require(controller.session.snapshot?.id)
+        let panel = try #require(engine.createEngineTab(in: id, url: page, profileID: source.profileID, foreground: false))
+        let count = engine.surfaces.count
+        // A second offer can arrive before the first adoption has reached the store.
+        #expect(engine.createEngineTab(in: id, url: page, profileID: source.profileID, foreground: true) == nil)
+        await controller.session.waitForPendingCommands()
+        #expect(engine.createEngineTab(in: id, url: page, profileID: source.profileID, foreground: false) == nil)
+        #expect(engine.surfaces.count == count)
+        #expect(controller.session.selectedSurface === source)
+        #expect(controller.session.occurrenceID(for: panel) != nil)
+        panel.requestClose()
+        // Closing a native creation awaits its adoption before enqueueing the close.
+        for _ in 0..<20 where !panel.isDisposed {
+            await Task.yield()
+            await controller.session.waitForPendingCommands()
+        }
+        try #require(panel.isDisposed)
+        #expect(engine.createEngineTab(in: id, url: page, profileID: source.profileID, foreground: true) != nil)
+        await controller.session.waitForPendingCommands()
+    }
+
+    @Test("A burst of viewer URLs is limited separately from other pages and normal links")
+    func extensionViewerBurst() async throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let (_, controller, engine, source) = try await window()
+        defer { controller.window?.close() }
+        let id = try #require(controller.session.snapshot?.id)
+        func open(_ url: URL) -> PeekSyntheticSurface? {
+            engine.createEngineTab(in: id, url: url, profileID: source.profileID, foreground: false)
+        }
+        for index in 0..<8 {
+            let url = page.appending(queryItems: [URLQueryItem(name: "item", value: String(index))])
+            #expect((open(url) != nil) == (index < 3))
+        }
+        #expect(open(page.deletingLastPathComponent().appendingPathComponent("options.html")) != nil)
+        #expect(open(URL(string: "chrome-extension://bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/onboarding.html")!) != nil)
+        for _ in 0..<4 { #expect(open(URL(string: "https://example.test/")!) != nil) }
+        await controller.session.waitForPendingCommands()
+        #expect(source.openNewTarget(page, userGesture: true) != nil)
+        await controller.session.waitForPendingCommands()
+    }
+
+    @Test("An extension retry extends the quiet period only within the original profile and Space")
+    func extensionRetryScope() async throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let (_, controller, _, surface) = try await window()
+        defer { controller.window?.close() }
+        let space = SpaceID()
+        func target(_ profile: ProfileID, _ space: SpaceID) throws -> ExtensionTabOpenings.Destination {
+            try #require(ExtensionTabOpenings.Destination(
+                BrowserEngineTabRequest(url: page, profileID: profile, isForeground: true), space: space))
+        }
+        var openings = ExtensionTabOpenings()
+        let start = ContinuousClock.now
+        let first = try target(surface.profileID, space)
+        let otherSpace = try target(surface.profileID, SpaceID())
+        let otherProfile = try target(ProfileID(), space)
+        openings.record(first, surface: surface, now: start)
+        func suppressed(_ target: ExtensionTabOpenings.Destination, after seconds: Int) -> Bool {
+            openings.suppresses(target, now: start + .seconds(seconds))
+        }
+        #expect(!suppressed(otherSpace, after: 0))
+        #expect(!suppressed(otherProfile, after: 0))
+        #expect(suppressed(first, after: 9))
+        #expect(suppressed(first, after: 11))
+        #expect(!suppressed(first, after: 21))
+    }
+
     @Test("An engine tab offered without an address adopts its later committed URL")
     func adoptsLateAddress() async throws {
         NSApplication.shared.setActivationPolicy(.prohibited)

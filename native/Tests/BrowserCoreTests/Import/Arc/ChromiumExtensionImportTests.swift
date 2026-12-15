@@ -30,6 +30,12 @@ struct ChromiumExtensionImportTests {
         defer { fixture.remove() }
         try seed(fixture.source, directory: "Default")
         try seed(fixture.source, directory: "Profile 1", disabled: true)
+        let privateStores = ["Local Extension Settings", "Sync Extension Settings", "Extension State"]
+        for name in privateStores {
+            let folder = fixture.source.appendingPathComponent("User Data/Default/" + name + "/" + Self.id)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("private fixture setting".utf8).write(to: folder.appendingPathComponent("fixture"))
+        }
         var expectedCount = 2
         if let external = ProcessInfo.processInfo.environment["ORBIT_EXTENSION_IMPORT_PUBLIC_PACKAGE"] {
             let source = URL(fileURLWithPath: external)
@@ -58,6 +64,10 @@ struct ChromiumExtensionImportTests {
         let importer = fixture.importer()
         let preparation = try await importer.prepare(for: target)
         #expect(preparation.report.sourceCounts?["extensions"] == expectedCount)
+        for name in privateStores {
+            let path = preparation.snapshot.directory.appendingPathComponent("User Data/Default/" + name)
+            #expect(!FileManager.default.fileExists(atPath: path.path))
+        }
         let projection = try Data(contentsOf: preparation.snapshot.directory.appendingPathComponent("User Data/Default/Preferences"))
         #expect(!String(decoding: projection, as: UTF8.self).contains("account_info"))
         #expect(!String(decoding: projection, as: UTF8.self).contains("secret"))

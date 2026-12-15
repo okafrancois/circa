@@ -3,6 +3,59 @@ import BrowserCore
 import BrowserEngine
 import BrowserShell
 
+/// Per window, only for tabs created by Chromium itself. A viewer may include the
+/// source document in its query, so keep only process-local hashes of the addresses.
+@MainActor
+struct ExtensionTabOpenings {
+    struct Destination {
+        let profile: ProfileID
+        let space: SpaceID?
+        let host: String
+        let path: Int
+        let address: Int
+
+        init?(_ request: BrowserEngineTabRequest, space: SpaceID?) {
+            guard let url = request.url, BrowserNavigableURL.isExtensionDocument(url),
+                  let host = url.host else { return nil }
+            profile = request.profileID
+            self.space = space
+            self.host = host
+            path = url.path.hashValue
+            address = url.absoluteString.hashValue
+        }
+
+        func samePage(as other: Self) -> Bool {
+            profile == other.profile && space == other.space && host == other.host && path == other.path
+        }
+    }
+
+    private struct Opening {
+        let destination: Destination
+        weak var surface: (any BrowserEngineSurface)?
+        var lastRequest: ContinuousClock.Instant
+    }
+    private var recent: [Opening] = []
+
+    mutating func suppresses(_ target: Destination, now: ContinuousClock.Instant = .now) -> Bool {
+        recent.removeAll { $0.surface?.isDisposed != false || $0.lastRequest.duration(to: now) >= .seconds(10) }
+        let matches = recent.indices.filter { recent[$0].destination.samePage(as: target) }
+        // Keep one copy of an identical request. Allow a few different documents in
+        // the same viewer, then wait for a quiet interval even if the query keeps changing.
+        if matches.count >= 3 {
+            for index in matches { recent[index].lastRequest = now }
+            return true
+        }
+        guard let duplicate = matches.first(where: { recent[$0].destination.address == target.address }) else { return false }
+        recent[duplicate].lastRequest = now
+        return true
+    }
+
+    mutating func record(_ target: Destination, surface: any BrowserEngineSurface, now: ContinuousClock.Instant = .now) {
+        if recent.count == 64 { recent.removeFirst() }
+        recent.append(Opening(destination: target, surface: surface, lastRequest: now))
+    }
+}
+
 extension BrowserWindowController: BrowserEngineSurfaceDelegate {
     func surfaceDidStartNavigation(_ surface: Surface) {
         refreshNavigation(for: surface)
@@ -89,11 +142,15 @@ extension BrowserWindowController: BrowserEngineSurfaceDelegate {
     func adoptEngineCreatedTab(_ request: BrowserEngineTabRequest, make: () -> Surface) -> Surface? {
         guard acceptsCommands, !isPreparingForTermination, !session.isClosed,
               let source = session.selectedSurface, source.profileID == request.profileID else { return nil }
-        return surface(source, createSurfaceFor: BrowserNewSurfaceRequest(
+        let destination = ExtensionTabOpenings.Destination(request, space: session.snapshot?.activeSpaceID)
+        if let destination, extensionTabOpenings.suppresses(destination) { return nil }
+        let created = surface(source, createSurfaceFor: BrowserNewSurfaceRequest(
             url: request.url ?? URL(string: "about:blank")!,
             modifiers: request.isForeground ? [] : [.command],
             kind: .other, isUserGesture: false,
             disposition: request.isForeground ? .newForegroundTab : .newBackgroundTab), make: make)
+        if let destination, let created { extensionTabOpenings.record(destination, surface: created) }
+        return created
     }
 
     // MARK: Page-first keyboard (BL-CONTRACT-KEY-RECEIPT)
