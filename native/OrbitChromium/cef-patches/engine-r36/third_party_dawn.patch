@@ -1,0 +1,13 @@
+diff --git a/src/dawn/tests/BUILD.gn b/src/dawn/tests/BUILD.gn
+index 1aaff846340b5aec4e01535e6bc3cbd69b347eab..a99b1e57665bfc3bedb613ff9010acb5b388974b 100644
+--- a/src/dawn/tests/BUILD.gn
++++ b/src/dawn/tests/BUILD.gn
+@@ -105,7 +105,7 @@ if (!dawn_use_built_dxc && build_with_chromium && is_win) {
+   # end-to-end test in Chromium.
+   copy("copy_dxc_binary") {
+     sources = [
+-      "$windows_sdk_path/bin/$windows_sdk_version/$target_cpu/dxcompiler.dll",
++      "$windows_sdk_path/Redist/D3D/$target_cpu/dxcompiler.dll",
+     ]
+ 
+     outputs = [ "$root_out_dir/{{source_file_part}}" ]
