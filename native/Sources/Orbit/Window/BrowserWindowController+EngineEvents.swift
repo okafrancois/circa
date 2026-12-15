@@ -57,12 +57,25 @@ struct ExtensionTabOpenings {
 }
 
 extension BrowserWindowController: BrowserEngineSurfaceDelegate {
+    func surface(_ surface: Surface, didChangeLinkTarget url: URL?) {
+        guard let url else {
+            linkStatus.dismiss(from: surface.documentView, animated: true)
+            return
+        }
+        guard let window, window.isKeyWindow, !palette.isPresented, !library.isPresented,
+              let id = session.occurrenceID(for: surface), session.visibleOccurrenceIDs.contains(id),
+              surface.documentView.window === window, !surface.documentView.isHiddenOrHasHiddenAncestor else { return }
+        linkStatus.show(url, host: surface.hostView, document: surface.documentView)
+    }
+
     func surfaceDidStartNavigation(_ surface: Surface) {
+        linkStatus.dismiss(from: surface.documentView)
         refreshNavigation(for: surface)
         notifyHooks(.navigationStarted, for: surface)
     }
 
     func surfaceDidCommitNavigation(_ surface: Surface) {
+        linkStatus.dismiss(from: surface.documentView)
         OrbitUnsavedInputGuard.clear(surface)
         if owns(surface), let url = surface.navigationState.committedURL {
             session.recordPinnedNavigation(for: surface, to: url, committed: true)
@@ -91,6 +104,7 @@ extension BrowserWindowController: BrowserEngineSurfaceDelegate {
     /// A fragment or History API navigation: same document, new address (for history and the
     /// tab's destination).
     func surface(_ surface: Surface, didNavigateWithinDocument navigation: BrowserSameDocumentNavigation) {
+        linkStatus.dismiss(from: surface.documentView)
         if !isPreparingForTermination, owns(surface) { surfaceDidChange(surface) }
         refreshNavigation(for: surface)
         notifyHooks(.navigatedWithinDocument(navigation.kind), for: surface)
@@ -107,7 +121,10 @@ extension BrowserWindowController: BrowserEngineSurfaceDelegate {
         if membership == nil, errandGuardedSurfaces.contains(ObjectIdentifier(surface)) {
             stopErrand(); errandGuardedSurfaces.remove(ObjectIdentifier(surface))
         }
-        if membership == nil { passwordPrompt.surfaceDidLeave(surface) }
+        if membership == nil {
+            linkStatus.dismiss(from: surface.documentView)
+            passwordPrompt.surfaceDidLeave(surface)
+        }
         if let membership { announceEngineWindow(membership.windowID) }
         surface.placement = membership.map { .tab(windowID: $0.windowID, occurrenceID: $0.occurrenceID) } ?? .detached
         reconcileBackgroundMedia()

@@ -92,6 +92,7 @@ extension BrowserWindowController {
 
     /// The window no longer shows `surface` (closed, moved): its page UI goes with it.
     func pageSurfaceDidLeave(_ surface: Surface) {
+        linkStatus.dismiss(from: surface.documentView)
         let key = ObjectIdentifier(surface)
         if pageInteraction.fullscreen?.surfaceKey == key { leaveElementFullscreenLayout() }
         if pageInteraction.menu?.surfaceKey == key { pageInteraction.menu = nil }

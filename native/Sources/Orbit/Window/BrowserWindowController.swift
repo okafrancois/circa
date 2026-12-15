@@ -46,6 +46,7 @@ final class BrowserWindowController<Engine: BrowserEngine>: NSWindowController, 
     var tidyDownloadSpace: SpaceID?
     var writingHelp: BrowserWritingHelp?
     var linkPreviewHelp: BrowserLinkPreviewHelp?
+    let linkStatus = BrowserLinkStatus(frame: .zero)
     lazy var todayTidy = BrowserTodayTidy(owner: self)
 
     let id: UUID
@@ -399,9 +400,13 @@ final class BrowserWindowController<Engine: BrowserEngine>: NSWindowController, 
 
     func windowDidChangeOcclusionState(_ notification: Notification) { resources?.reconcile() }
 
-    func windowDidResignKey(_ notification: Notification) { passwordPrompt.close() }
+    func windowDidResignKey(_ notification: Notification) {
+        linkStatus.dismiss()
+        passwordPrompt.close()
+    }
 
     func windowWillClose(_ notification: Notification) {
+        linkStatus.dismiss()
         linkPreviewHelp?.close()
         linkPreviewHelp = nil
         todayTidy.close()
@@ -632,6 +637,7 @@ final class BrowserWindowController<Engine: BrowserEngine>: NSWindowController, 
             && nativePromotion?.intent.isRevoked == true && addressField.currentEditor() != nil
             && window?.firstResponder === addressField.currentEditor()
         if selectionChanged {
+            linkStatus.dismiss()
             capture.cancel()
             let previousSpaceID = displayedSpaceID
             displayedOccurrenceID = session.snapshot?.selectedOccurrenceID
