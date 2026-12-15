@@ -4,10 +4,38 @@
   <title>Circa releases</title>
   <link href="https://circabrowser.com/changelog.xml" rel="self" />
   <link href="https://circabrowser.com/changelog" rel="alternate" />
-  <updated>2026-12-14T00:00:00Z</updated>
+  <updated>2026-12-15T00:00:00Z</updated>
   <author>
     <name>Circa</name>
   </author>
+  <entry>
+    <id>https://circabrowser.com/changelog/0.79.2-nightly.4/</id>
+    <title>0.79.2-nightly.4 — Circa stops extensions from filling your sidebar with duplicate tabs.</title>
+    <link href="https://circabrowser.com/changelog/0.79.2-nightly.4/" />
+    <updated>2026-12-15T00:00:00Z</updated>
+    <published>2026-12-15T00:00:00Z</published>
+    <category term="nightly" />
+    <summary>Circa stops extensions from filling your sidebar with duplicate tabs.
+
+1 fixed
+
+## Fixed
+
+- When an extension repeatedly opens its own viewer, Circa now keeps one tab for the same address and limits rapid requests for different documents in that viewer to three tabs per window, profile and Space. You can reopen a document after closing its tab or after ten seconds without another request.
+</summary>
+    <content type="html">&lt;article class="release" id="v0.79.2-nightly.4" data-version="0.79.2-nightly.4" data-channel="nightly" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.79.2-nightly.4" aria-label="Link to version 0.79.2-nightly.4"&gt;0.79.2-nightly.4&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-15"&gt;December 15, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Nightly&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Circa stops extensions from filling your sidebar with duplicate tabs.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;1 fixed&lt;/p&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;When an extension repeatedly opens its own viewer, Circa now keeps one tab for the same address and limits rapid requests for different documents in that viewer to three tabs per window, profile and Space. You can reopen a document after closing its tab or after ten seconds without another request.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.79.2-nightly.4/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
   <entry>
     <id>https://circabrowser.com/changelog/0.79.2-nightly.3/</id>
     <title>0.79.2-nightly.3 — Circa keeps page dialogs readable in light and dark windows.</title>
