@@ -3,13 +3,38 @@ import BrowserCore
 import BrowserEngine
 import ChromiumEngine
 import QuartzCore
+import ObjectiveC.runtime
 
 /// Opt-in native file-opening checks. Every fixture and output stays in the synthetic root.
 @MainActor
 enum OrbitLocalFilesProbe {
+    private static var sourceBoard: NSPasteboard?
+    private static var sourceClass: AnyClass?
+
+    // Keep the real renderer drag inside this test process instead of starting an OS drag.
+    private static func captureDrag(from target: NSView, into board: NSPasteboard) -> Bool {
+        let type: AnyClass = object_getClass(target)!
+        if sourceClass == nil {
+            let selector = #selector(NSView.beginDraggingSession(with:event:source:))
+            guard let method = class_getInstanceMethod(type, selector) else { return false }
+            let block: @convention(block) (NSView, NSArray, NSEvent, AnyObject) -> AnyObject? = { _, items, _, _ in
+                MainActor.assumeIsolated {
+                    if let first = items.firstObject as? NSDraggingItem, let writer = first.item as? NSPasteboardWriting {
+                        sourceBoard?.writeObjects([writer])
+                    }
+                }
+                return nil
+            }
+            guard class_addMethod(type, selector, imp_implementationWithBlock(block), method_getTypeEncoding(method)) else { return false }
+            sourceClass = type
+        }
+        sourceBoard = board
+        return type === sourceClass
+    }
+
     static func run(_ app: OrbitApplication, owner: OrbitWindowController, root: URL,
                     command: [String: String]) async -> [String: Any] {
-        guard ["lab.orbit.orbit.local-files-pdf", "lab.orbit.orbit.local-files-restore"].contains(Bundle.main.bundleIdentifier ?? ""),
+        guard ["lab.orbit.orbit.image-drop", "lab.orbit.orbit.local-files-pdf", "lab.orbit.orbit.local-files-restore"].contains(Bundle.main.bundleIdentifier ?? ""),
               let confinement = activeSyntheticDataGuard(), (try? confinement.checkInside(root)) != nil,
               let window = owner.window,
               NSRunningApplication.current.processIdentifier == getpid(), window.windowController === owner else { return ["refused": true] }
@@ -19,6 +44,88 @@ enum OrbitLocalFilesProbe {
         let captures = root.appendingPathComponent("captures")
         try? FileManager.default.createDirectory(at: captures, withIntermediateDirectories: true)
         let operation = command["operation"] ?? "status"
+        if operation == "web-drop", Bundle.main.bundleIdentifier == "lab.orbit.orbit.image-drop",
+           let port = command["port"].flatMap(UInt16.init),
+           let page = URL(string: "http://127.0.0.1:\(port)/"),
+           let kind = command["target"], ["input", "zone", "editor", "rich", "cancel", "multiple", "background"].contains(kind) {
+            let url = page.appendingPathComponent(kind)
+            owner.submitAddress(url.absoluteString)
+            await owner.session.waitForPendingCommands()
+            guard let surface = owner.session.selectedSurface else { return ["missingSurface": true] }
+            for _ in 0..<100 {
+                if surface.navigationState.committedURL == url, !surface.navigationState.isLoading,
+                   await OrbitPerformanceProbe.evaluate(surface, "({ready:!!window.report && source.naturalWidth === 1})")?["ready"] as? Bool == true { break }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            guard surface.navigationState.committedURL == url else { return ["missingPage": true] }
+            let generation = surface.documentGeneration
+            let count = owner.session.snapshot?.tabs.count
+            let host = surface.hostView
+            let location = host.convert(NSPoint(x: host.bounds.midX, y: host.bounds.midY), to: nil)
+            var hit = window.contentView?.hitTest(location)
+            while let current = hit, current.registeredDraggedTypes.isEmpty { hit = current.superview }
+            guard let target = hit, target.responds(to: NSSelectorFromString("draggingSession:endedAtPoint:operation:")) else { return ["missingDestination": true] }
+            func ownsTarget() -> Bool {
+                guard target.window === window, target.isDescendant(of: host), owner.session.selectedSurface === surface,
+                      let rows = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[String: Any]]
+                else { return false }
+                return rows.contains { ($0[kCGWindowOwnerPID as String] as? Int32) == getpid()
+                    && ($0[kCGWindowNumber as String] as? Int) == window.windowNumber }
+            }
+            let pasteboard = NSPasteboard.withUniqueName()
+            defer { pasteboard.releaseGlobally() }
+            let image = root.appendingPathComponent("source.png")
+            if command["source"] == "web" {
+                guard ownsTarget(), captureDrag(from: target, into: pasteboard) else { return ["refused": true] }
+                defer { sourceBoard = nil }
+                for (type, offset) in [(NSEvent.EventType.leftMouseDown, 35.0), (.leftMouseDragged, 60.0), (.leftMouseDragged, 85.0)] {
+                    let point = host.convert(NSPoint(x: offset, y: host.isFlipped ? offset : host.bounds.height - offset), to: nil)
+                    guard ownsTarget(), let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 1, clickCount: 1, pressure: 1) else { return ["refused": true] }
+                    window.sendEvent(event)
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                for _ in 0..<20 {
+                    if pasteboard.types?.contains(.png) == true { break }
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                guard pasteboard.types?.contains(.png) == true else { return ["missingImage": true] }
+            } else if kind == "multiple" {
+                pasteboard.writeObjects([image as NSURL, root.appendingPathComponent("second.png") as NSURL])
+            } else {
+                pasteboard.writeObjects([image as NSURL])
+            }
+            let drop = LocalFileDraggingInfo(window: window, pasteboard: pasteboard, location: location)
+            guard ownsTarget() else { return ["refused": true] }
+            let entered = target.draggingEntered(drop)
+            let hover = owner.navigationActionPolicy(for: .init(url: image, isMainFrame: true, kind: .typed), in: surface)
+            var updated: NSDragOperation = []
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .milliseconds(60))
+                guard ownsTarget() else { return ["refused": true] }
+                updated = target.draggingUpdated(drop)
+            }
+            guard ownsTarget() else { return ["refused": true] }
+            let accepted = !updated.isEmpty && target.prepareForDragOperation(drop) && target.performDragOperation(drop)
+            if accepted { target.concludeDragOperation(drop) } else { target.draggingExited(drop) }
+            if command["source"] == "web", ownsTarget() {
+                let selector = NSSelectorFromString("draggingSession:endedAtPoint:operation:")
+                typealias End = @convention(c) (NSView, Selector, AnyObject?, NSPoint, UInt) -> Void
+                let end = unsafeBitCast(target.method(for: selector), to: End.self)
+                end(target, selector, nil, window.convertPoint(toScreen: location), updated.rawValue)
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            await owner.session.waitForPendingCommands()
+            let report = await OrbitPerformanceProbe.evaluate(surface, "window.readReport?.()") ?? [:]
+            return ["nativeDestination": NSStringFromClass(type(of: target)), "accepted": accepted,
+                    "entered": entered.rawValue, "updated": updated.rawValue, "report": report,
+                    "samePage": surface.documentGeneration == generation && surface.navigationState.committedURL == url,
+                    "sameTab": owner.session.selectedSurface === surface && owner.session.snapshot?.tabs.count == count,
+                    "fileOpened": surface.navigationState.committedURL?.resolvingSymlinksInPath() == image.resolvingSymlinksInPath(),
+                    "ungrantedOnHover": hover == .cancel,
+                    "ungranted": owner.navigationActionPolicy(for: .init(url: image, isMainFrame: true, kind: .typed), in: surface) == .cancel]
+        }
         if operation == "panel" || operation == "panel-choose" {
             NSApp.activate(ignoringOtherApps: true)
             owner.window?.makeKey()
