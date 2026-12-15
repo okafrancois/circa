@@ -41,6 +41,95 @@ struct CommandBarTests {
         #expect(BrowserPaletteRanking.commandScore("delete everything", result: command(.newWindow)) == nil)
     }
 
+    @Test("Exact commands and aliases stay first with matching history in both presentations")
+    func commandsWithHistory() async throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let root = URL(fileURLWithPath: "/private/tmp", isDirectory: true).appendingPathComponent("palette-history-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let history = BrowserHistoryRecorder(directory: root, resolveProfile: { .init(profileID: $0, persistence: .persistent) })
+        let environment = PreviewEnvironment(engine: makeActiveEngine(), history: history)
+        var keyWindow: NSWindow?
+        let app = OrbitApplication(environment: environment, commandKeyWindow: { keyWindow }, windowPresenter: { _, _ in })
+        defer { environment.autoArchive.scheduler.stop(); app.windows.shutdown() }
+        let id = try #require(app.windows.newWindow())
+        await app.windows.waitForPendingCommands()
+        let window = try #require(app.windows.windows[id])
+        keyWindow = window.window
+        let profile = try #require(window.session.activeProfileID)
+        let visits = (0..<12).map { index in
+            BrowserHistoryVisit(url: URL(string: "https://sample.test/\(index)")!,
+                title: "Extensions Plugins Addons Settings Paramètres New Window Nouvelle fenêtre \(index)")
+        }
+        #expect(try await history.importDocument(.init(profileID: profile, visits: visits)) == 12)
+        let palette = try #require(window.palette)
+        palette.showsSearchSuggestions = false
+        let table = try #require(palette.view.scroll.documentView as? NSTableView)
+        let cases: [(String, BrowserCommandID)] = [
+            ("extensions", .manageExtensions), ("plugin", .manageExtensions), ("plugins", .manageExtensions),
+            ("addons", .manageExtensions), ("settings", .preferences), ("paramètres", .preferences),
+            ("new window", .newWindow), ("nouvelle fenêtre", .newWindow)
+        ]
+        for launcher in [BrowserCommandID.newTab, .openCommandBar] {
+            #expect(app.commands.registry.dispatch(launcher, origin: .keyboard))
+            await app.windows.waitForPendingCommands()
+            await palette.waitForResults()
+            #expect(palette.mode == (launcher == .newTab ? .newTab : .currentTab))
+            for (query, command) in cases {
+                palette.query(query)
+                #expect(palette.results.first?.action == .command(command))
+                await palette.waitForResults()
+                #expect(palette.results.filter { $0.section == .history }.count == 12)
+                #expect(palette.results.first?.action == .command(command), "Query: \(query)")
+                #expect(palette.results.dropFirst().first?.id == "search")
+                #expect(table.selectedRow == 0)
+                let cell = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? PaletteResultCell)
+                #expect(cell.titleLabel.stringValue == app.commands.registry.definition(command)?.localizedTitle)
+            }
+            if launcher == .newTab { palette.dismiss(returnFocus: false) }
+        }
+        palette.accept()
+        await palette.waitForAcceptance()
+        await app.windows.waitForPendingCommands()
+        #expect(!palette.isPresented && app.windows.windows.count == 2)
+        try await history.close()
+    }
+
+    @Test("A command prefix survives the result cap without taking over navigation")
+    func commandPrefixWithPages() {
+        let pages = (0..<50).map { index in
+            BrowserPaletteResult(id: "page-\(index)", title: "Extensions Settings Paramètres New Window", detail: "",
+                section: .tabs, action: .tab(TabID(), windowID: nil, spaceID: nil),
+                sourceURL: URL(string: "https://extra\(index).test/"))
+        }
+        let actions = [BrowserCommandID.newWindow, .newIncognitoWindow, .manageExtensions, .preferences].map(command)
+        let cases: [(String, BrowserCommandID)] = [
+            ("ext", .manageExtensions), ("sett", .preferences), ("param", .preferences), ("new", .newWindow)
+        ]
+        let visit = BrowserHistorySuggestion(profileID: ProfileID(), url: URL(string: "https://sample.test/")!,
+            title: pages[0].title, faviconReference: nil, visitCount: 1, typedCount: 0, lastVisitedAt: Date(), score: 1)
+        for mode in [BrowserPaletteMode.newTab, .currentTab] {
+            for (query, id) in cases {
+                let single = BrowserPaletteRanking.results(query: query, mode: mode, resolver: .init(),
+                    candidates: [], history: [visit], actions: actions)
+                #expect(single.first?.section == .history)
+                #expect(single.dropFirst().first?.action == .command(id))
+                let local = BrowserPaletteRanking.results(query: query, mode: mode, resolver: .init(),
+                    candidates: pages, history: [], actions: actions)
+                let rows = BrowserPaletteRanking.merging([query + " tips"], into: local, engine: .google)
+                #expect(rows.count == 40)
+                #expect(rows.prefix(5).contains { $0.action == .command(id) })
+                #expect(rows.filter { $0.action == .command(id) }.count == 1)
+                #expect(rows.first?.id == (query == "ext" ? pages[0].id : "search"))
+            }
+            let short = BrowserPaletteRanking.results(query: "ex", mode: mode, resolver: .init(),
+                candidates: [], history: [visit], actions: actions)
+            #expect(short.map(\.section) == [.history, .search])
+            let address = BrowserPaletteRanking.results(query: "https://extra0.test/", mode: mode, resolver: .init(),
+                candidates: pages, history: [], actions: actions)
+            #expect(address.first?.id == (mode == .newTab ? pages[0].id : "address"))
+        }
+    }
+
     @Test("Title and host deduplication is restricted to supported hosts and keeps ranking authority")
     func titleAndHostDeduplication() {
         func page(_ id: String, _ host: String, _ path: String, title: String = "Design", section: BrowserPaletteSection = .tabs) -> BrowserPaletteResult {

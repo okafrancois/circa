@@ -82,6 +82,27 @@ extension NativeWebKitTests {
 @Suite("Extension palette acceptance retains its original document", .serialized)
 @MainActor
 struct PaletteExtensionAcceptanceTests {
+    @Test("The plugins alias opens management even with a matching tab and extension action")
+    func managementAlias() async throws {
+        let h = try await ExtensionAcceptanceHarness()
+        h.probe.items = [.init(id: "fixture", name: "Plugins", version: "1", isEnabled: true, hasAction: true)]
+        h.owner.openTab(url: URL(string: "https://plugins.test/")!)
+        await h.owner.session.waitForPendingCommands()
+        let source = try #require(h.owner.session.selectedSurface)
+        let palette = try #require(h.owner.palette)
+        palette.present(.newTab)
+        palette.query("plugins")
+        await palette.waitForResults()
+        #expect(palette.results.first?.action == .command(.manageExtensions))
+        #expect(palette.results.contains { $0.section == .tabs })
+        #expect(palette.results.contains { $0.action == .extensionAction("fixture") })
+        palette.accept()
+        await h.settle()
+        #expect(h.probe.managed == [ObjectIdentifier(source)])
+        #expect(h.probe.actions.isEmpty && !palette.isPresented)
+        try await h.close()
+    }
+
     @Test("Installed actions use the original surface after dismissing the palette", arguments: [false, true])
     func installedAction(newTab: Bool) async throws {
         let h = try await ExtensionAcceptanceHarness()

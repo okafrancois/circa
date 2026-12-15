@@ -109,7 +109,7 @@ enum BrowserDailyCommands {
         case .newQuickWindowWindow: "New Little Circa|New Little Circa Window|Nouveau Little Circa|Nouvelle fenêtre Little Circa"
         case .newSpace: "New Space|Nouvel Espace|Créer un Espace"
         case .addSplitView: "New Split View|Add Split View|Nouvelle vue scindée|Écran partagé|Split screen"
-        case .manageExtensions: "Extensions|Manage Extensions|Gérer les extensions|Gestion des extensions"
+        case .manageExtensions: "Extensions|Manage Extensions|Gérer les extensions|Gestion des extensions|Plugin|Plugins|Addons"
         case .addExtension: "Add Extension|Ajouter une extension|Chrome Web Store|Boutique extensions"
         case .preferences: "Settings|Preferences|Réglages|Paramètres|Préférences"
         case .viewHistory: "History|View History|Historique"
