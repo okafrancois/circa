@@ -277,12 +277,18 @@ enum SettingsPopupLabels {
 struct SettingsRowLabel: View {
     let title: String
     var subtitle: String? = nil
+    var subtitleIdentifier: String? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
             if let subtitle {
-                Text(subtitle).font(Font(BrandFonts.ui(10.5))).opacity(0.6)
+                let label = Text(subtitle).font(Font(BrandFonts.ui(10.5))).opacity(0.6)
                     .fixedSize(horizontal: false, vertical: true)
+                if let subtitleIdentifier {
+                    label.accessibilityIdentifier(subtitleIdentifier)
+                } else {
+                    label
+                }
             }
         }
     }

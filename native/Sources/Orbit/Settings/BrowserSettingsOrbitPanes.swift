@@ -648,18 +648,15 @@ private struct BrowserSyncSettingsRow: View {
     var body: some View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 12) {
-            OrbitIcon.view(sfName: "arrow.clockwise", pointSize: 20).font(.system(size: 20)).frame(width: 20, height: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(uiText("Sync with iCloud")).fontWeight(.medium)
-                Text(runtime.statusText).font(Font(BrandFonts.ui(12))).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("settings-icloud-sync-status")
-            }
-                Spacer()
-                Toggle(uiText("Sync with iCloud"), isOn: Binding(get: { runtime.enabled }, set: save))
-                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                    .disabled(!runtime.canChangeSettings).accessibilityIdentifier("settings-icloud-sync").settingsSearchItem(uiText("Sync with iCloud"), section: .general, id: "settings-sync")
+            SettingsRowLabel(title: uiText("Sync with iCloud"), subtitle: runtime.statusText,
+                             subtitleIdentifier: "settings-icloud-sync-status")
+            Spacer(minLength: 8)
+            Toggle(uiText("Sync with iCloud"), isOn: Binding(get: { runtime.enabled }, set: save))
+                .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                .disabled(!runtime.canChangeSettings).accessibilityIdentifier("settings-icloud-sync")
+                .settingsSearchItem(uiText("Sync with iCloud"), section: .general, id: "settings-sync")
         }
-        .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 50).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14).padding(.vertical, 9).frame(minHeight: 38).frame(maxWidth: .infinity, alignment: .leading)
         SettingsRule()
         // Password sync is its own disclosed choice; remote copies are never deleted from here.
         HStack(spacing: 12) {
