@@ -9,6 +9,47 @@
     <name>Circa</name>
   </author>
   <entry>
+    <id>https://circabrowser.com/changelog/0.79.2/</id>
+    <title>0.79.2 — Circa updates Chromium and keeps imports, dialogs and extension tabs reliable.</title>
+    <link href="https://circabrowser.com/changelog/0.79.2/" />
+    <updated>2026-12-15T00:00:00Z</updated>
+    <published>2026-12-15T00:00:00Z</published>
+    <category term="stable" />
+    <summary>Circa updates Chromium and keeps imports, dialogs and extension tabs reliable.
+
+6 fixed
+
+## Fixed
+
+- When Circa detects a local sidebar, its browser appears in Import from Another Browser. You can review and import Spaces, folders, tabs and history before deciding whether to bring over saved logins and site connections.
+- A new sidebar import no longer needs to set up a saved-login recovery key before restarting. If an import fails, Circa explains common causes such as a busy session or low disk space without saving file paths or browsing details in the error report.
+- Default dialog buttons follow the macOS accent text color. Page warnings and their Cancel buttons match light and dark windows as soon as they open.
+- Repeated extension requests keep one tab for the same viewer address and at most three different documents in that viewer per window, profile and Space. You can reopen a document after closing its tab or after ten seconds without another request.
+- The maintained Chromium engine includes upstream fixes for page memory handling, media response validation, WebRTC teardown and permission decisions.
+- Refreshed the built-in advertising and tracking protection lists.
+
+Engine / bundled components: Chromium 160.0.8195.43; maintained engine r36; EasyList / EasyPrivacy pin 2eb4d55943b9eb5b6f0e4bd8c1e995158c2fc2c7
+</summary>
+    <content type="html">&lt;article class="release" id="v0.79.2" data-version="0.79.2" data-channel="stable" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.79.2" aria-label="Link to version 0.79.2"&gt;0.79.2&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-15"&gt;December 15, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Stable&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Circa updates Chromium and keeps imports, dialogs and extension tabs reliable.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;6 fixed&lt;/p&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;When Circa detects a local sidebar, its browser appears in Import from Another Browser. You can review and import Spaces, folders, tabs and history before deciding whether to bring over saved logins and site connections.&lt;/li&gt;
+    &lt;li&gt;A new sidebar import no longer needs to set up a saved-login recovery key before restarting. If an import fails, Circa explains common causes such as a busy session or low disk space without saving file paths or browsing details in the error report.&lt;/li&gt;
+    &lt;li&gt;Default dialog buttons follow the macOS accent text color. Page warnings and their Cancel buttons match light and dark windows as soon as they open.&lt;/li&gt;
+    &lt;li&gt;Repeated extension requests keep one tab for the same viewer address and at most three different documents in that viewer per window, profile and Space. You can reopen a document after closing its tab or after ten seconds without another request.&lt;/li&gt;
+    &lt;li&gt;The maintained Chromium engine includes upstream fixes for page memory handling, media response validation, WebRTC teardown and permission decisions.&lt;/li&gt;
+    &lt;li&gt;Refreshed the built-in advertising and tracking protection lists.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;p class="release-engine"&gt;Engine / bundled components: Chromium 160.0.8195.43; maintained engine r36; EasyList / EasyPrivacy pin 2eb4d55943b9eb5b6f0e4bd8c1e995158c2fc2c7&lt;/p&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.79.2/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
+  <entry>
     <id>https://circabrowser.com/changelog/0.79.2-nightly.4/</id>
     <title>0.79.2-nightly.4 — Circa stops extensions from filling your sidebar with duplicate tabs.</title>
     <link href="https://circabrowser.com/changelog/0.79.2-nightly.4/" />
