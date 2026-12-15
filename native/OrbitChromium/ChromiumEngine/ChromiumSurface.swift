@@ -1407,6 +1407,8 @@ public final class ChromiumSurface: BrowserEngineSurface {
                 onEngineEvent?("same-document", ["kind": navigation.kind.rawValue])
                 delegate?.surface(self, didNavigateWithinDocument: navigation)
             }
+        case ACR_EVENT_LINK_TARGET:
+            delegate?.surface(self, didChangeLinkTarget: event.url.flatMap(Self.linkTarget))
         case ACR_EVENT_TITLE:
             state.title = event.title
             onChange?()
@@ -1547,6 +1549,15 @@ public final class ChromiumSurface: BrowserEngineSurface {
         default:
             break
         }
+    }
+
+    private static func linkTarget(_ value: String) -> URL? {
+        guard var parts = URLComponents(string: value), let scheme = parts.scheme?.lowercased(),
+              ["http", "https", "ftp", "file", "mailto", "tel"].contains(scheme) else { return nil }
+        if ["http", "https", "ftp"].contains(scheme), parts.host?.isEmpty != false { return nil }
+        parts.user = nil
+        parts.password = nil
+        return parts.url
     }
 
     private func handlePermission(_ event: ChromiumEvent) {

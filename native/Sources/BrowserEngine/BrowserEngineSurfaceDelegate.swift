@@ -351,6 +351,10 @@ public protocol BrowserEngineSurfaceDelegate<Surface>: AnyObject {
     /// main frame without `OnLoadStart`; WebKit: a `url` change outside a provisional navigation.
     func surface(_ surface: Surface, didNavigateWithinDocument navigation: BrowserSameDocumentNavigation)
 
+    /// Ephemeral link destination for the page under the pointer. Nil clears the previous
+    /// target. This is not a navigation and must never be added to browsing history.
+    func surface(_ surface: Surface, didChangeLinkTarget url: URL?)
+
     /// Answer through `decision` (see `BrowserPolicyDecision`); its fallback is `.cancel`.
     /// `.download` converts the original request only with `navigationDownloadConversion`;
     /// other engines treat it as `.allow` and let their download handler decide.
@@ -431,6 +435,7 @@ public extension BrowserEngineSurfaceDelegate {
     func surface(_ surface: Surface, openDroppedFiles urls: [URL]) -> Bool { false }
     func surfaceDidRequestActivation(_ surface: Surface) {}
     func surface(_ surface: Surface, didNavigateWithinDocument navigation: BrowserSameDocumentNavigation) {}
+    func surface(_ surface: Surface, didChangeLinkTarget url: URL?) {}
 
     func surface(_ surface: Surface, decidePolicyFor response: BrowserNavigationResponse,
                  decision: BrowserPolicyDecision<BrowserNavigationResponsePolicy>) {

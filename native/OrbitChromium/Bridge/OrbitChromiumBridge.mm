@@ -1560,6 +1560,17 @@ class Client final : public CefClient, public CefLifeSpanHandler, public CefDisp
     }
     return false;
   }
+  void OnStatusMessage(CefRefPtr<CefBrowser> browser, const CefString& target) override {
+    if (!g_state || g_state->quitting) return;
+    const auto* host = g_state->Find(token_);
+    if (!host || host->closing_by_shell || host->profile != profile_ ||
+        host->browser->GetIdentifier() != browser->GetIdentifier()) return;
+    // UpdateTargetURL also sends an empty string when the pointer leaves the link.
+    auto event = g_state->Event(ACR_EVENT_LINK_TARGET, token_);
+    const std::string url = target.length() <= 8192 ? target.ToString() : std::string();
+    event.url = url.empty() ? nullptr : url.c_str();
+    g_state->Send(event);
+  }
   void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) override {
     if (!g_state) return;
     const std::string value = title;

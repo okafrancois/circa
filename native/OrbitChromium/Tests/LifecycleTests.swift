@@ -8,6 +8,8 @@ import Foundation
 
 @MainActor
 private final class LifecycleDelegate: BrowserEngineSurfaceDelegate {
+    var linkTargets: [URL?] = []
+    func surface(_ surface: ChromiumSurface, didChangeLinkTarget url: URL?) { linkTargets.append(url) }
     var failedNavigations = 0
     var closeRequests = 0
     var onClose: ((ChromiumSurface) -> Void)?
@@ -276,6 +278,32 @@ private func requireGeometry(_ condition: Bool, _ message: @autoclosure () -> St
 }
 
 @MainActor
+private func linkTargetChecks(_ backend: ChromiumBrowserEngine) {
+    let delegate = LifecycleDelegate()
+    let page = backend.makeSurface(profileID: ProfileID(), delegate: delegate)
+    emit(ACR_EVENT_CREATED, page.token, value: 2)
+    let original = "https://source.example.test/"
+    emit(ACR_EVENT_ADDRESS, page.token, url: original)
+    emit(ACR_EVENT_DOCUMENT, page.token, url: original)
+    let generation = page.documentGeneration
+    let target = "https://dest.example.test:8443/path?q=one%20two#anchor"
+    emit(ACR_EVENT_LINK_TARGET, page.token, url: target)
+    emit(ACR_EVENT_LINK_TARGET, page.token, url: "https://user:pass@dest.example.test/")
+    emit(ACR_EVENT_LINK_TARGET, page.token, url: "javascript:void(0)")
+    emit(ACR_EVENT_LINK_TARGET, page.token, url: "mailto:sample@example.test")
+    emit(ACR_EVENT_LINK_TARGET, page.token)
+    precondition(delegate.linkTargets.map { $0?.absoluteString } ==
+                 [target, "https://dest.example.test/", nil, "mailto:sample@example.test", nil])
+    precondition(page.navigationState.committedURL?.absoluteString == original && page.documentGeneration == generation)
+    precondition(ChromiumSurface.webContentMasksEvent(ACR_EVENT_LINK_TARGET))
+    page.dispose()
+    emit(ACR_EVENT_LINK_TARGET, page.token, url: target)
+    precondition(delegate.linkTargets.count == 5)
+    emit(ACR_EVENT_CLOSED, page.token)
+    print("PASS: transient link destinations, credential removal, leave and disposal")
+}
+
+@MainActor
 private func failedAddressChecks(_ backend: ChromiumBrowserEngine) {
     let delegate = LifecycleDelegate()
     let page = backend.makeSurface(profileID: ProfileID(), delegate: delegate)
@@ -422,6 +450,10 @@ struct LifecycleTests {
             engine = ChromiumBrowserEngine(persistence: .ephemeral)
         }
         precondition(result == 0 && engine != nil, "the stub must report readiness without starting CEF")
+        if CommandLine.arguments.contains("--link-target-only") {
+            linkTargetChecks(engine!)
+            return
+        }
         if CommandLine.arguments.contains("--pip-only") {
             let delegate = LifecycleDelegate()
             let page = engine!.makeSurface(profileID: ProfileID(), delegate: delegate)
@@ -521,6 +553,7 @@ struct LifecycleTests {
         await pageSurfaceChecks(backend)
         await nativeCloseChecks(backend)
         failedAddressChecks(backend)
+        linkTargetChecks(backend)
 
         let outcome = await backend.shutdown(timeout: .milliseconds(100))
         precondition(outcome.isCompleted && backend.isShutDown)
