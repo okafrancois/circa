@@ -7,7 +7,7 @@ import BrowserCore
 final class SidebarIconMemoryCache {
     private struct Key: Hashable {
         let profile: ProfileID
-        let origin: URL
+        let scope: URL
     }
     private var images: BrowserCostCache<Key, NSImage>
     private var diskStore: FavoriteIconStore? { didSet { if diskStore !== oldValue { misses.removeAll() } } }
@@ -25,8 +25,8 @@ final class SidebarIconMemoryCache {
     }
 
     func image(profile: ProfileID, home: URL) -> NSImage? {
-        guard !removedProfiles.contains(profile), let origin = FavoriteIconStore.origin(home) else { return nil }
-        let key = Key(profile: profile, origin: origin)
+        guard !removedProfiles.contains(profile), let scope = FavoriteIconStore.scope(home) else { return nil }
+        let key = Key(profile: profile, scope: scope)
         if let image = images.value(for: key) { return image }
         guard let diskStore else { return nil }
         let generation = diskStore.diskGeneration.load(ordering: .acquiring)
@@ -49,10 +49,10 @@ final class SidebarIconMemoryCache {
     }
 
     func put(_ image: NSImage, profile: ProfileID, home: URL) {
-        guard !removedProfiles.contains(profile), let origin = FavoriteIconStore.origin(home) else { return }
-        let key = Key(profile: profile, origin: origin)
+        guard !removedProfiles.contains(profile), let scope = FavoriteIconStore.scope(home) else { return }
+        let key = Key(profile: profile, scope: scope)
         misses.remove(key)
-        images.insert(image, for: key, cost: BrowserIconRaster.cost(image) + origin.absoluteString.utf8.count + 64)
+        images.insert(image, for: key, cost: BrowserIconRaster.cost(image) + scope.absoluteString.utf8.count + 64)
     }
 
     func remove(profile: ProfileID) {
@@ -97,8 +97,8 @@ final class SidebarIconMemoryCache {
             let homes = favorites.map { $0.tab.pinnedURL ?? $0.tab.url }
                 + document.organization.tabs.filter { rowIDs.contains($0.id) }.map { $0.pinnedURL ?? $0.url }
             for home in homes {
-                guard let origin = FavoriteIconStore.origin(home),
-                      images.peekValue(for: Key(profile: space.profileID, origin: origin)) == nil,
+                guard let scope = FavoriteIconStore.scope(home),
+                      images.peekValue(for: Key(profile: space.profileID, scope: scope)) == nil,
                       let pixels = await store.cachedImage(profile: space.profileID, home: home),
                       let decoded = await pixels.nativeImage() else { continue }
                 put(decoded, profile: space.profileID, home: home)
