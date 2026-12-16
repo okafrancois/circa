@@ -512,15 +512,20 @@ def preservation_items(feed, nightly):
     return [stable] + ([latest_feed_item(feed, 'nightly')] if 'nightly' in channels else [])
 
 
-def qualify_preservation(config, candidate, build, output, nightly=False):
+def qualify_preservation(config, candidate, build, output, nightly=False, *, automatic_build_number=False):
     feed = output / 'published-appcast.xml'
     download(update_feed_url(config['repository']), feed)
     verify_feed_signature(feed, config['public_ed_key'])
-    if latest_feed_item(feed)[0] >= build:
+    latest = latest_feed_item(feed)[0]
+    # A branch can already be published when its hosted qualification starts or reruns.
+    # Only non-publishing qualification may select a future synthetic fixture number.
+    if automatic_build_number:
+        build = max(build, latest + 1)
+    if latest >= build:
         raise ValueError('The candidate build must be newer than every published channel')
     for item in preservation_items(feed, nightly):
         qualify_previous(config, candidate, build, output, item)
-    return feed
+    return feed, build
 
 
 def qualify_previous(config, candidate, build, output, item):
@@ -698,7 +703,8 @@ def main():
         require_notary_profile(config)
     if not config['public_ed_key']:
         raise ValueError('Configure public_ed_key before preparing signed update releases')
-    build = args.build_number or int(run('git', '-C', ROOT, 'rev-list', '--count', 'HEAD', capture_output=True, text=True).stdout)
+    build = args.build_number if args.build_number is not None else int(
+        run('git', '-C', ROOT, 'rev-list', '--count', 'HEAD', capture_output=True, text=True).stdout)
     if build <= 0:
         raise ValueError('Build number must be positive and increase for every published version')
     if args.publish and (args.local_test_root or args.feed_url or not config['public_ed_key']):
@@ -720,10 +726,13 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     # Isolated updater E2E builds (--local-test-root, never published) are the only exemption.
     published_feed = None
+    qualification_build = build
     if args.publish or args.qualify_only or not args.local_test_root:
-        published_feed = qualify_preservation(config, source, build, output, nightly=nightly)
+        published_feed, qualification_build = qualify_preservation(config, source, build, output, nightly=nightly,
+            automatic_build_number=args.qualify_only and args.build_number is None)
     if args.qualify_only:
-        print(json.dumps({'version': version, 'build': build, 'qualified': True, 'published': False}))
+        print(json.dumps({'version': version, 'sourceBuild': build, 'build': qualification_build,
+                          'qualified': True, 'published': False}))
         return
     archives = output / 'archives'
     archives.mkdir(parents=True, exist_ok=True)

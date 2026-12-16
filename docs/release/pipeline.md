@@ -117,6 +117,11 @@
   `hosted-build.yml` runs the same gate with `--qualify-only` (no credentials) on every main
   push and pull request. Locally: `python3 scripts/release.py --qualify-only --skip-build`
   (GUI runs take `/tmp/orbit-gui-slot.lock`, at most 55 s per stage).
+  Without `--build-number`, qualification-only runs select a synthetic build number
+  newer than the verified public feed when the source commit count has already shipped.
+  Their result records both `sourceBuild` and the selected fixture `build`; every required
+  predecessor still runs. Publishing and explicit build numbers retain the strict
+  monotonic check and never select a replacement number automatically.
   `--auth-expect lost --extensions-expect record` documents an engine that drops data.
 - **Engine migration backup.** Before the first launch of a different build, and before the
   engine opens any profile, the app copies `Local State` and each profile's `Secure

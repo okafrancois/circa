@@ -817,11 +817,55 @@ class PreservationGateTests(unittest.TestCase):
 
     def test_gate_runs_before_signing_for_every_non_isolated_release(self):
         source = Path(release.__file__).read_text()
-        gate = source.index('qualify_preservation(config, source, build, output, nightly=nightly)')
+        gate = source.index('qualify_preservation(config, source, build, output, nightly=nightly,')
         self.assertLess(gate, source.index('prepare_bundle(source, app, config'))
         self.assertLess(gate, source.index("publish_release(config, version, archive, dmg, archives"))
         self.assertIn('if args.publish or args.qualify_only or not args.local_test_root:', source)
         self.assertNotIn('skip-preservation', source)
+
+    def test_released_head_qualification_uses_a_later_fixture_and_runs_both_predecessors(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            stable = (10, '1.0.0', 'https://x/app.zip', 4, 'sig')
+            nightly = (11, '1.1.0-nightly.1', 'https://x/nightly.zip', 4, 'sig')
+            with patch.object(release, 'download'), patch.object(release, 'verify_feed_signature'), \
+                    patch.object(release, 'latest_feed_item', return_value=nightly), \
+                    patch.object(release, 'preservation_items', return_value=[stable, nightly]), \
+                    patch.object(release, 'qualify_previous') as qualify:
+                for source_build, expected in ((10, 12), (11, 12), (13, 13)):
+                    with self.subTest(source_build=source_build):
+                        qualify.reset_mock()
+                        feed, actual = release.qualify_preservation(self.config, Path('candidate.app'), source_build,
+                            output, automatic_build_number=True)
+                        self.assertEqual((feed, actual), (output / 'published-appcast.xml', expected))
+                        self.assertEqual([(call.args[2], call.args[-1]) for call in qualify.call_args_list],
+                                         [(expected, stable), (expected, nightly)])
+
+    def test_automatic_qualification_still_rejects_bad_feeds_and_failed_preservation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            with patch.object(release, 'download'), patch.object(release, 'verify_feed_signature') as verify, \
+                    patch.object(release, 'latest_feed_item', return_value=(11,)), \
+                    patch.object(release, 'preservation_items', return_value=[(11,)]), \
+                    patch.object(release, 'qualify_previous') as qualify:
+                verify.side_effect = ValueError('invalid signed feed')
+                with self.assertRaisesRegex(ValueError, 'invalid signed feed'):
+                    release.qualify_preservation(self.config, Path('candidate.app'), 11, output,
+                                                automatic_build_number=True)
+
+                qualify.assert_not_called()
+                verify.side_effect = None
+                qualify.side_effect = RuntimeError('failed preservation')
+                with self.assertRaisesRegex(RuntimeError, 'failed preservation'):
+                    release.qualify_preservation(self.config, Path('candidate.app'), 11, output,
+                                                automatic_build_number=True)
+
+    def test_explicit_zero_build_is_rejected_without_selecting_an_automatic_number(self):
+        with patch.object(sys, 'argv', ['release.py', '--qualify-only', '--build-number', '0']), \
+                patch.object(release, 'load_all'), patch.object(release, 'run') as command:
+            with self.assertRaisesRegex(ValueError, 'Build number must be positive'):
+                release.main()
+            command.assert_not_called()
 
 
 class PasskeyProfileTests(unittest.TestCase):
