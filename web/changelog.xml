@@ -9,6 +9,44 @@
     <name>Circa</name>
   </author>
   <entry>
+    <id>https://circabrowser.com/changelog/0.80.1-nightly.1/</id>
+    <title>0.80.1-nightly.1 — Favorites keep their icons and calls check microphone and camera access before starting.</title>
+    <link href="https://circabrowser.com/changelog/0.80.1-nightly.1/" />
+    <updated>2026-12-16T00:00:00Z</updated>
+    <published>2026-12-16T00:00:00Z</published>
+    <category term="nightly" />
+    <summary>Favorites keep their icons and calls check microphone and camera access before starting.
+
+2 fixed
+
+## Fixed
+
+- Confluence and Jira favorites on the same Atlassian site now keep separate icons, even after a restart. Gmail keeps its mail icon during Google sign-in.
+- Circa now checks macOS microphone and camera permissions after you allow a site to use them. If a site asks while the address bar controls are hidden, the prompt can still appear and later requests stay responsive.
+
+## Known limits
+
+- A reported app exit after allowing microphone access in Google Meet could not be reproduced with simulated devices.
+</summary>
+    <content type="html">&lt;article class="release" id="v0.80.1-nightly.1" data-version="0.80.1-nightly.1" data-channel="nightly" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.80.1-nightly.1" aria-label="Link to version 0.80.1-nightly.1"&gt;0.80.1-nightly.1&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-16"&gt;December 16, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Nightly&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Favorites keep their icons and calls check microphone and camera access before starting.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;2 fixed&lt;/p&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Confluence and Jira favorites on the same Atlassian site now keep separate icons, even after a restart. Gmail keeps its mail icon during Google sign-in.&lt;/li&gt;
+    &lt;li&gt;Circa now checks macOS microphone and camera permissions after you allow a site to use them. If a site asks while the address bar controls are hidden, the prompt can still appear and later requests stay responsive.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Known limits&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;A reported app exit after allowing microphone access in Google Meet could not be reproduced with simulated devices.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.80.1-nightly.1/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
+  <entry>
     <id>https://circabrowser.com/changelog/0.80.0/</id>
     <title>0.80.0 — Preview link destinations and keep image drops in your page.</title>
     <link href="https://circabrowser.com/changelog/0.80.0/" />
