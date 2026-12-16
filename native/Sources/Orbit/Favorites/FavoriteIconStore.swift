@@ -31,13 +31,17 @@ actor FavoriteIconStore {
     }
 
     func image(profile: ProfileID, home: URL) async -> BrowserFaviconImage? {
-        guard !removedProfiles.contains(profile), let origin = Self.origin(home) else { return nil }
-        let key = profile.rawValue.uuidString + "/" + origin.absoluteString
+        guard !removedProfiles.contains(profile), let scope = Self.scope(home) else { return nil }
+        let key = profile.rawValue.uuidString + "/" + scope.absoluteString
         if let image = cachedImage(profile: profile, home: home) { return image }
         if let failure = failures.value(for: key), Date().timeIntervalSince(failure) < 600 { return nil }
-        if let task = pending[key] { return await task.value }
+        if let task = pending[key] {
+            let result = await task.value
+            guard !removedProfiles.contains(profile) else { return nil }
+            return cachedImage(profile: profile, home: home) ?? result
+        }
         let session = session
-        let task = Task { await Self.discover(home: origin, session: session) }
+        let task = Task { await Self.discover(home: scope, session: session) }
         pending[key] = task
         let result = await task.value
         pending[key] = nil
@@ -51,12 +55,12 @@ actor FavoriteIconStore {
     }
 
     func cachedImage(profile: ProfileID, home: URL) -> BrowserFaviconImage? {
-        guard !removedProfiles.contains(profile), let origin = Self.origin(home) else { return nil }
-        let key = profile.rawValue.uuidString + "/" + origin.absoluteString
+        guard !removedProfiles.contains(profile), let scope = Self.scope(home) else { return nil }
+        let key = profile.rawValue.uuidString + "/" + scope.absoluteString
         if let image = images.value(for: key) { return image }
-        if let file = file(profile: profile, origin: origin),
+        if let file = file(profile: profile, scope: scope),
            let data = try? Data(contentsOf: file),
-           let image = BrowserFaviconImage(sourceURL: origin, png: data) {
+           let image = BrowserFaviconImage(sourceURL: scope, png: data) {
             images.insert(image, for: key, cost: image.png.count + key.utf8.count + 256)
             return image
         }
@@ -64,11 +68,11 @@ actor FavoriteIconStore {
     }
 
     func put(_ image: BrowserFaviconImage, profile: ProfileID, home: URL) {
-        guard !removedProfiles.contains(profile), let origin = Self.origin(home) else { return }
-        let key = profile.rawValue.uuidString + "/" + origin.absoluteString
+        guard !removedProfiles.contains(profile), let scope = Self.scope(home) else { return }
+        let key = profile.rawValue.uuidString + "/" + scope.absoluteString
         images.insert(image, for: key, cost: image.png.count + key.utf8.count + 256)
         failures.remove(key)
-        guard let file = file(profile: profile, origin: origin) else { return }
+        guard let file = file(profile: profile, scope: scope) else { return }
         // Compare the actual persisted bytes: failed writes remain retryable, and a reopened
         // cache also avoids replacing the inode for an identical engine notification.
         if (try? Data(contentsOf: file)) == image.png { return }
@@ -100,8 +104,8 @@ actor FavoriteIconStore {
     }
 
     nonisolated func cachedFile(profile: ProfileID, home: URL) -> URL? {
-        guard let origin = Self.origin(home) else { return nil }
-        return file(profile: profile, origin: origin)
+        guard let scope = Self.scope(home) else { return nil }
+        return file(profile: profile, scope: scope)
     }
 
     var cacheStatistics: [String: Int] {
@@ -109,8 +113,8 @@ actor FavoriteIconStore {
          "failures": failures.count, "pending": pending.count]
     }
 
-    nonisolated private func file(profile: ProfileID, origin: URL) -> URL? {
-        let name = SHA256.hash(data: Data(origin.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+    nonisolated private func file(profile: ProfileID, scope: URL) -> URL? {
+        let name = SHA256.hash(data: Data(scope.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
         return directory?.appendingPathComponent(profile.rawValue.uuidString, isDirectory: true)
             .appendingPathComponent(name + ".png")
     }
@@ -120,6 +124,46 @@ actor FavoriteIconStore {
               var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         parts.user = nil; parts.password = nil; parts.path = "/"; parts.query = nil; parts.fragment = nil
         return parts.url
+    }
+
+    /// Keep a bounded, public product root. Never send a saved page path or query to discovery.
+    /// New keys also bypass legacy entries that may contain another product's pixels.
+    nonisolated static func scope(_ url: URL) -> URL? {
+        guard let root = origin(url), let host = root.host?.lowercased() else { return nil }
+        if host.hasSuffix(".atlassian.net") {
+            switch url.pathComponents.dropFirst().first {
+            case "wiki": return root.appendingPathComponent("wiki", isDirectory: true)
+            case "jira", "browse", "issues", "projects", "secure":
+                return root.appendingPathComponent("jira", isDirectory: true)
+            default: break
+            }
+        }
+        if isMail(root) { return root.appendingPathComponent("mail", isDirectory: true) }
+        return root
+    }
+
+    nonisolated static func isMail(_ url: URL) -> Bool {
+        ["gmail.com", "www.gmail.com", "mail.google.com"].contains(url.host?.lowercased())
+    }
+
+    nonisolated static func acceptsPage(_ page: URL, home: URL, landing: URL) -> Bool {
+        guard BrowserSiteOrigin(url: home) != nil, let current = BrowserSiteOrigin(url: page),
+              current == BrowserSiteOrigin(url: landing) else { return false }
+        if isMail(home) { return isMail(page) }
+        if home.host?.lowercased().hasSuffix(".atlassian.net") == true { return scope(page) == scope(home) }
+        return true
+    }
+
+    nonisolated static func acceptsIcon(_ icon: URL, home: URL) -> Bool {
+        if home.host?.lowercased().hasSuffix(".atlassian.net") == true, scope(home)?.path == "/wiki" {
+            if icon.host?.lowercased() == "id.atlassian.com" { return false }
+            if origin(icon) == origin(home), icon.path == "/favicon.ico" || scope(icon)?.path == "/jira" { return false }
+        }
+        guard isMail(home) else { return true }
+        switch icon.host?.lowercased() {
+        case "accounts.google.com", "google.com", "www.google.com": return false
+        default: return true
+        }
     }
 
     /// Product endpoints stay identifiable even when the home page redirects to sign-in.
@@ -140,12 +184,20 @@ actor FavoriteIconStore {
             for url in urls.prefix(12) where seen.insert(url).inserted {
                 guard !Task.isCancelled else { return nil }
                 if let (data, final) = await bytes(url, session: session),
+                   acceptsIcon(final, home: home),
                    product.isEmpty || final.host?.lowercased() != "accounts.google.com",
                    let image = decode(data, source: final) { return image }
             }
             return nil
         }
         if let image = await fetch(product) { return image }
+        // An anonymous tenant root or sign-in page cannot identify the saved application.
+        if home.host?.lowercased().hasSuffix(".atlassian.net") == true, home.path != "/" {
+            guard let (data, final) = await bytes(home, session: session), scope(final) == home,
+                  let html = String(data: data, encoding: .utf8) else { return nil }
+            return await fetch(iconURLs(html: html, base: final).filter { acceptsIcon($0, home: home) })
+        }
+        if isMail(home) { return nil }
         var candidates: [URL] = []
         if let (data, finalURL) = await bytes(home, session: session),
            product.isEmpty || finalURL.host?.lowercased() == home.host?.lowercased(),

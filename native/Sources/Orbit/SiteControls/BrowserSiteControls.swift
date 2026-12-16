@@ -269,6 +269,8 @@ final class BrowserSiteControls<Engine: BrowserEngine> {
                 self?.finishPermission(choice, animating: immediate ? false : nil)
             }
             present(permissionPanel, rows: [prompt])
+            // A rejected presentation has no close notification to release the request queue.
+            if !permissionPanel.popover.isShown { finishPermission(.dismiss, animating: false) }
         }
     }
 

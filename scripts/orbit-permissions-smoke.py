@@ -80,6 +80,10 @@ def phase(args):
     checks['guiSeconds'] = time.monotonic() - started
     checks['mode'] = args.mode
     (root / f'{args.kind}-{args.mode}.json').write_text(json.dumps(checks, indent=2) + '\n')
+    if args.mode == 'prompt':
+        assert checks.get('clicked') and checks.get('value') == 'granted' and checks.get('microphone'), checks
+        assert checks['camera'] == (args.kind == 'combined'), checks
+        print('%s prompt passed; %.2f s GUI lease' % (args.kind, checks['guiSeconds'])); return
     if args.kind == 'captures':
         assert len(checks['captures']) == 12, checks
         print('12 prompt captures; %.2f s GUI lease' % checks['guiSeconds']); return

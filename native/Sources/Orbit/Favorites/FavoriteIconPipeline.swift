@@ -1,6 +1,7 @@
 import AppKit
 import BrowserCore
 import BrowserEngine
+import BrowserShell
 
 /// Prefers the owned Chromium surface, with a profile-local persistent cache for dormant tiles.
 @MainActor
@@ -14,6 +15,8 @@ final class FavoriteIconPipeline<Surface: BrowserEngineSurface> {
     }
     var onChange: (() -> Void)?
     var onTabChange: ((TabID) -> Void)?
+    private lazy var mailFallback = BrowserText.secondaryBrandResource("setup-gmail", extension: "png")
+        .flatMap(NSImage.init(contentsOf:))
     var store: FavoriteIconStore?
     var memoryCache = SidebarIconMemoryCache()
     private struct CachedIcon {
@@ -59,20 +62,21 @@ final class FavoriteIconPipeline<Surface: BrowserEngineSurface> {
         else { profile = profileID ?? surface?.profileID }
         let cachedImage = cachedIcons[tab.id]?.image
             ?? profile.flatMap { memoryCache.image(profile: $0, home: home) }
+            ?? (FavoriteIconStore.isMail(home) ? mailFallback : nil)
         if let cached = entries[tab.id], cached.request.home != home ||
             (surface != nil && cached.request.profile != surface?.profileID) {
             entries.removeValue(forKey: tab.id)?.task?.cancel()
         }
         guard let surface, isOwned(surface), !surface.isDisposed,
               let committed = surface.navigationState.committedURL,
-              BrowserSiteOrigin(url: committed) == BrowserSiteOrigin(url: landing),
-              BrowserSiteOrigin(url: home) != nil else { return entries[tab.id]?.image ?? cachedImage }
+              FavoriteIconStore.acceptsPage(committed, home: home, landing: landing) else { return entries[tab.id]?.image ?? cachedImage }
         let state = surface.navigationState
         guard !state.isLoading, state.faviconMetadataIsSettled else { return entries[tab.id]?.image ?? cachedImage }
         guard let url = state.faviconURL else {
             entries.removeValue(forKey: tab.id)?.task?.cancel()
             return cachedImage
         }
+        guard FavoriteIconStore.acceptsIcon(url, home: home) else { return entries[tab.id]?.image ?? cachedImage }
         let request = Request(profile: surface.profileID, surface: ObjectIdentifier(surface), generation: surface.documentGeneration, url: url, home: home, image: state.faviconImage, revision: state.faviconRevision)
         if entries[tab.id]?.request == request { return entries[tab.id]?.image ?? cachedImage }
         let previous = entries.removeValue(forKey: tab.id)
@@ -97,7 +101,8 @@ final class FavoriteIconPipeline<Surface: BrowserEngineSurface> {
             guard !Task.isCancelled, let self, self.entries[tab.id]?.token == token,
                   isOwned(surface), !surface.isDisposed, surface.documentGeneration == request.generation,
                   !surface.navigationState.isLoading, surface.navigationState.faviconMetadataIsSettled,
-                  BrowserSiteOrigin(url: surface.navigationState.committedURL ?? url) == BrowserSiteOrigin(url: landing),
+                  let page = surface.navigationState.committedURL,
+                  FavoriteIconStore.acceptsPage(page, home: home, landing: landing),
                   surface.navigationState.faviconRevision == request.revision,
                   surface.navigationState.faviconURL == url,
                   surface.navigationState.faviconImage == request.image else { return }
@@ -105,11 +110,16 @@ final class FavoriteIconPipeline<Surface: BrowserEngineSurface> {
             if image != nil { self.entries[tab.id]?.resolvedPixels = request.image }
             self.entries[tab.id]?.image = retainedImage
             self.entries[tab.id]?.task = nil
-            if let image { self.memoryCache.put(image, profile: request.profile, home: home) }
+            if let image {
+                // Invalidate a pending restore before suspension, even if its decode already finished.
+                self.cachedIcons[tab.id]?.task?.cancel()
+                self.cachedIcons[tab.id]?.task = nil
+                self.cachedIcons[tab.id]?.image = image
+                self.memoryCache.put(image, profile: request.profile, home: home)
+            }
             if let pixels = request.image, image != nil, let store = self.store {
                 await store.put(pixels, profile: request.profile, home: home)
                 guard !Task.isCancelled, self.entries[tab.id]?.token == token else { return }
-                self.cachedIcons[tab.id]?.image = image
             }
             self.onChange?()
             self.onTabChange?(tab.id)
