@@ -158,3 +158,69 @@ struct SitePermissionPolicyTests {
     }
 }
 }
+
+extension NativeWebKitTests.SitePermissionPolicyTests {
+    @Test("A system denial after Allow refuses the entire call without saving a partial grant")
+    func systemDenial() async throws {
+        let policy = BrowserSitePermissionPolicy(store: .ephemeral())
+        let call = BrowserPermissionRequest(kind: .cameraAndMicrophone, origin: origin.value, isMainFrame: true)
+        var events: [String] = []
+        policy.authorizeCapture = { device in
+            events.append(device.rawValue)
+            return device != .microphone
+        }
+        policy.onPersistedDecision = { _, _, _, _ in Issue.record("Denied capture reached the engine settings") }
+        let result = await policy.resolve(call, profileID: profile, isCurrent: { true }) { _, _ in
+            events.append("site")
+            return .alwaysAllow
+        }
+        #expect(events == ["site", "camera", "microphone"])
+        #expect(result == .deny)
+        #expect(await policy.store.configuredOrigins(profileID: profile).isEmpty)
+    }
+
+    @Test("Dismissing or blocking the site never asks for hardware access")
+    func noAccessBeforeConsent() async {
+        let policy = BrowserSitePermissionPolicy(store: .ephemeral())
+        policy.authorizeCapture = { _ in Issue.record("Unexpected system prompt"); return true }
+        #expect(await policy.resolve(request, profileID: profile, isCurrent: { true }) { _, _ in .dismiss } == .dismiss)
+        #expect(await policy.resolve(request, profileID: profile, isCurrent: { true }) { _, _ in .block } == .deny)
+    }
+
+    @Test("Navigation while macOS asks for camera access stops the second device and the grant")
+    func staleSystemPrompt() async {
+        let policy = BrowserSitePermissionPolicy(store: .ephemeral())
+        let call = BrowserPermissionRequest(kind: .cameraAndMicrophone, origin: origin.value, isMainFrame: true)
+        var current = true
+        policy.authorizeCapture = { device in
+            #expect(device == .camera)
+            current = false
+            return true
+        }
+        #expect(await policy.resolve(call, profileID: profile, isCurrent: { current }) { _, _ in .alwaysAllow } == .deny)
+        #expect(await policy.store.configuredOrigins(profileID: profile).isEmpty)
+    }
+
+    @Test("A remembered site grant still checks system access and concurrent revocation")
+    func rememberedCapture() async throws {
+        let policy = BrowserSitePermissionPolicy(store: .ephemeral())
+        let mic = BrowserPermissionRequest(kind: .microphone, origin: origin.value, isMainFrame: true)
+        let store = policy.store
+        try await store.set(.allow, for: [.microphone], origin: origin, profileID: profile)
+        var checks = 0
+        policy.authorizeCapture = { device in
+            #expect(device == .microphone)
+            checks += 1
+            if checks == 2 { return false }
+            if checks == 3 { try! await store.set(.block, for: [device], origin: origin, profileID: profile) }
+            return true
+        }
+        for expected in [BrowserPermissionDecision.grant, .deny, .deny] {
+            #expect(await policy.resolve(mic, profileID: profile, isCurrent: { true }) { _, _ in
+                Issue.record("Unexpected site prompt")
+                return .dismiss
+            } == expected)
+        }
+        #expect(checks == 3)
+    }
+}

@@ -92,10 +92,17 @@ extension BrowserWindowController: BrowserSiteControlsHost {
             guard let self else { return }
             sidebar.addressContainer.holdsAccessoriesVisible = siteControls.isPopoverShown
         }
-        if let toolbar = optionalToolbarSiteAnchor, button === toolbar || button.isDescendant(of: sidebar) {
+        // A page can ask for capture before its address has populated the hover controls.
+        // AppKit cannot present a popover against a detached or hidden stack item.
+        func usable(_ anchor: NSView) -> Bool {
+            anchor.window === window && !anchor.isHiddenOrHasHiddenAncestor && !anchor.bounds.isEmpty
+        }
+        if let toolbar = optionalToolbarSiteAnchor, usable(toolbar),
+           button === toolbar || button.isDescendant(of: sidebar) {
             panel.show(rows: rows, anchor: toolbar)
-        } else if isAddressFieldOnScreen { panel.show(rows: rows, anchor: button) }
-        else {
+        } else if isAddressFieldOnScreen, usable(button) {
+            panel.show(rows: rows, anchor: button)
+        } else {
             let top = contentCard.isFlipped ? contentCard.bounds.minY : contentCard.bounds.maxY - SiteControlTokens.anchorSize
             let rect = NSRect(x: contentCard.bounds.minX + SiteControlTokens.inset, y: top,
                               width: SiteControlTokens.anchorSize, height: SiteControlTokens.anchorSize)

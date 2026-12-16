@@ -1,3 +1,4 @@
+import AVFoundation
 import BrowserCore
 import BrowserEngine
 import Foundation
@@ -7,6 +8,17 @@ import Foundation
 @MainActor
 final class BrowserSitePermissionPolicy {
     var store: BrowserSitePermissionStore
+    // CEF's custom media callback selects devices directly, bypassing Chrome's OS prompt.
+    // Ask from the signed host before Chromium starts capture. Test hosts never touch devices.
+    var authorizeCapture: @MainActor (BrowserSitePermission) async -> Bool = { permission in
+        guard let configuration = activeSiteSessionConfiguration(), !configuration.usesMockKeychain else { return true }
+        let type: AVMediaType = permission == .microphone ? .audio : .video
+        switch AVCaptureDevice.authorizationStatus(for: type) {
+        case .authorized: return true
+        case .notDetermined: return await AVCaptureDevice.requestAccess(for: type)
+        default: return false
+        }
+    }
     var onPersistenceFailure: ((BrowserSitePermissionChoice) -> Void)?
     var onPersistedDecision: ((ProfileID, BrowserSiteOrigin, [BrowserSitePermission], BrowserSitePermissionSetting) async -> Void)?
     init(store: BrowserSitePermissionStore) { self.store = store }
@@ -40,10 +52,19 @@ final class BrowserSitePermissionPolicy {
         guard state.isDurable else { onPersistenceFailure?(.dismiss); return .deny }
         let settings = permissions.map { state.settings[$0] ?? .ask }
         if settings.contains(.block) { return .deny }
-        if settings.allSatisfy({ $0 == .allow }) { return .grant }
-        let choice = await prompt(origin, permissions)
+        let remembered = settings.allSatisfy { $0 == .allow }
+        let devices = permissions.filter { $0 == .camera || $0 == .microphone }
+        if remembered && devices.isEmpty { return .grant }
+        let choice = remembered ? .allowOnce : await prompt(origin, permissions)
         guard isCurrent(), !Task.isCancelled else { return .deny }
         if choice == .dismiss { return .dismiss }
+        if choice == .allowOnce || choice == .alwaysAllow {
+            for permission in devices {
+                guard await authorizeCapture(permission), isCurrent(), !Task.isCancelled else { return .deny }
+            }
+        }
+        // Revalidate remembered grants too. Another window may have revoked access while
+        // macOS was asking for permission. An allowOnce commit only checks the revision.
         do {
             let accepted = try await store.commit(choice, for: permissions, origin: origin,
                                                    profileID: profileID, expectedRevision: state.revision)
@@ -53,7 +74,7 @@ final class BrowserSitePermissionPolicy {
             }
             guard isCurrent(), !Task.isCancelled else { return .deny }
             switch choice {
-            case .allowOnce: return .grantOnce
+            case .allowOnce: return remembered ? .grant : .grantOnce
             case .alwaysAllow: return .grant
             case .block: return .deny
             case .dismiss: return .dismiss

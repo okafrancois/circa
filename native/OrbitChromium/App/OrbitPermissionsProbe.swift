@@ -141,6 +141,57 @@ enum OrbitPermissionsProbe {
         await owner.session.waitForPendingCommands()
         guard var tab = owner.session.selectedSurface else { return ["missingSurface": true] }
         await loaded(tab)
+        if command["mode"] == "prompt", ["microphone", "combined"].contains(kind) {
+            guard CommandLine.arguments.contains("--orbit-permissions-fixture"),
+                  let window = owner.window, owns(owner) else { return ["refused": true] }
+            NSApp.setActivationPolicy(.accessory)
+            window.center()
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            for _ in 0..<40 where !window.isKeyWindow { try? await Task.sleep(for: .milliseconds(50)) }
+            guard owns(owner), window.isKeyWindow else { return ["key": false] }
+            let constraints = kind == "combined" ? "audio:true,video:true" : "audio:true"
+            _ = await OrbitPerformanceProbe.evaluate(tab, """
+            (()=>{globalThis.permissionResult='pending';
+            navigator.mediaDevices.getUserMedia({\(constraints)}).then(s=>{
+              globalThis.callStream=s;permissionResult='granted';
+            },e=>permissionResult=e.name);return {requested:true}})()
+            """)
+            func prompt(in view: NSView) -> SitePermissionPromptView? {
+                if let prompt = view as? SitePermissionPromptView { return prompt }
+                for child in view.subviews {
+                    if let match = prompt(in: child) { return match }
+                }
+                return nil
+            }
+            var clicked = false
+            for _ in 0..<120 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard owns(owner) else { return ["refused": true] }
+                if !clicked, let view = NSApp.windows.filter(\.isVisible).compactMap(\.contentView)
+                    .compactMap({ prompt(in: $0) }).first {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard owns(owner), let panel = view.window, panel.isVisible,
+                          let rows = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(panel.windowNumber)) as? [[String: Any]],
+                          rows.contains(where: { ($0[kCGWindowOwnerPID as String] as? Int32) == getpid() }) else {
+                        return ["refused": true]
+                    }
+                    view.allowButton.performClick(nil)
+                    clicked = true
+                }
+                if let state = await OrbitPerformanceProbe.evaluate(tab, "({value:globalThis.permissionResult})"),
+                   let value = state["value"] as? String, value != "pending" {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    let media = await tab.requestMediaState()
+                    _ = await OrbitPerformanceProbe.evaluate(tab, "(()=>{globalThis.callStream?.getTracks().forEach(t=>t.stop());return {stopped:true}})()")
+                    return ["clicked": clicked, "value": value, "microphone": media.microphone == .active,
+                            "camera": media.camera == .active, "key": window.isKeyWindow]
+                }
+            }
+            return ["timedOut": true, "clicked": clicked, "key": window.isKeyWindow, "shown": owner.siteControls.isPopoverShown,
+                    "pending": owner.siteControls.hasPendingPermission(for: tab),
+                    "anchorHidden": owner.siteControls.actionAnchor.isHiddenOrHasHiddenAncestor]
+        }
         var prompts = 0
         var choice = BrowserSitePermissionChoice.allowOnce
         let previousPrompt = owner.siteControls.permissionPrompt
