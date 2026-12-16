@@ -4,10 +4,64 @@
   <title>Circa releases</title>
   <link href="https://circabrowser.com/changelog.xml" rel="self" />
   <link href="https://circabrowser.com/changelog" rel="alternate" />
-  <updated>2026-12-15T00:00:00Z</updated>
+  <updated>2026-12-16T00:00:00Z</updated>
   <author>
     <name>Circa</name>
   </author>
+  <entry>
+    <id>https://circabrowser.com/changelog/0.80.0/</id>
+    <title>0.80.0 — Preview link destinations and keep image drops in your page.</title>
+    <link href="https://circabrowser.com/changelog/0.80.0/" />
+    <updated>2026-12-16T00:00:00Z</updated>
+    <published>2026-12-16T00:00:00Z</published>
+    <category term="stable" />
+    <summary>Preview link destinations and keep image drops in your page.
+
+1 new · 6 fixed
+
+## New
+
+- Hover over a link in a Chromium tab to see its address in the lower left. The address moves to the right when the pointer gets close and fades away when you leave the link.
+
+## Fixed
+
+- Updated the maintained Chromium engine with upstream fixes for page memory safety, origin isolation, network cache validation, media processing and macOS IPC.
+- Drag an image from Finder or a web page into a file field, drop zone or editor that accepts images. Circa now delivers the image to the page without opening it in a tab.
+- In ⌘T and ⌘L, exact commands now appear first even when many tabs and history entries match. Type `ext`, `param` or `new` to see the matching command in the first five results.
+- Typing `plugin`, `plugins` or `addons` now brings up Manage Extensions.
+- In General settings, the iCloud sync label and status now line up with the password sync text below.
+- Refreshed the bundled ad and tracker blocking rules.
+
+Engine / bundled components: Chromium 160.0.8195.76; maintained engine r37; EasyList / EasyPrivacy pin 1b670265d17928b9be5fda6322d626280f05af10
+</summary>
+    <content type="html">&lt;article class="release" id="v0.80.0" data-version="0.80.0" data-channel="stable" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.80.0" aria-label="Link to version 0.80.0"&gt;0.80.0&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-16"&gt;December 16, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Stable&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Preview link destinations and keep image drops in your page.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;1 new · 6 fixed&lt;/p&gt;
+  &lt;h4&gt;New&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Hover over a link in a Chromium tab to see its address in the lower left. The address moves to the right when the pointer gets close and fades away when you leave the link.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Fixed&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Updated the maintained Chromium engine with upstream fixes for page memory safety, origin isolation, network cache validation, media processing and macOS IPC.&lt;/li&gt;
+    &lt;li&gt;Drag an image from Finder or a web page into a file field, drop zone or editor that accepts images. Circa now delivers the image to the page without opening it in a tab.&lt;/li&gt;
+    &lt;li&gt;In ⌘T and ⌘L, exact commands now appear first even when many tabs and history entries match. Type &lt;code&gt;ext&lt;/code&gt;, &lt;code&gt;param&lt;/code&gt; or &lt;code&gt;new&lt;/code&gt; to see the matching command in the first five results.&lt;/li&gt;
+    &lt;li&gt;Typing &lt;code&gt;plugin&lt;/code&gt;, &lt;code&gt;plugins&lt;/code&gt; or &lt;code&gt;addons&lt;/code&gt; now brings up Manage Extensions.&lt;/li&gt;
+    &lt;li&gt;In General settings, the iCloud sync label and status now line up with the password sync text below.&lt;/li&gt;
+    &lt;li&gt;Refreshed the bundled ad and tracker blocking rules.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;p class="release-engine"&gt;Engine / bundled components: Chromium 160.0.8195.76; maintained engine r37; EasyList / EasyPrivacy pin 1b670265d17928b9be5fda6322d626280f05af10&lt;/p&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.80.0/circa-hover.jpg" aria-label="Hover over a link near the bottom of the page to see the address move out of the way."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.80.0/circa-hover.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.80.0/circa-hover.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Hover over a link near the bottom of the page to see the address move out of the way.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.80.0/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
   <entry>
     <id>https://circabrowser.com/changelog/0.80.0-nightly.1/</id>
     <title>0.80.0-nightly.1 — See where a link leads before you click.</title>

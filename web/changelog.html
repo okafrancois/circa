@@ -53,7 +53,8 @@
 <p class="mono vn-title">Releases</p>
 <label for="release-search" hidden id="search-label">Find a release</label>
 <input id="release-search" type="search" placeholder="Find a release" aria-label="Find a release" hidden>
-<nav aria-label="Versions" id="versions"><a href="#v0.80.0-nightly.1" data-channel="nightly" data-version="0.80.0-nightly.1">0.80.0-nightly.1</a>
+<nav aria-label="Versions" id="versions"><a href="#v0.80.0" data-channel="stable" data-version="0.80.0">0.80.0</a>
+<a href="#v0.80.0-nightly.1" data-channel="nightly" data-version="0.80.0-nightly.1">0.80.0-nightly.1</a>
 <a href="#v0.79.3-nightly.3" data-channel="nightly" data-version="0.79.3-nightly.3">0.79.3-nightly.3</a>
 <a href="#v0.79.3-nightly.2" data-channel="nightly" data-version="0.79.3-nightly.2">0.79.3-nightly.2</a>
 <a href="#v0.79.3-nightly.1" data-channel="nightly" data-version="0.79.3-nightly.1">0.79.3-nightly.1</a>
@@ -276,7 +277,34 @@
 <a href="#v0.1.0" data-channel="stable" data-version="0.1.0">0.1.0</a></nav>
 <a class="archive-link" href="changelog.xml">Subscribe via Atom ↗</a>
 </aside>
-<div class="timeline"><div id="releases"><article class="release" id="v0.80.0-nightly.1" data-version="0.80.0-nightly.1" data-channel="nightly" data-latest="false">
+<div class="timeline"><div id="releases"><article class="release" id="v0.80.0" data-version="0.80.0" data-channel="stable" data-latest="true">
+  <div class="release-meta"><h2><a href="#v0.80.0" aria-label="Link to version 0.80.0">0.80.0</a></h2>
+  <time datetime="2026-12-16">December 16, 2026</time><span class="release-channel">Stable</span></div>
+  <div class="release-copy"><h3>Preview link destinations and keep image drops in your page.</h3>
+  <p class="release-counts">1 new · 6 fixed</p>
+  <h4>New</h4>
+  <ul>
+    <li>Hover over a link in a Chromium tab to see its address in the lower left. The address moves to the right when the pointer gets close and fades away when you leave the link.</li>
+  </ul>
+  <h4>Fixed</h4>
+  <ul>
+    <li>Updated the maintained Chromium engine with upstream fixes for page memory safety, origin isolation, network cache validation, media processing and macOS IPC.</li>
+    <li>Drag an image from Finder or a web page into a file field, drop zone or editor that accepts images. Circa now delivers the image to the page without opening it in a tab.</li>
+    <li>In ⌘T and ⌘L, exact commands now appear first even when many tabs and history entries match. Type <code>ext</code>, <code>param</code> or <code>new</code> to see the matching command in the first five results.</li>
+    <li>Typing <code>plugin</code>, <code>plugins</code> or <code>addons</code> now brings up Manage Extensions.</li>
+    <li>In General settings, the iCloud sync label and status now line up with the password sync text below.</li>
+    <li>Refreshed the bundled ad and tracker blocking rules.</li>
+  </ul>
+  <p class="release-engine">Engine / bundled components: Chromium 160.0.8195.76; maintained engine r37; EasyList / EasyPrivacy pin 1b670265d17928b9be5fda6322d626280f05af10</p>
+  <figure class="release-media">
+    <video muted loop playsinline controls preload="none" poster="assets/releases/0.80.0/circa-hover.jpg" aria-label="Hover over a link near the bottom of the page to see the address move out of the way.">
+      <source src="assets/releases/0.80.0/circa-hover.mp4" type="video/mp4">
+      <a href="assets/releases/0.80.0/circa-hover.mp4">Download the clip</a>
+    </video><figcaption>Hover over a link near the bottom of the page to see the address move out of the way.</figcaption></figure>
+  <a class="release-source" href="changelog/0.80.0/">Release permalink ↗</a>
+  </div>
+</article>
+<article class="release" id="v0.80.0-nightly.1" data-version="0.80.0-nightly.1" data-channel="nightly" data-latest="false">
   <div class="release-meta"><h2><a href="#v0.80.0-nightly.1" aria-label="Link to version 0.80.0-nightly.1">0.80.0-nightly.1</a></h2>
   <time datetime="2026-12-15">December 15, 2026</time><span class="release-channel">Nightly</span></div>
   <div class="release-copy"><h3>See where a link leads before you click.</h3>
@@ -330,7 +358,7 @@
   <a class="release-source" href="changelog/0.79.3-nightly.1/">Release permalink ↗</a>
   </div>
 </article>
-<article class="release" id="v0.79.2" data-version="0.79.2" data-channel="stable" data-latest="true">
+<article class="release" id="v0.79.2" data-version="0.79.2" data-channel="stable" data-latest="false">
   <div class="release-meta"><h2><a href="#v0.79.2" aria-label="Link to version 0.79.2">0.79.2</a></h2>
   <time datetime="2026-12-15">December 15, 2026</time><span class="release-channel">Stable</span></div>
   <div class="release-copy"><h3>Circa updates Chromium and keeps imports, dialogs and extension tabs reliable.</h3>

@@ -1,40 +1,40 @@
 {
   "generated": {
     "easylist": {
-      "rules": 3763,
-      "sha256": "e054e295903ced225bc4853a190790fad565e582f4ef8765dc70dac5dfaa0331",
-      "version": "202612150616"
+      "rules": 3764,
+      "sha256": "d6a52901274565844dacc50e774350973809e5d81ffc797ee8e9f42a908c3397",
+      "version": "202612160802"
     },
     "easyprivacy": {
-      "rules": 9369,
-      "sha256": "bea9c0e208e1aea8868b5458aa4a8ccb0bdc4df88477830c6172b57f8231cf93",
-      "version": "202612150616"
+      "rules": 9370,
+      "sha256": "69eb554b93874f697358ee3bc6c34697ff8f40174d4bdce12e83838b71cc6ad7",
+      "version": "202612160802"
     }
   },
   "previous": {
     "generated": {
       "easylist": {
-        "rules": 3760,
-        "sha256": "4af52296e6d6e89cc9d1f0e3ab3a5b996b7cc7aa5f9a184339a4bd4c9108895c",
-        "version": "202612140516"
+        "rules": 3763,
+        "sha256": "e054e295903ced225bc4853a190790fad565e582f4ef8765dc70dac5dfaa0331",
+        "version": "202612150616"
       },
       "easyprivacy": {
-        "rules": 9370,
-        "sha256": "a9c5d7826b3f34d40b1048c7d8b4d49539f8ac67d75d585affa2f9b0132d36c0",
-        "version": "202612140516"
+        "rules": 9369,
+        "sha256": "bea9c0e208e1aea8868b5458aa4a8ccb0bdc4df88477830c6172b57f8231cf93",
+        "version": "202612150616"
       }
     },
     "source": {
       "branch": "gh-pages",
-      "commit": "724ee21004759dd34d3a1aa2b12fef30b68de6a4",
+      "commit": "2eb4d55943b9eb5b6f0e4bd8c1e995158c2fc2c7",
       "lists": {
         "easylist": {
           "path": "easylist.txt",
-          "sha256": "e8d76c48e1576f7765c956ebcbd41521f9b4b1511d9b47cbadd298f3ffb9218f"
+          "sha256": "bfe426715a12bf9c48e26d4b3ff2529e6d271decaf1edba5e61f096f9b2559bb"
         },
         "easyprivacy": {
           "path": "easyprivacy.txt",
-          "sha256": "4a12e48da782e3eb44f1b710ab9e0d3d94f24769118e0e1b8a39547cc4fe3479"
+          "sha256": "f95e8734154de8057574601d32247d4f931aaab5a03f2c2f1280ffad59b2720a"
         }
       },
       "repository": "easylist/easylist"
@@ -42,15 +42,15 @@
   },
   "source": {
     "branch": "gh-pages",
-    "commit": "2eb4d55943b9eb5b6f0e4bd8c1e995158c2fc2c7",
+    "commit": "1b670265d17928b9be5fda6322d626280f05af10",
     "lists": {
       "easylist": {
         "path": "easylist.txt",
-        "sha256": "bfe426715a12bf9c48e26d4b3ff2529e6d271decaf1edba5e61f096f9b2559bb"
+        "sha256": "63ac3afb87ce2e2d2a79d70e2583038c077e16c3355fd215f87b20d1ded7603f"
       },
       "easyprivacy": {
         "path": "easyprivacy.txt",
-        "sha256": "f95e8734154de8057574601d32247d4f931aaab5a03f2c2f1280ffad59b2720a"
+        "sha256": "45c56d39834bc4056e277820e037872aa35e89ccf95700961b8063da3274a033"
       }
     },
     "repository": "easylist/easylist"
