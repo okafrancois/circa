@@ -7,7 +7,7 @@
   "notarytool_profile": "orbit-notary",
   "public_ed_key": "/AjwXDiBlg9R1aYMbpCIEKXNDW6w1ZlWd1UPqps0ZlI=",
   "keychain_account": "orbit-browser",
-  "cef_flavor": "orbit-engine-extensions-r36",
+  "cef_flavor": "orbit-engine-extensions-r37",
   "sparkle_version": "2.11.0",
   "sparkle_sha256": "34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e",
   "team_id": "5Y39TTNCM7",

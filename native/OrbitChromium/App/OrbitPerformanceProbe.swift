@@ -276,6 +276,8 @@ enum OrbitPerformanceProbe {
                     result["commandGaps"] = await OrbitCommandGapsProbe.run(owner)
                 } else if name == "local-files" {
                     result["localFiles"] = await OrbitLocalFilesProbe.run(application, owner: owner, root: root, command: command)
+                } else if name == "link-status" {
+                    result["linkStatus"] = await OrbitLinkStatusProbe.run(application, owner: owner, command: command)
                 } else if name == "tab-ergonomics" {
                     result["tabErgonomics"] = await OrbitTabErgonomicsProbe.run(owner, root: root, command: command)
                 } else if name == "extension-controls" {
