@@ -1,0 +1,53 @@
+{
+  "chromium_tag": "160.0.8195.77",
+  "chromium_commit": "7cd60a5ad2ce599652aa908048c7487a924245e5",
+  "previous_chromium_tag": "160.0.8195.76",
+  "previous_chromium_commit": "e79c9ed7995e2227c956f10d5f4c26977f0b5924",
+  "previous_flavor": "orbit-engine-extensions-r37",
+  "flavor": "orbit-engine-extensions-r38",
+  "cef_branch": "8195",
+  "cef_base": "958fac9a68048a8118ca45c1781a6ad8d163fc04",
+  "cef_commit": "5741fcbb4292dc20eb924c4347fb20ebed1559f3",
+  "cef_tree": "b64cef005280f31256b5ad78e820373b68ef1c5d",
+  "side_api_version": 19,
+  "wrapper_api_version": "15600",
+  "depot_tools": "2e69d2953ddf4a4c671c701773991ff68475db00",
+  "dependencies": {
+    "third_party/angle": "1874dec569e37c6ee0ee1cf0bdabc76eec987040",
+    "third_party/dawn": "5814f4917631739fe44ebccadc2a5ae628c1b498",
+    "third_party/devtools-frontend/src": "bdaddeea1247953d5fea726d2e7a6af5e8c423ea",
+    "third_party/icu": "d3c612f4414600bd06a68db89944df130b5bc248",
+    "third_party/leveldatabase/src": "29465588d3dfdc80fba5e198037582b8fdb5dd60",
+    "third_party/libaom/source/libaom": "93f371ba7baebeb7086aed440996274e6dc020a6",
+    "third_party/libvpx/source/libvpx": "4996f2c6ba04209d282da47460e244053d55679e",
+    "third_party/pdfium": "2fa2c9379bbb8842a626b7a4e90c85c0742df8bc",
+    "third_party/skia": "4a436a9a2f2c1201c0d28d222bf0c90451b3ccb1",
+    "third_party/webrtc": "af168e84bf68c2224eb4646cb142d0552276cf8e",
+    "v8": "450c1cf7be672b7f0dbdaf8a373cf5c7f2946244"
+  },
+  "dependency_patches": {
+    "third_party/angle": {
+      "patch": "../engine-r37/../engine-r36/../engine-r35/../engine-r34/third_party_angle.patch",
+      "sha256": "2eb6f6aaf3c7c8470a03e76f10c62c8bc4ec3d9fc7f6b799ab8a36b20f428951"
+    },
+    "third_party/dawn": {
+      "patch": "../engine-r37/../engine-r36/third_party_dawn.patch",
+      "sha256": "b42f4c770a7d91f531fb7b699530dafb1e8b586e463c25b1b3116b87fe9e1d80"
+    },
+    "third_party/depot_tools": {
+      "patch": "../engine-r37/../engine-r36/../engine-r35/../engine-r34/third_party_depot_tools.patch",
+      "sha256": "253c75c527a0efb32d0fce85706cf6fd0679fd663cf5ff000472207d0dfacf1c"
+    },
+    "v8": {
+      "patch": "../engine-r37/../engine-r36/../engine-r35/../engine-r34/v8.patch",
+      "sha256": "7bb056c71f328f62bcb5087aa3fb9f43f41e3905234fae339751f3ff2de5dc7a"
+    }
+  },
+  "cef_patch": "../engine-r37/../engine-r36/../engine-r35/../engine-r34/cef.patch",
+  "cef_patch_sha256": "d6f883f9c0055ea01cbcb08edad3a5cfeb5d01918398bcae34aee5c053b35288",
+  "chromium_patch_sha256": "b6bcef6d4584e9bd02f01bf55f525057ac2fa6c0ef988545e34586ae1deeb8d1",
+  "chromium_direct_patch_sha256": "5489f4ecb759a4897b4a03b8eae2c42787cb88406080656b876b7db5bd223815",
+  "webauthn_keychain_access_group": "5Y39TTNCM7.io.github.okatech.orbit.webauthn",
+  "patch_composition": "Complete r37 composition rolled to Chromium 160.0.8195.77 with its upstream Skia and V8 Git rolls. CEF, side API19, wrapper15600, native hooks and all fork changes are preserved.",
+  "chromium_direct_patch": "../engine-r37/../engine-r36/../engine-r35/../engine-r34/chromium-direct.patch"
+}
