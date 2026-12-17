@@ -683,7 +683,7 @@ enum OrbitPerformanceProbe {
                     if Bundle.main.bundleIdentifier == OrbitNavigationGuardProbe.bundleID { application.confirmQuit = { .quit } }
                     result["navigationGuard"] = await OrbitNavigationGuardProbe.run(owner, environment: environment, command: command)
                 } else if name == "navigation-history" {
-                    result["navigationHistory"] = await OrbitNavigationHistoryProbe.run(owner, command: command, root: root)
+                    result["navigationHistory"] = await OrbitNavigationHistoryProbe.run(owner, environment: environment, command: command, root: root)
                 } else if name == "bridge-hardening" {
                     if Bundle.main.bundleIdentifier == OrbitBridgeHardeningProbe.bundleID { application.confirmQuit = { .quit } }
                     result["bridgeHardening"] = await OrbitBridgeHardeningProbe.run(owner, command: command, root: root)
