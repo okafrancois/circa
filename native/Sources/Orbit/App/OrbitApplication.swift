@@ -18,6 +18,7 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
 
     var chooseLocalFiles: @MainActor (NSWindow?, @escaping @MainActor ([URL]) -> Void) -> Void = LocalFileOpen.choose
     private(set) var environment: OrbitEnvironment?
+    private let finalReleaseNotice = FinalReleaseNotice()
     private let inactiveUpdater = OrbitUpdater()
     var updater: OrbitUpdater { environment?.settings.updater ?? inactiveUpdater }
     private var scheduledUpdater = false
@@ -231,6 +232,7 @@ final class OrbitApplication: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        finalReleaseNotice.start()
         OrbitAppIconController.reapplyForCurrentApplication()
         BrowserPerformance.mark(.applicationLaunched)
         BrowserPerformance.mark(.menusBegin)

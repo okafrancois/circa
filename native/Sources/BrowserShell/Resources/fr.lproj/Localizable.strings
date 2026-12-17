@@ -1899,3 +1899,12 @@
 "Visit the lighthouse on Saturday and catch the 11 am ferry on Sunday." = "Phare samedi à marée basse, puis marché et bateau pour les îles dimanche à 11 h.";
 "Your first Space" = "Votre premier espace";
 "iCloud sync is unavailable on this Mac." = "La synchronisation iCloud est indisponible sur ce Mac.";
+
+/* Final release */
+"Thank you for using Circa" = "Merci d’avoir utilisé Circa";
+"This is the last version of Circa. I’m ending maintenance, including security updates. Please switch to a maintained browser." = "C’est la dernière version de Circa. J’arrête la maintenance, y compris les mises à jour de sécurité. Je vous recommande de passer à un navigateur qui reste à jour.";
+"I’ll be contributing to two open-source projects I recommend so we can build them together." = "Je vais contribuer aux deux projets open source que je vous recommande pour les faire avancer avec leurs communautés.";
+"Choose Cra for familiar Spaces, pinned tabs and split views." = "Avec Cra, retrouvez les espaces, les onglets épinglés et la vue partagée.";
+"Choose Ardia for a flexible sidebar and Chromium with Helium’s privacy protections." = "Ardia associe une barre latérale personnalisable à Chromium avec les protections de confidentialité d’Helium.";
+"Visit Cra" = "Découvrir Cra";
+"Visit Ardia" = "Découvrir Ardia";

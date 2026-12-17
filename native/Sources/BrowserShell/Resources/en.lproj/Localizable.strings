@@ -2310,3 +2310,12 @@
 "Visit the lighthouse on Saturday and catch the 11 am ferry on Sunday." = "Visit the lighthouse on Saturday and catch the 11 am ferry on Sunday.";
 "Your first Space" = "Your first Space";
 "iCloud sync is unavailable on this Mac." = "iCloud sync is unavailable on this Mac.";
+
+/* Final release */
+"Thank you for using Circa" = "Thank you for using Circa";
+"This is the last version of Circa. I’m ending maintenance, including security updates. Please switch to a maintained browser." = "This is the last version of Circa. I’m ending maintenance, including security updates. Please switch to a maintained browser.";
+"I’ll be contributing to two open-source projects I recommend so we can build them together." = "I’ll be contributing to two open-source projects I recommend so we can build them together.";
+"Choose Cra for familiar Spaces, pinned tabs and split views." = "Choose Cra for familiar Spaces, pinned tabs and split views.";
+"Choose Ardia for a flexible sidebar and Chromium with Helium’s privacy protections." = "Choose Ardia for a flexible sidebar and Chromium with Helium’s privacy protections.";
+"Visit Cra" = "Visit Cra";
+"Visit Ardia" = "Visit Ardia";
