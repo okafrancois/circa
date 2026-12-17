@@ -53,7 +53,8 @@
 <p class="mono vn-title">Releases</p>
 <label for="release-search" hidden id="search-label">Find a release</label>
 <input id="release-search" type="search" placeholder="Find a release" aria-label="Find a release" hidden>
-<nav aria-label="Versions" id="versions"><a href="#v0.80.1-nightly.1" data-channel="nightly" data-version="0.80.1-nightly.1">0.80.1-nightly.1</a>
+<nav aria-label="Versions" id="versions"><a href="#v0.80.1" data-channel="stable" data-version="0.80.1">0.80.1</a>
+<a href="#v0.80.1-nightly.1" data-channel="nightly" data-version="0.80.1-nightly.1">0.80.1-nightly.1</a>
 <a href="#v0.80.0" data-channel="stable" data-version="0.80.0">0.80.0</a>
 <a href="#v0.80.0-nightly.1" data-channel="nightly" data-version="0.80.0-nightly.1">0.80.0-nightly.1</a>
 <a href="#v0.79.3-nightly.3" data-channel="nightly" data-version="0.79.3-nightly.3">0.79.3-nightly.3</a>
@@ -278,7 +279,27 @@
 <a href="#v0.1.0" data-channel="stable" data-version="0.1.0">0.1.0</a></nav>
 <a class="archive-link" href="changelog.xml">Subscribe via Atom ↗</a>
 </aside>
-<div class="timeline"><div id="releases"><article class="release" id="v0.80.1-nightly.1" data-version="0.80.1-nightly.1" data-channel="nightly" data-latest="false">
+<div class="timeline"><div id="releases"><article class="release" id="v0.80.1" data-version="0.80.1" data-channel="stable" data-latest="true">
+  <div class="release-meta"><h2><a href="#v0.80.1" aria-label="Link to version 0.80.1">0.80.1</a></h2>
+  <time datetime="2026-12-17">December 17, 2026</time><span class="release-channel">Stable</span></div>
+  <div class="release-copy"><h3>Safer browsing, distinct favorite icons and more reliable capture permissions.</h3>
+  <p class="release-counts">4 fixed</p>
+  <h4>Fixed</h4>
+  <ul>
+    <li>Updated the browser engine with security and stability fixes, including macOS graphics validation and drag handling.</li>
+    <li>Confluence and Jira favorites on the same Atlassian site keep separate icons after navigation and restart. Gmail keeps its mail icon during Google sign-in.</li>
+    <li>Circa checks macOS microphone and camera permissions after you allow a site to use them. Permission prompts remain available when address controls are hidden, and later requests stay responsive.</li>
+    <li>Refreshed the bundled advertising and tracking protection rules.</li>
+  </ul>
+  <h4>Known limits</h4>
+  <ul>
+    <li>A reported app exit after allowing microphone access in Google Meet could not be reproduced with simulated devices. Real microphone and camera compatibility still depends on macOS permissions and the site&#x27;s behavior.</li>
+  </ul>
+  <p class="release-engine">Engine / bundled components: Chromium 160.0.8195.77; maintained engine r38</p>
+  <a class="release-source" href="changelog/0.80.1/">Release permalink ↗</a>
+  </div>
+</article>
+<article class="release" id="v0.80.1-nightly.1" data-version="0.80.1-nightly.1" data-channel="nightly" data-latest="false">
   <div class="release-meta"><h2><a href="#v0.80.1-nightly.1" aria-label="Link to version 0.80.1-nightly.1">0.80.1-nightly.1</a></h2>
   <time datetime="2026-12-16">December 16, 2026</time><span class="release-channel">Nightly</span></div>
   <div class="release-copy"><h3>Favorites keep their icons and calls check microphone and camera access before starting.</h3>
@@ -295,7 +316,7 @@
   <a class="release-source" href="changelog/0.80.1-nightly.1/">Release permalink ↗</a>
   </div>
 </article>
-<article class="release" id="v0.80.0" data-version="0.80.0" data-channel="stable" data-latest="true">
+<article class="release" id="v0.80.0" data-version="0.80.0" data-channel="stable" data-latest="false">
   <div class="release-meta"><h2><a href="#v0.80.0" aria-label="Link to version 0.80.0">0.80.0</a></h2>
   <time datetime="2026-12-16">December 16, 2026</time><span class="release-channel">Stable</span></div>
   <div class="release-copy"><h3>Preview link destinations and keep image drops in your page.</h3>

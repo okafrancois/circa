@@ -7,12 +7,13 @@ import ChromiumEngine
 @MainActor
 enum OrbitNavigationHistoryProbe {
     static let bundleID = "lab.orbit.orbit.nav-history-menu"
-    private static func owns(_ owner: OrbitWindowController) -> Bool {
+    private static func owns(_ owner: OrbitWindowController, allowsHidden: Bool = false) -> Bool {
         guard Bundle.main.bundleIdentifier == bundleID,
               Bundle.main.infoDictionary?["OrbitSyntheticBundle"] as? Bool == true,
               Bundle.main.infoDictionary?["OrbitUseMockKeychain"] as? Bool == true,
-              let window = owner.window,
-              let rows = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[String: Any]] else { return false }
+              let window = owner.window, NSApp.windows.contains(where: { $0 === window }) else { return false }
+        if allowsHidden && !window.isVisible { return true }
+        guard let rows = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[String: Any]] else { return false }
         return rows.contains { ($0[kCGWindowOwnerPID as String] as? Int32) == getpid() }
     }
     private static func loaded(_ surface: ChromiumSurface, at url: URL) async -> Bool {
@@ -24,6 +25,85 @@ enum OrbitNavigationHistoryProbe {
             try? await Task.sleep(for: .milliseconds(25))
         }
         return false
+    }
+    /// Replays engine-decoded fixture pixels through the product cache and dormant tiles.
+    /// Product URLs are cache identities only; no external site or account is contacted.
+    private static func favoriteProducts(_ owner: OrbitWindowController, environment: OrbitEnvironment, base: URL, root: URL) async -> [String: Any] {
+        guard owns(owner, allowsHidden: true), let window = owner.window, let profile = owner.session.activeProfileID,
+              let windowID = owner.session.snapshot?.id else { return ["refused": true] }
+        let homes = ["https://fixture.atlassian.net/wiki/spaces/demo", "https://fixture.atlassian.net/jira/projects/demo",
+                     "https://mail.google.com/mail/u/0/"].map { URL(string: $0)! }
+        let directory = root.appendingPathComponent("product-icon-cache")
+        let store = FavoriteIconStore(directory: directory)
+        var pixels: [BrowserFaviconImage] = []
+        for index in homes.indices {
+            let url = base.appendingPathComponent("product-icon-\(index)")
+            owner.session.openTab(url: url)
+            await owner.session.waitForQueuedCommands()
+            guard let surface = owner.session.selectedSurface, await loaded(surface, at: url) else { return ["loadFailed": index] }
+            for _ in 0..<120 where surface.navigationState.faviconImage == nil {
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+            guard let image = surface.navigationState.faviconImage else { return ["missingPixels": index] }
+            pixels.append(image)
+            await store.put(image, profile: profile, home: homes[index])
+        }
+        let reopened = FavoriteIconStore(directory: directory)
+        var checks: [String: Any] = ["distinctEnginePixels": Set(pixels.map(\.png)).count == 3]
+        var restored = true
+        for index in homes.indices {
+            restored = await reopened.cachedImage(profile: profile, home: homes[index])?.png == pixels[index].png && restored
+        }
+        checks["coldProductPixels"] = restored
+        checks["issueRouteUsesJira"] = await reopened.cachedImage(profile: profile,
+            home: URL(string: "https://fixture.atlassian.net/browse/demo-1")!)?.png == pixels[1].png
+        checks["profileIsolated"] = await reopened.cachedImage(profile: ProfileID(), home: homes[0]) == nil
+        let pipeline = FavoriteIconPipeline<ChromiumSurface>()
+        pipeline.store = reopened
+        pipeline.memoryCache = SidebarIconMemoryCache(store: reopened)
+        defer { pipeline.clear() }
+        // A detached model supplies real projections without attaching remote URLs to an engine.
+        var tabs: [BrowserOrganizationTabItem] = []
+        do {
+            let model = try BrowserStore(restoring: await environment.store.sessionDocument())
+            for home in homes {
+                _ = try await model.openTab(url: home, from: model.captureContext(in: windowID), activate: true)
+                let context = try await model.captureContext(in: windowID)
+                guard let tab = try await model.organizationSnapshot(from: context).selectedTab else { return ["missingModelTab": true] }
+                _ = try await model.addToFavorites([tab.id], from: context)
+                let updated = try await model.captureContext(in: windowID)
+                guard let favorite = try await model.organizationSnapshot(from: updated).tab(tab.id) else { return ["missingFavorite": true] }
+                tabs.append(favorite)
+            }
+        } catch { return ["modelFailed": true] }
+        var images: [NSImage] = []
+        for tab in tabs {
+            var image = pipeline.image(for: tab, surface: nil, isOwned: { _ in false })
+            for _ in 0..<120 where image == nil {
+                try? await Task.sleep(for: .milliseconds(25))
+                image = pipeline.image(for: tab, surface: nil, isOwned: { _ in false })
+            }
+            guard let image else { return ["missingRestoredTile": true] }
+            images.append(image)
+        }
+        checks["separateProductImages"] = images[0] !== images[1]
+        guard let surface = owner.session.selectedSurface else { return ["missingSurface": true] }
+        checks["foreignPageRetainsHomePixels"] = zip(tabs, images).allSatisfy { tab, image in
+            pipeline.image(for: tab, surface: surface, isOwned: { owner.owns($0) }) === image
+        }
+        owner.favorites.grid.render(zip(tabs, images).map { FavoriteTileItem(tab: $0.0, favicon: $0.1) }, profileID: profile)
+        window.setFrameOrigin(NSPoint(x: 160, y: 140))
+        NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil)
+        window.contentView?.layoutSubtreeIfNeeded(); window.displayIfNeeded()
+        try? await Task.sleep(for: .milliseconds(250))
+        guard owns(owner) else { return ["ownershipLost": true] }
+        let capture = Process()
+        capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        capture.arguments = ["-x", "-o", "-l", String(window.windowNumber), root.appendingPathComponent("product-icons.png").path]
+        try? capture.run(); capture.waitUntilExit()
+        checks["captured"] = capture.terminationStatus == 0
+        checks["threeTiles"] = owner.favorites.grid.tiles.count == 3
+        return checks
     }
     /// Exercises a foreign-window row projection in the actual product sidebar.
     private static func rowDecoration(_ owner: OrbitWindowController, base: URL, root: URL) async -> [String: Any] {
@@ -184,10 +264,11 @@ enum OrbitNavigationHistoryProbe {
         }
         return checks
     }
-    static func run(_ owner: OrbitWindowController, command: [String: String], root: URL) async -> [String: Any] {
-        guard owns(owner), let text = command["url"], let base = URL(string: text),
+    static func run(_ owner: OrbitWindowController, environment: OrbitEnvironment, command: [String: String], root: URL) async -> [String: Any] {
+        guard owns(owner, allowsHidden: command["favoriteProducts"] == "1"), let text = command["url"], let base = URL(string: text),
               base.host == "127.0.0.1", base.scheme == "http", let window = owner.window else { return ["refused": true] }
         if command["changelog"] == "1" { return await changelog(owner, root: root) }
+        if command["favoriteProducts"] == "1" { return await favoriteProducts(owner, environment: environment, base: base, root: root) }
         if command["favoriteIcons"] == "1" { return await favoriteIcons(owner, base: base, root: root) }
         if command["rows"] == "1" { return await rowDecoration(owner, base: base, root: root) }
         var result: [String: Any] = [:]

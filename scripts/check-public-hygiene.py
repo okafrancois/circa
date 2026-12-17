@@ -169,6 +169,7 @@ ALLOWED_HEX = {
     "native/OrbitChromium/cef-patches/engine-r35/chromium.patch": ("020000001046BB04",),
     "native/OrbitChromium/cef-patches/engine-r36/chromium.patch": ("020000001046BB04",),
     "native/OrbitChromium/cef-patches/engine-r37/chromium.patch": ("020000001046BB04",),
+    "native/OrbitChromium/cef-patches/engine-r38/chromium.patch": ("020000001046BB04",),
 }
 ADDRESS = re.compile(r"(?i)\b0x[0-9a-f]{8,}\b")
 LOWER_NAME = re.escape(SOURCE_NAME.lower())

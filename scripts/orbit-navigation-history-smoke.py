@@ -23,7 +23,16 @@ class Fixture(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path == '/favicon.svg':
+        if self.path.startswith('/product-favicon-'):
+            index = int(self.path.removeprefix('/product-favicon-').removesuffix('.svg'))
+            color = ['#327a52', '#a34c32', '#425eb5'][index]
+            body = ('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="%s"/></svg>' % color).encode()
+            content_type = 'image/svg+xml'
+        elif self.path.startswith('/product-icon-'):
+            index = int(self.path.removeprefix('/product-icon-'))
+            body = ('<!doctype html><title>Synthetic product %d</title><link rel="icon" href="/product-favicon-%d.svg"><h1>Synthetic icon fixture</h1>' % (index + 1, index)).encode()
+            content_type = 'text/html'
+        elif self.path == '/favicon.svg':
             body = b'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" rx="6" fill="#327a52"/><circle cx="16" cy="16" r="8" fill="white"/></svg>'
             content_type = 'image/svg+xml'
         else:
@@ -70,6 +79,7 @@ def phase(args):
                 pending = data / 'perf-command.pending'
                 pending.write_text(json.dumps({'command': 'navigation-history', 'nonce': nonce,
                                                'url': f'http://127.0.0.1:{args.port}/',
+                                               'favoriteProducts': '1' if args.favorite_products else '0',
                                                'capture': 'onscreen' if args.onscreen else 'offscreen'}))
                 pending.replace(control)
                 deadline = time.monotonic() + 30
@@ -92,6 +102,13 @@ def phase(args):
     assert process.returncode == 0 and not owner.remaining and not owner.forced_signals
     checks['guiSeconds'] = time.monotonic() - started
     (root / 'verification.json').write_text(json.dumps(checks, indent=2) + '\n')
+    if args.favorite_products:
+        for key in ('distinctEnginePixels', 'coldProductPixels', 'issueRouteUsesJira', 'profileIsolated',
+                    'separateProductImages', 'foreignPageRetainsHomePixels', 'captured', 'threeTiles'):
+            assert checks.get(key) is True, (key, checks)
+        assert (data / 'product-icons.png').is_file()
+        print('Product icon cache passed; owned GUI lease %.2f s' % checks['guiSeconds'])
+        return
     for key in ('selectedFirst', 'selectedThird', 'commandOpenedBackground', 'adjacent'):
         assert checks.get(key), checks
     assert checks['backLight'] == checks['backDark'] == ['History Second', 'History First'], checks
@@ -109,6 +126,7 @@ def main():
                         help='Bundle must use lab.orbit.orbit.nav-history-menu and a baked <output>/data root')
     parser.add_argument('--phase', action='store_true')
     parser.add_argument('--onscreen', action='store_true', help='Briefly place the owned synthetic window onscreen for native menu captures')
+    parser.add_argument('--favorite-products', action='store_true', help='Replay loopback Chromium favicons through product-scoped disk and tile caches')
     parser.add_argument('--port', type=int)
     args = parser.parse_args()
     if args.phase:
@@ -121,7 +139,8 @@ def main():
     try:
         subprocess.run(['/usr/bin/lockf', '-k', '/tmp/orbit-gui-slot.lock', sys.executable, __file__,
                         '--app', str(args.app.resolve()), '--output', str(args.output.resolve()),
-                        '--phase', '--port', str(server.server_port), *(['--onscreen'] if args.onscreen else [])], check=True, timeout=60)
+                        '--phase', '--port', str(server.server_port), *(['--onscreen'] if args.onscreen else []),
+                        *(['--favorite-products'] if args.favorite_products else [])], check=True, timeout=60)
     finally:
         server.shutdown()
 
