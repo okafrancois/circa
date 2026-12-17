@@ -9,6 +9,51 @@
     <name>Circa</name>
   </author>
   <entry>
+    <id>https://circabrowser.com/changelog/0.81.0/</id>
+    <title>0.81.0 — Thank you for using Circa through its final release.</title>
+    <link href="https://circabrowser.com/changelog/0.81.0/" />
+    <updated>2026-12-17T00:00:00Z</updated>
+    <published>2026-12-17T00:00:00Z</published>
+    <category term="stable" />
+    <summary>Thank you for using Circa through its final release.
+
+3 new
+
+## New
+
+- Thank you for trying Circa, sharing feedback and helping me make it better. I’m ending maintenance and will contribute to two open-source browsers alongside their communities. After the update, you can open either project from a message in your first regular window.
+- Try [Cra](https://crabrowser.app/) if you want familiar Spaces, pinned tabs and split views.
+- Try [Ardia](https://ardia.dev/) if you want a flexible sidebar and Chromium with Helium’s privacy protections.
+
+## Known limits
+
+- This is the last release of Circa. There will be no further updates, including security fixes. Please switch to a maintained browser.
+</summary>
+    <content type="html">&lt;article class="release" id="v0.81.0" data-version="0.81.0" data-channel="stable" data-latest="false"&gt;
+  &lt;div class="release-meta"&gt;&lt;h2&gt;&lt;a href="#v0.81.0" aria-label="Link to version 0.81.0"&gt;0.81.0&lt;/a&gt;&lt;/h2&gt;
+  &lt;time datetime="2026-12-17"&gt;December 17, 2026&lt;/time&gt;&lt;span class="release-channel"&gt;Stable&lt;/span&gt;&lt;/div&gt;
+  &lt;div class="release-copy"&gt;&lt;h3&gt;Thank you for using Circa through its final release.&lt;/h3&gt;
+  &lt;p class="release-counts"&gt;3 new&lt;/p&gt;
+  &lt;h4&gt;New&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;Thank you for trying Circa, sharing feedback and helping me make it better. I’m ending maintenance and will contribute to two open-source browsers alongside their communities. After the update, you can open either project from a message in your first regular window.&lt;/li&gt;
+    &lt;li&gt;Try &lt;a href="https://crabrowser.app/"&gt;Cra&lt;/a&gt; if you want familiar Spaces, pinned tabs and split views.&lt;/li&gt;
+    &lt;li&gt;Try &lt;a href="https://ardia.dev/"&gt;Ardia&lt;/a&gt; if you want a flexible sidebar and Chromium with Helium’s privacy protections.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;h4&gt;Known limits&lt;/h4&gt;
+  &lt;ul&gt;
+    &lt;li&gt;This is the last release of Circa. There will be no further updates, including security fixes. Please switch to a maintained browser.&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;figure class="release-media"&gt;
+    &lt;video muted loop playsinline controls preload="none" poster="https://circabrowser.com/assets/releases/0.81.0/final-notice.jpg" aria-label="Read the farewell and choose a browser to explore."&gt;
+      &lt;source src="https://circabrowser.com/assets/releases/0.81.0/final-notice.mp4" type="video/mp4"&gt;
+      &lt;a href="https://circabrowser.com/assets/releases/0.81.0/final-notice.mp4"&gt;Download the clip&lt;/a&gt;
+    &lt;/video&gt;&lt;figcaption&gt;Read the farewell and choose a browser to explore.&lt;/figcaption&gt;&lt;/figure&gt;
+  &lt;a class="release-source" href="https://circabrowser.com/changelog/0.81.0/"&gt;Release permalink ↗&lt;/a&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</content>
+  </entry>
+  <entry>
     <id>https://circabrowser.com/changelog/0.81.0-nightly.1/</id>
     <title>0.81.0-nightly.1 — Circa maintenance ends with this final Nightly and one last stable release.</title>
     <link href="https://circabrowser.com/changelog/0.81.0-nightly.1/" />
